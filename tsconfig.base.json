@@ -1,0 +1,27 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "verbatimModuleSyntax": true,
+    "resolveJsonModule": true,
+    "allowImportingTsExtensions": false,
+    "skipLibCheck": true,
+    "baseUrl": ".",
+    "paths": {
+      "@lens/contracts-types": ["packages/contracts-types/src/index.ts"],
+      "@lens/api-client": ["packages/api-client/src/index.ts"],
+      "@lens/domain": ["packages/domain/src/index.ts"],
+      "@lens/ui-core": ["packages/ui-core/src/index.ts"]
+    }
+  }
+}
