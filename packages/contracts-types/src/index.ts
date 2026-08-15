@@ -50,6 +50,164 @@ export interface AgentSummary extends WireRecord {
   readonly is_subagent: boolean
 }
 
+/** `TASK-03` response. See `docs/architecture/frontend-api-requirements.md` §5.2. */
+export interface TaskDetail extends WireRecord {
+  readonly task: TaskSummary
+  readonly root_agent_count: number
+  readonly total_agent_count: number
+  readonly active_run_count: number
+}
+
+export type RunStatus = 'READY' | 'RUNNING' | 'WAITING' | 'COMPLETED' | 'FAILED' | 'CANCELLED' | 'INTERRUPTED'
+
+/** Non-terminal `RunStatus` values, per `frontend-api-requirements.md` §3.2 `RunStatus`. */
+export const ACTIVE_RUN_STATUSES: readonly RunStatus[] = ['READY', 'RUNNING', 'WAITING']
+
+export interface RunSummary extends WireRecord {
+  readonly run_id: Id
+  readonly session_id: Id
+  readonly retry_of_run_id: Id | null
+  readonly initial_step_pending: boolean
+  readonly tool_continuation_pending: boolean
+  readonly status: RunStatus
+  readonly created_at: Rfc3339Utc
+  readonly started_at: Rfc3339Utc | null
+  readonly ended_at: Rfc3339Utc | null
+  readonly error_code: string | null
+  readonly revision: Revision
+}
+
+export interface AgentSessionRuntimeSummary extends WireRecord {
+  readonly session_id: Id
+  readonly agent_id: Id
+  readonly context_revision: Revision
+  readonly context_high_water: number
+  readonly pending_seq_high_water: number
+}
+
+/** `AG-01` response. See `frontend-api-requirements.md` §3.4. */
+export interface AgentDetail extends WireRecord {
+  readonly agent: AgentSummary
+  readonly session: AgentSessionRuntimeSummary
+  readonly active_run: RunSummary | null
+}
+
+export interface SessionSummary extends WireRecord {
+  readonly session_id: Id
+  readonly agent_id: Id
+  readonly context_revision: Revision
+  readonly context_high_water: number
+  readonly pending_seq_high_water: number
+}
+
+/** `CORE-02` response. See `frontend-api-requirements.md` §9.1. */
+export interface RunDetail extends WireRecord {
+  readonly run: RunSummary
+  readonly agent_id: Id
+  readonly session: SessionSummary
+  readonly active_step_id: Id | null
+  readonly error: { readonly code: string; readonly message: string } | null
+  readonly state_revision: string
+}
+
+/** `CORE-04` response. See `frontend-api-requirements.md` §9.1. */
+export interface StepOutputSnapshot extends WireRecord {
+  readonly step_id: Id
+  readonly attempt_id: Id | null
+  readonly assistant_message_id: Id | null
+  readonly text: string
+  readonly thinking: string
+  readonly incomplete: boolean
+  readonly stream_closed: boolean
+  readonly last_persisted_stream_sequence: number | null
+  readonly attempt_revision: Revision
+  readonly step_revision: Revision
+  readonly source: 'assistant_message' | 'partial_attempt' | 'none'
+}
+
+/** `CTX-01` item shape. See `frontend-api-requirements.md` §3. */
+export interface ContextItemSummary extends WireRecord {
+  readonly context_item_id: Id
+  readonly session_id: Id
+  readonly ordinal: number
+  readonly kind: 'message' | 'result' | 'artifact' | 'compaction'
+  readonly source_id: Id
+  readonly turn_group_id: Id
+  readonly visible: boolean
+  readonly created_at: Rfc3339Utc
+  readonly revision: Revision
+}
+
+export type MessageStructuredData = Readonly<Record<string, unknown>> | null
+
+/** `MSG-01` / `CORE-06` batch item shape. See `frontend-api-requirements.md` §3. */
+export interface MessageDocument extends WireRecord {
+  readonly message_id: Id
+  readonly agent_id: Id
+  readonly role: 'system' | 'user' | 'assistant' | 'tool'
+  readonly origin: 'system' | 'user' | 'llm' | 'agent'
+  readonly origin_agent_id: Id | null
+  readonly body_text: string
+  readonly structured: MessageStructuredData
+  readonly created_at: Rfc3339Utc
+  readonly updated_at: Rfc3339Utc
+  readonly revision: Revision
+}
+
+/** `CORE-05..08` batch envelope. See `frontend-api-requirements.md` §9.2. */
+export interface BatchReadResponse<T> extends WireRecord {
+  readonly items: readonly T[]
+  readonly missing_ids: readonly Id[]
+  readonly state_revision: string
+  readonly generated_at: Rfc3339Utc
+}
+
+/** `AG-02` response. See `frontend-api-requirements.md` §5.3. */
+export interface EnqueueMessageResponse extends WireRecord {
+  readonly message_id: Id
+  readonly pending_seq: number
+  readonly run_id: Id
+}
+
+export interface SchemaIssue extends WireRecord {
+  readonly path: string
+  readonly code: string
+  readonly message: string
+}
+
+/** `CFG-01`/`CFG-03` response. See `frontend-api-requirements.md` §3.4. */
+export interface ConfigDocument extends WireRecord {
+  readonly content: string | null
+  readonly content_omitted: boolean
+  readonly file_size_bytes: string
+  readonly file_digest: Digest
+  readonly active_config_digest: Digest
+  readonly file_valid: boolean
+  readonly validation_errors: readonly SchemaIssue[]
+  readonly applied_hot: readonly string[]
+  readonly pending_restart: readonly string[]
+}
+
+/** `CFG-02` response. See `frontend-api-requirements.md` §3.4. */
+export interface ValidateConfigResponse extends WireRecord {
+  readonly valid: boolean
+  readonly normalized_digest: Digest | null
+  readonly errors: readonly SchemaIssue[]
+}
+
+/** `CAP-01` item shape. See `frontend-api-requirements.md` §3.1. */
+export interface CapabilityCatalogEntry extends WireRecord {
+  readonly capability_id: Id
+  readonly kind: 'skill' | 'lsp' | 'tool' | 'function' | 'mcp' | 'command'
+  readonly name: string
+  readonly short_description: string
+  readonly search_hints: readonly string[]
+  readonly load_mode: 'eager' | 'deferred'
+  readonly model_surfaces: readonly ('callable_schema' | 'prompt_instruction')[]
+  readonly definition_version: string
+  readonly definition_digest: Digest
+}
+
 export interface RuntimeSnapshot extends WireRecord {
   readonly instance_epoch: Id
   readonly state_revision: string

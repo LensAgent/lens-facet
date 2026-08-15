@@ -1,81 +1,28 @@
-import { CONTRACT_METADATA } from '@lens/contracts-types'
-import { ROUTES, type LensApiClient, type RouteArea } from '@lens/api-client'
-import { connectionStore, type SyncController } from '@lens/domain'
+import { ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
+import { connectionStore, queryKeys, type SyncController } from '@lens/domain'
+import type { AgentSummary, Page, TaskDetail, TaskSummary } from '@lens/contracts-types'
+import { useQuery } from '@tanstack/react-query'
 import {
   Activity,
-  Archive,
-  Blocks,
-  Bot,
-  Braces,
   Cable,
-  ChevronRight,
   CircleAlert,
-  Database,
-  FileBox,
-  Gauge,
-  History,
-  Inbox,
-  ListTree,
   Menu,
-  MessageSquare,
-  Radio,
+  MessageSquarePlus,
   RefreshCw,
-  Route,
   ScrollText,
+  Search,
   Settings2,
   ShieldCheck,
-  Trash2,
   Unplug,
-  Workflow,
   X
 } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useStore } from 'zustand'
-import { JsonView } from './JsonView.js'
-import { RouteSummary, RouteWorkbench } from './RouteRunner.js'
-
-type PageId =
-  | 'dashboard'
-  | 'tasks'
-  | 'agents'
-  | 'messages'
-  | 'calls'
-  | 'context'
-  | 'config'
-  | 'capabilities'
-  | 'history'
-  | 'results'
-  | 'artifacts'
-  | 'routes'
-  | 'events'
-  | 'requests'
-
-interface NavItem {
-  readonly id: PageId
-  readonly label: string
-  readonly icon: typeof Activity
-  readonly area?: RouteArea
-}
-
-const primaryNav: readonly NavItem[] = [
-  { id: 'dashboard', label: 'Dashboard', icon: Gauge },
-  { id: 'tasks', label: 'Tasks', icon: ListTree, area: 'task' },
-  { id: 'agents', label: 'Agents', icon: Bot, area: 'agent' },
-  { id: 'messages', label: 'Messages', icon: MessageSquare, area: 'message' },
-  { id: 'calls', label: 'Calls', icon: Workflow, area: 'call' },
-  { id: 'context', label: 'Context', icon: Braces, area: 'context' },
-  { id: 'config', label: 'Config', icon: Settings2, area: 'config' },
-  { id: 'capabilities', label: 'Capabilities', icon: Blocks, area: 'capability' },
-  { id: 'history', label: 'History', icon: History, area: 'history' },
-  { id: 'results', label: 'Results', icon: Inbox, area: 'result' },
-  { id: 'artifacts', label: 'Artifacts', icon: FileBox, area: 'artifact' }
-]
-
-const diagnosticNav: readonly NavItem[] = [
-  { id: 'routes', label: 'Route Catalog', icon: Route },
-  { id: 'events', label: 'Event Stream', icon: Radio },
-  { id: 'requests', label: 'Request Log', icon: ScrollText }
-]
+import { ChatView } from './ChatView.js'
+import { resolveAppearance, getPreferences, subscribePreferences } from './local-preferences.js'
+import { LogsPanel } from './LogsPanel.js'
+import { SessionComposer } from './SessionComposer.js'
+import { SettingsModal } from './SettingsModal.js'
 
 export function App({
   client,
@@ -86,13 +33,31 @@ export function App({
   readonly sync: SyncController
   readonly resetIdentity: () => void
 }) {
-  const [page, setPage] = useState<PageId>('dashboard')
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [logsOpen, setLogsOpen] = useState(false)
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
+
   useEffect(() => {
     sync.start()
     return () => sync.stop()
   }, [sync])
-  const selected = [...primaryNav, ...diagnosticNav].find((item) => item.id === page) ?? primaryNav[0]
+
+  useEffect(() => {
+    const apply = (): void => {
+      document.documentElement.setAttribute('data-appearance', resolveAppearance(getPreferences().appearance))
+    }
+    apply()
+    const unsubscribePreferences = subscribePreferences(apply)
+    const media = window.matchMedia('(prefers-color-scheme: light)')
+    media.addEventListener('change', apply)
+    return () => {
+      unsubscribePreferences()
+      media.removeEventListener('change', apply)
+    }
+  }, [])
+
   return (
     <div className="app-shell">
       <button className="mobile-menu" type="button" aria-label="Open navigation" title="Open navigation" onClick={() => setSidebarOpen(true)}>
@@ -104,77 +69,187 @@ export function App({
           <div className="brand__mark">LF</div>
           <div>
             <strong>Lens Facet</strong>
-            <span>Backend workbench</span>
+            <span>Preview</span>
           </div>
           <button className="icon-button sidebar-close" type="button" aria-label="Close navigation" title="Close navigation" onClick={() => setSidebarOpen(false)}>
             <X size={17} />
           </button>
         </header>
-        <nav className="nav" aria-label="Primary navigation">
-          <NavGroup items={primaryNav} page={page} onSelect={(next) => { setPage(next); setSidebarOpen(false) }} />
-          <div className="nav__label">Diagnostics</div>
-          <NavGroup items={diagnosticNav} page={page} onSelect={(next) => { setPage(next); setSidebarOpen(false) }} />
-        </nav>
-        <SidebarConnection client={client} />
-      </aside>
-      <main className="main">
-        <Topbar title={selected?.label ?? 'Lens Facet'} sync={sync} />
-        <ConnectionBanner resetIdentity={resetIdentity} sync={sync} />
-        <div className="page-content">
-          {page === 'dashboard' && <Dashboard client={client} />}
-          {selected?.area !== undefined && <ResourcePage client={client} area={selected.area} title={selected.label} />}
-          {page === 'routes' && <RouteCatalog onOpen={(area) => {
-            if (area === 'runtime') {
-              setPage('dashboard')
-              return
-            }
-            const item = primaryNav.find((nav) => nav.area === area)
-            if (item !== undefined) setPage(item.id)
-          }} />}
-          {page === 'events' && <EventStream />}
-          {page === 'requests' && <RequestLog />}
+
+        <div className="session-rail">
+          <button
+            type="button"
+            className="new-session-button"
+            onClick={() => {
+              setSelectedTaskId(null)
+              setSidebarOpen(false)
+            }}
+          >
+            <MessageSquarePlus size={16} /> New Session
+          </button>
+
+          <div className="session-rail__label">
+            <span>Sessions</span>
+            <Search size={14} />
+          </div>
+          <input
+            className="session-search"
+            type="search"
+            placeholder="Search sessions"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+          <SessionList
+            client={client}
+            search={search}
+            selectedTaskId={selectedTaskId}
+            onSelect={(taskId) => {
+              setSelectedTaskId(taskId)
+              setSidebarOpen(false)
+            }}
+          />
         </div>
+
+        <SidebarFooter client={client} onOpenSettings={() => setSettingsOpen(true)} onOpenLogs={() => setLogsOpen(true)} />
+      </aside>
+
+      <main className="session-main">
+        <ConnectionBanner resetIdentity={resetIdentity} sync={sync} />
+        {selectedTaskId === null
+          ? <SessionComposer client={client} onCreated={(taskId) => setSelectedTaskId(taskId)} />
+          : <SessionOverview client={client} taskId={selectedTaskId} />}
       </main>
+
+      {settingsOpen && <SettingsModal client={client} onClose={() => setSettingsOpen(false)} />}
+      {logsOpen && <LogsPanel onClose={() => setLogsOpen(false)} />}
     </div>
   )
 }
 
-function NavGroup({ items, page, onSelect }: { readonly items: readonly NavItem[]; readonly page: PageId; readonly onSelect: (page: PageId) => void }) {
-  return items.map((item) => {
-    const Icon = item.icon
-    return (
-      <button key={item.id} type="button" className={page === item.id ? 'nav__item is-active' : 'nav__item'} onClick={() => onSelect(item.id)}>
-        <Icon size={17} />
-        <span>{item.label}</span>
-        {page === item.id && <ChevronRight className="nav__arrow" size={14} />}
-      </button>
-    )
-  })
-}
-
-function Topbar({ title, sync }: { readonly title: string; readonly sync: SyncController }) {
+function SessionList({
+  client,
+  search,
+  selectedTaskId,
+  onSelect
+}: {
+  readonly client: LensApiClient
+  readonly search: string
+  readonly selectedTaskId: string | null
+  readonly onSelect: (taskId: string) => void
+}) {
   const phase = useStore(connectionStore, (state) => state.phase)
+  const queryParams = { limit: 50, archive: 'active' as const }
+  const query = useQuery({
+    queryKey: queryKeys.route(client.identity.clientId, 'TASK-01', {}, queryParams),
+    queryFn: async ({ signal }) => {
+      const route = ROUTE_BY_ID.get('TASK-01')
+      if (route === undefined) throw new Error('Missing TASK-01 Route Catalog entry.')
+      return client.request<Page<TaskSummary>>({ route, query: queryParams, signal })
+    },
+    enabled: phase === 'synced',
+    meta: { readRoute: '/api/v1/tasks' }
+  })
+
+  const items = query.data?.data.items ?? []
+  const needle = search.trim().toLowerCase()
+  const visible = needle.length === 0 ? items : items.filter((task) => task.title.toLowerCase().includes(needle))
+
+  if (phase !== 'synced') {
+    return <div className="session-list__empty">Waiting for a synchronized connection.</div>
+  }
+  if (query.isPending) {
+    return <div className="session-list__empty">Loading sessions…</div>
+  }
+  if (query.error) {
+    return <div className="session-list__empty">Could not load sessions.</div>
+  }
+  if (visible.length === 0) {
+    return <div className="session-list__empty">{items.length === 0 ? 'No sessions yet' : 'No sessions match your search'}</div>
+  }
   return (
-    <header className="topbar">
-      <div>
-        <h1>{title}</h1>
-        <span className={`phase phase--${phase}`}><i />{phaseLabel(phase)}</span>
-      </div>
-      <button className="button" type="button" onClick={() => sync.reconnect()}>
-        <RefreshCw size={15} /> Reconnect
-      </button>
-    </header>
+    <ul className="session-list">
+      {visible.map((task) => (
+        <li key={task.task_id}>
+          <button
+            type="button"
+            className={task.task_id === selectedTaskId ? 'session-list__item is-active' : 'session-list__item'}
+            onClick={() => onSelect(task.task_id)}
+          >
+            <span className="session-list__title">{task.title}</span>
+            <code>{compact(task.task_id, 18)}</code>
+          </button>
+        </li>
+      ))}
+    </ul>
   )
 }
 
-function SidebarConnection({ client }: { readonly client: LensApiClient }) {
+function SessionOverview({ client, taskId }: { readonly client: LensApiClient; readonly taskId: string }) {
   const phase = useStore(connectionStore, (state) => state.phase)
-  const sequence = useStore(connectionStore, (state) => state.sequence)
+  const taskQuery = useQuery({
+    queryKey: queryKeys.route(client.identity.clientId, 'TASK-03', { task_id: taskId }, {}),
+    queryFn: async ({ signal }) => {
+      const route = ROUTE_BY_ID.get('TASK-03')
+      if (route === undefined) throw new Error('Missing TASK-03 Route Catalog entry.')
+      return client.request<TaskDetail>({ route, path: { task_id: taskId }, signal })
+    },
+    enabled: phase === 'synced',
+    meta: { readRoute: `/api/v1/tasks/${taskId}` }
+  })
+  const agentsQuery = useQuery({
+    queryKey: queryKeys.route(client.identity.clientId, 'TASK-04', { task_id: taskId }, { limit: 10 }),
+    queryFn: async ({ signal }) => {
+      const route = ROUTE_BY_ID.get('TASK-04')
+      if (route === undefined) throw new Error('Missing TASK-04 Route Catalog entry.')
+      return client.request<Page<AgentSummary>>({ route, path: { task_id: taskId }, query: { limit: 10 }, signal })
+    },
+    enabled: phase === 'synced',
+    meta: { readRoute: `/api/v1/tasks/${taskId}/agents` }
+  })
+
+  if (phase !== 'synced') return <div className="session-landing"><p>Waiting for a synchronized connection.</p></div>
+  if (taskQuery.isPending || agentsQuery.isPending) return <div className="session-landing"><p>Loading session…</p></div>
+  if (taskQuery.error || taskQuery.data === undefined) return <div className="session-landing"><p>Could not load this session.</p></div>
+
+  const detail = taskQuery.data.data
+  const agents = agentsQuery.data?.data.items ?? []
+  const rootAgent = agents.find((agent) => agent.parent_agent_id === null) ?? agents[0] ?? null
+
+  return (
+    <section className="session-overview">
+      <header>
+        <h2>{detail.task.title}</h2>
+        <code>{detail.task.task_id}</code>
+      </header>
+      {rootAgent === null
+        ? <p className="session-overview__notice">This session does not have a Root Agent yet.</p>
+        : <ChatView client={client} agentId={rootAgent.agent_id} />}
+    </section>
+  )
+}
+
+function SidebarFooter({
+  client,
+  onOpenSettings,
+  onOpenLogs
+}: {
+  readonly client: LensApiClient
+  readonly onOpenSettings: () => void
+  readonly onOpenLogs: () => void
+}) {
+  const phase = useStore(connectionStore, (state) => state.phase)
   return (
     <div className="sidebar-status">
       <div><Cable size={15} /><span>{phaseLabel(phase)}</span></div>
       <code title={client.identity.clientId}>{compact(client.identity.clientId, 24)}</code>
-      <span>{sequence === null ? 'No SSE sequence' : `SSE #${sequence}`}</span>
+      <div className="sidebar-status__actions">
+        <button type="button" className="sidebar-status__settings" onClick={onOpenLogs}>
+          <ScrollText size={17} /> Logs
+        </button>
+        <button type="button" className="sidebar-status__settings" onClick={onOpenSettings}>
+          <Settings2 size={17} /> Settings
+        </button>
+      </div>
     </div>
   )
 }
@@ -193,7 +268,7 @@ function ConnectionBanner({ resetIdentity, sync }: { readonly resetIdentity: () 
           <p>The backend recorded this browser as unverified. Manually set its <code>isVerified</code> value in <code>config/pair.json</code>, then reconnect. This WebUI does not read the Pair file.</p>
         </div>
         <button className="button" type="button" onClick={() => sync.reconnect()}><RefreshCw size={15} /> Retry</button>
-        <button className="button" type="button" onClick={resetIdentity}><RotateIdentityIcon /> New identity</button>
+        <button className="button" type="button" onClick={resetIdentity}><Unplug size={15} /> New identity</button>
       </section>
     )
   }
@@ -204,160 +279,7 @@ function ConnectionBanner({ resetIdentity, sync }: { readonly resetIdentity: () 
         <strong>{phaseLabel(phase)}</strong>
         <p>{detail}{retry === null ? '' : ` Next retry ${new Date(retry).toLocaleTimeString()}.`}</p>
       </div>
-    </section>
-  )
-}
-
-function RotateIdentityIcon() {
-  return <Unplug size={15} />
-}
-
-function Dashboard({ client }: { readonly client: LensApiClient }) {
-  const snapshot = useStore(connectionStore, (state) => state.snapshot)
-  const phase = useStore(connectionStore, (state) => state.phase)
-  const sequence = useStore(connectionStore, (state) => state.sequence)
-  const stateRevision = useStore(connectionStore, (state) => state.stateRevision)
-  const eventCount = useStore(connectionStore, (state) => state.events.length)
-  const requestCount = useStore(connectionStore, (state) => state.requestLogs.length)
-  const attention = useStore(connectionStore, (state) => state.attention)
-  return (
-    <div className="dashboard">
-      <section className="status-ledger">
-        <div><span>Connection</span><strong>{phaseLabel(phase)}</strong><i className={`signal signal--${phase}`} /></div>
-        <div><span>State revision</span><strong>{stateRevision ?? '—'}</strong><Database size={18} /></div>
-        <div><span>SSE sequence</span><strong>{sequence ?? '—'}</strong><Radio size={18} /></div>
-        <div><span>Bounded buffers</span><strong>{eventCount} / {requestCount}</strong><Archive size={18} /></div>
-      </section>
-      <div className="dashboard-grid">
-        <RouteSummary client={client} routeId="CORE-19" title="Runtime diagnostics" />
-        <RouteSummary client={client} routeId="CORE-20" title="Runtime operations" />
-        <RouteSummary client={client} routeId="CORE-21" title="Runtime storage" />
-        <section className="summary-band">
-          <header><h2>Attention</h2><CircleAlert size={16} /></header>
-          {attention.length === 0 ? <div className="empty-state">No attention-required events in the bounded buffer.</div> : <JsonView value={attention} label="Attention events" />}
-        </section>
-      </div>
-      <section className="snapshot-band">
-        <header><h2>Committed Snapshot</h2><span>{snapshot?.generated_at === undefined ? 'Not loaded' : new Date(snapshot.generated_at).toLocaleString()}</span></header>
-        <JsonView value={snapshot ?? { status: 'waiting for synchronized Snapshot' }} label="Snapshot JSON" />
-      </section>
-    </div>
-  )
-}
-
-function ResourcePage({ client, area, title }: { readonly client: LensApiClient; readonly area: RouteArea; readonly title: string }) {
-  return (
-    <section className="resource-page">
-      <header className="page-intro">
-        <div><h2>{title}</h2><p>{areaDescription(area)}</p></div>
-        <span>{ROUTES.filter((route) => route.area === area).length} Routes</span>
-      </header>
-      <RouteWorkbench client={client} area={area} />
-    </section>
-  )
-}
-
-function RouteCatalog({ onOpen }: { readonly onOpen: (area: RouteArea) => void }) {
-  const [search, setSearch] = useState('')
-  const [method, setMethod] = useState('ALL')
-  const visible = useMemo(() => ROUTES.filter((route) => {
-    const needle = search.trim().toLowerCase()
-    return (method === 'ALL' || route.method === method)
-      && (needle.length === 0 || `${route.id} ${route.title} ${route.path} ${route.description}`.toLowerCase().includes(needle))
-  }), [method, search])
-  return (
-    <section className="catalog-page">
-      <header className="page-intro">
-        <div><h2>Route Catalog</h2><p>All explicit Lens routes are registered here; derived HEAD routes are intentionally excluded.</p></div>
-        <span>{ROUTES.length} / {CONTRACT_METADATA.explicit_route_count}</span>
-      </header>
-      <div className="filter-bar">
-        <label><span>Search</span><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ID, path or description" /></label>
-        <label><span>Method</span><select value={method} onChange={(event) => setMethod(event.target.value)}><option>ALL</option><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option></select></label>
-      </div>
-      <div className="route-table-wrap">
-        <table className="route-table">
-          <thead><tr><th>ID</th><th>Method</th><th>Path</th><th>Area</th><th>Contract</th><th /></tr></thead>
-          <tbody>
-            {visible.map((route) => (
-              <tr key={route.id}>
-                <td><code>{route.id}</code></td>
-                <td><span className={`method method--${route.method.toLowerCase()}`}>{route.method}</span></td>
-                <td><code>{route.path}</code><small>{route.title}</small></td>
-                <td>{route.area}</td>
-                <td>{route.idempotentMutation ? 'idempotent mutation' : route.response}</td>
-                <td><button className="icon-button" type="button" title={`Open ${route.area}`} aria-label={`Open ${route.area}`} onClick={() => onOpen(route.area)}><ChevronRight size={16} /></button></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  )
-}
-
-function EventStream() {
-  const events = useStore(connectionStore, (state) => state.events)
-  const [selected, setSelected] = useState(0)
-  const current = events[selected]
-  return (
-    <section>
-      <header className="page-intro">
-        <div><h2>Event Stream</h2><p>SSE is a bounded notification buffer, not canonical state or a replay log.</p></div>
-        <span>{events.length} / 200</span>
-      </header>
-      <div className="log-split">
-        <div className="log-list">
-          {events.length === 0 && <div className="empty-state">No SSE events received.</div>}
-          {events.map((event, index) => (
-            <button key={`${event.subscription_id}:${event.sequence}`} type="button" className={index === selected ? 'log-row is-active' : 'log-row'} onClick={() => setSelected(index)}>
-              <span className={`event-kind event-kind--${event.kind.replace('.', '-')}`}>{event.kind}</span>
-              <strong>{event.kind === 'runtime.notice' ? event.code : event.kind === 'attention.required' ? event.code : `revision ${event.state_revision}`}</strong>
-              <code>#{event.sequence}</code>
-              <time>{new Date(event.occurred_at).toLocaleTimeString()}</time>
-            </button>
-          ))}
-        </div>
-        <JsonView value={current} label="Event detail" />
-      </div>
-    </section>
-  )
-}
-
-function RequestLog() {
-  const logs = useStore(connectionStore, (state) => state.requestLogs)
-  const clear = useStore(connectionStore, (state) => state.clearLogs)
-  const [selected, setSelected] = useState(0)
-  const current = logs[selected]
-  return (
-    <section>
-      <header className="page-intro">
-        <div><h2>Request Log</h2><p>Client-side request timing, response JSON and normalized errors. Identity headers and Config content are not recorded.</p></div>
-        <div className="header-actions"><span>{logs.length} / 100</span><button className="button" type="button" disabled={logs.length === 0} onClick={clear}><Trash2 size={15} /> Clear</button></div>
-      </header>
-      <div className="log-split">
-        <div className="log-list">
-          {logs.length === 0 && <div className="empty-state">No requests recorded.</div>}
-          {logs.map((log, index) => (
-            <button key={log.id} type="button" className={index === selected ? 'log-row is-active' : 'log-row'} onClick={() => setSelected(index)}>
-              <span className={`method method--${log.method.toLowerCase()}`}>{log.method}</span>
-              <strong>{log.routeId}</strong>
-              <span className={`request-state request-state--${log.state}`}>{log.status ?? log.state}</span>
-              <time>{log.durationMs === null ? '—' : `${log.durationMs.toFixed(1)} ms`}</time>
-            </button>
-          ))}
-        </div>
-        <div className="request-inspector">
-          {current === undefined ? <div className="empty-state">Select a request.</div> : (
-            <>
-              <div className="request-inspector__meta"><code>{current.method} {current.path}</code><span>{current.startedAt}</span></div>
-              <JsonView value={current.request} label="Request" />
-              {current.error !== null && <JsonView value={current.error} label="Error" />}
-              {current.response !== null && <JsonView value={current.response} label="Response" />}
-            </>
-          )}
-        </div>
-      </div>
+      <button className="button" type="button" onClick={() => sync.reconnect()}><RefreshCw size={15} /> Reconnect</button>
     </section>
   )
 }
@@ -372,21 +294,4 @@ function phaseLabel(phase: string): string {
 function compact(value: string, maximum: number): string {
   if (value.length <= maximum) return value
   return `${value.slice(0, maximum - 7)}…${value.slice(-6)}`
-}
-
-function areaDescription(area: RouteArea): string {
-  const descriptions: Record<RouteArea, string> = {
-    runtime: 'Health, Snapshot, SSE and bounded runtime diagnostics.',
-    task: 'Create, inspect, archive, restore and purge Task containers.',
-    agent: 'Inspect Agents, control Runs and operate Subagent relationships.',
-    message: 'Inspect committed and pending Messages, send or broadcast copied content.',
-    history: 'Run, Step, ModelAttempt, Partition, timeline, output and Goal reads.',
-    context: 'Inspect and edit Context, overrides, TurnGroups, projections, compaction and forks.',
-    config: 'Validate and CAS-replace JSONC configuration using safe structured options.',
-    capability: 'Search catalog definitions and operate Agent assignments or loaded sets.',
-    call: 'Inspect, create, approve, reject or cancel capability Calls.',
-    result: 'Inspect normalized Results, batch relationships and include a Result in Context.',
-    artifact: 'Download Artifact bytes through GET or a single byte range.'
-  }
-  return descriptions[area]
 }

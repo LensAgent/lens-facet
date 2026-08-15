@@ -41,4 +41,9 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 
+# Local containerized dev/validation tooling (not part of tracked source)
+Dockerfile
+docker-compose.dev.yml
+.dockerignore
+
 # `waste/` is historical material and remains tracked.
