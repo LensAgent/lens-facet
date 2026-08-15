@@ -1,0 +1,146 @@
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+
+export type RouteArea =
+  | 'runtime'
+  | 'task'
+  | 'agent'
+  | 'message'
+  | 'history'
+  | 'context'
+  | 'config'
+  | 'capability'
+  | 'call'
+  | 'result'
+  | 'artifact'
+
+export interface RouteDefinition {
+  readonly id: string
+  readonly method: HttpMethod
+  readonly path: string
+  readonly area: RouteArea
+  readonly title: string
+  readonly description: string
+  readonly response: 'json' | 'artifact' | 'sse'
+  readonly idempotentMutation: boolean
+  readonly queryTemplate?: Readonly<Record<string, unknown>>
+  readonly bodyTemplate?: Readonly<Record<string, unknown>>
+}
+
+function route(
+  id: string,
+  method: HttpMethod,
+  path: string,
+  area: RouteArea,
+  title: string,
+  description: string,
+  options: {
+    readonly response?: RouteDefinition['response']
+    readonly idempotentMutation?: boolean
+    readonly queryTemplate?: Readonly<Record<string, unknown>>
+    readonly bodyTemplate?: Readonly<Record<string, unknown>>
+  } = {}
+): RouteDefinition {
+  return Object.freeze({
+    id,
+    method,
+    path,
+    area,
+    title,
+    description,
+    response: options.response ?? 'json',
+    idempotentMutation: options.idempotentMutation ?? false,
+    ...(options.queryTemplate === undefined ? {} : { queryTemplate: options.queryTemplate }),
+    ...(options.bodyTemplate === undefined ? {} : { bodyTemplate: options.bodyTemplate })
+  })
+}
+
+const page = { limit: '50' }
+const revision = { expected_revision: 0 }
+
+export const ROUTES = [
+  route('H-01', 'GET', '/health/live', 'runtime', 'Liveness', 'Process liveness and instance epoch.'),
+  route('H-02', 'GET', '/health/ready', 'runtime', 'Readiness', 'Runtime revisions, digests, restart state and access contract.'),
+  route('RT-01', 'GET', '/api/v1/snapshot', 'runtime', 'Snapshot', 'Committed runtime state used after the SSE subscription is ready.'),
+  route('RT-02', 'GET', '/api/v1/events', 'runtime', 'Event stream', 'Non-replayable SSE notifications and temporary stream deltas.', { response: 'sse' }),
+  route('CFG-01', 'GET', '/api/v1/config', 'config', 'Config document', 'Current config document, file digest and validation state.'),
+  route('CFG-02', 'POST', '/api/v1/config/validate', 'config', 'Validate config', 'Validate a candidate JSONC document without applying it.', { bodyTemplate: { content: '' } }),
+  route('CFG-03', 'PUT', '/api/v1/config', 'config', 'Replace config', 'CAS replacement using the current file digest.', { bodyTemplate: { content: '', expected_file_digest: 'sha256:...' } }),
+  route('CAP-01', 'GET', '/api/v1/capabilities', 'capability', 'Capability catalog', 'Search the safe capability catalog.', { queryTemplate: page }),
+  route('TASK-01', 'GET', '/api/v1/tasks', 'task', 'Task list', 'Page active, archived or all Tasks.', { queryTemplate: { ...page, archive: 'active' } }),
+  route('TASK-02', 'POST', '/api/v1/tasks', 'task', 'Create Task', 'Create a Task container.', { bodyTemplate: { title: '' } }),
+  route('TASK-03', 'GET', '/api/v1/tasks/:task_id', 'task', 'Task detail', 'Task and aggregate Agent/Run counts.'),
+  route('TASK-04', 'GET', '/api/v1/tasks/:task_id/agents', 'task', 'Task Agents', 'Page direct Agents in a Task.', { queryTemplate: page }),
+  route('TASK-05', 'POST', '/api/v1/tasks/:task_id/agents', 'task', 'Create Agent', 'Create a Root Agent from structured config options.', { bodyTemplate: { name: '', initial_prompt: '' } }),
+  route('TASK-06', 'POST', '/api/v1/tasks/:task_id/archive', 'task', 'Archive Task', 'Archive a Task after its runtime objects are terminal.', { bodyTemplate: { ...revision, purge_after: null } }),
+  route('TASK-07', 'POST', '/api/v1/tasks/:task_id/restore', 'task', 'Restore Task', 'Restore an archived Task with revision CAS.', { bodyTemplate: revision }),
+  route('TASK-08', 'DELETE', '/api/v1/tasks/:task_id', 'task', 'Purge Task', 'Controlled physical cleanup of an archivable Task.', { queryTemplate: { expected_revision: '0' } }),
+  route('AG-01', 'GET', '/api/v1/agents/:agent_id', 'agent', 'Agent detail', 'Agent, Session and active Run detail.'),
+  route('AG-02', 'POST', '/api/v1/agents/:agent_id/messages', 'message', 'Send Message', 'Enqueue a user Message using an Idempotency-Key.', { idempotentMutation: true, bodyTemplate: { text: '' } }),
+  route('AG-03', 'POST', '/api/v1/agents/:agent_id/cancel', 'agent', 'Cancel Run', 'Cancel the active Run using Run revision CAS.', { bodyTemplate: { run_id: '', expected_revision: 0 } }),
+  route('AG-04', 'POST', '/api/v1/agents/:agent_id/retry', 'agent', 'Retry Run', 'Create an explicit retry for a retryable failed Run.', { bodyTemplate: { failed_run_id: '', expected_failed_run_revision: 0 } }),
+  route('MSG-01', 'GET', '/api/v1/messages/:message_id', 'message', 'Message detail', 'Read a committed Message document.'),
+  route('MSG-02', 'GET', '/api/v1/pending-messages/:pending_message_id', 'message', 'Pending Message', 'Read a still-pending Message reference.'),
+  route('AG-05', 'GET', '/api/v1/agents/:agent_id/capabilities', 'capability', 'Agent capabilities', 'Page assigned, loaded or catalog capability view.', { queryTemplate: { ...page, view: 'assigned' } }),
+  route('AG-06', 'POST', '/api/v1/agents/:agent_id/capabilities/refresh', 'capability', 'Refresh assignment', 'Refresh an idle Agent capability assignment.', { bodyTemplate: { expected_agent_revision: 0 } }),
+  route('AG-07', 'POST', '/api/v1/agents/:agent_id/capabilities/load', 'capability', 'Load capabilities', 'Load assigned capabilities for the next eligible attempt.', { bodyTemplate: { capability_ids: [], expected_agent_revision: 0 } }),
+  route('AG-08', 'POST', '/api/v1/agents/:agent_id/capabilities/unload', 'capability', 'Unload capabilities', 'Unload capabilities for the next eligible attempt.', { bodyTemplate: { capability_ids: [], expected_agent_revision: 0 } }),
+  route('HIST-01', 'GET', '/api/v1/agents/:agent_id/runs', 'history', 'Run history', 'Page Runs owned by an Agent.', { queryTemplate: page }),
+  route('HIST-02', 'GET', '/api/v1/runs/:run_id/steps', 'history', 'Step history', 'Page ordered Steps in a Run.', { queryTemplate: page }),
+  route('HIST-03', 'GET', '/api/v1/agents/:agent_id/model-attempts', 'history', 'Agent attempts', 'Page Agent or compaction ModelAttempts.', { queryTemplate: page }),
+  route('HIST-04', 'GET', '/api/v1/steps/:step_id/model-attempts', 'history', 'Step attempts', 'Page ModelAttempts in a Step.', { queryTemplate: page }),
+  route('HIST-05', 'GET', '/api/v1/steps/:step_id/partitions', 'history', 'Step partitions', 'Page execution Partitions in a Step.', { queryTemplate: page }),
+  route('HIST-06', 'GET', '/api/v1/steps/:step_id/calls', 'history', 'Step Calls', 'Page Calls in model order.', { queryTemplate: page }),
+  route('HIST-07', 'GET', '/api/v1/model-attempts/:attempt_id', 'history', 'Attempt detail', 'Read a ModelAttempt with optional diagnostics.', { queryTemplate: { diagnostics: 'false' } }),
+  route('CTX-01', 'GET', '/api/v1/agents/:agent_id/context', 'context', 'Context page', 'Page committed Context items in either direction.', { queryTemplate: { ...page, direction: 'backward' } }),
+  route('CTX-02', 'PATCH', '/api/v1/context/:context_item_id', 'context', 'Edit Context item', 'Edit an eligible Context item with revision CAS.', { bodyTemplate: { ...revision, body_text: '' } }),
+  route('CTX-03', 'GET', '/api/v1/agents/:agent_id/context/override-targets', 'context', 'Override targets', 'Page valid override targets for a TurnGroup.', { queryTemplate: { ...page, turn_group_id: '' } }),
+  route('CTX-04', 'GET', '/api/v1/agents/:agent_id/context-overrides', 'context', 'Context overrides', 'Page ContextOverrides for an Agent.', { queryTemplate: page }),
+  route('CTX-05', 'POST', '/api/v1/context-overrides', 'context', 'Create override', 'Create a source-digest-bound ContextOverride.', { bodyTemplate: { agent_id: '', turn_group_id: '', target_kind: 'context_item', target_key: '', mode: 'replace', body_text: '', source_digest: 'sha256:...', expected_context_revision: 0 } }),
+  route('CTX-06', 'GET', '/api/v1/context-overrides/:context_override_id', 'context', 'Override detail', 'Read a ContextOverride.'),
+  route('CTX-07', 'PUT', '/api/v1/context-overrides/:context_override_id', 'context', 'Update override', 'Update an override with revision CAS.', { bodyTemplate: { mode: 'replace', body_text: '', expected_revision: 0 } }),
+  route('CTX-08', 'DELETE', '/api/v1/context-overrides/:context_override_id', 'context', 'Delete override', 'Delete an override with revision CAS.', { queryTemplate: { expected_revision: '0' } }),
+  route('CTX-09', 'POST', '/api/v1/agents/:agent_id/context/visibility', 'context', 'Set visibility', 'Atomically set TurnGroup visibility.', { bodyTemplate: { turn_group_ids: [], visible: true, expected_context_revision: 0 } }),
+  route('CTX-10', 'POST', '/api/v1/agents/:agent_id/context/reorder', 'context', 'Reorder Context', 'Atomically reorder TurnGroups.', { bodyTemplate: { ordered_turn_group_ids: [], expected_context_revision: 0 } }),
+  route('CTX-11', 'POST', '/api/v1/agents/:agent_id/context/projection/reset', 'context', 'Reset projection', 'Reset selected deterministic projection decisions.', { bodyTemplate: { expected_context_revision: 0 } }),
+  route('CTX-12', 'POST', '/api/v1/agents/:agent_id/context/preview', 'context', 'Preview Context', 'Build a read-only Context projection preview.', { bodyTemplate: { expected_context_revision: 0 } }),
+  route('CTX-13', 'POST', '/api/v1/agents/:agent_id/context/compact', 'context', 'Compact Context', 'Run synchronous Context compaction.', { bodyTemplate: { expected_context_revision: 0 } }),
+  route('CTX-14', 'POST', '/api/v1/agents/:agent_id/context/fork', 'context', 'Fork Context', 'Create an Agent fork through a TurnGroup.', { bodyTemplate: { through_turn_group_id: '', expected_context_revision: 0, name: '' } }),
+  route('CALL-01', 'GET', '/api/v1/calls', 'call', 'Call list', 'Page user or LLM Calls by state.', { queryTemplate: page }),
+  route('CALL-02', 'POST', '/api/v1/calls', 'call', 'Direct Call', 'Create a direct capability Call using an Idempotency-Key.', { idempotentMutation: true, bodyTemplate: { capability_id: '', arguments: {} } }),
+  route('CALL-03', 'GET', '/api/v1/calls/:call_id', 'call', 'Call detail', 'Read Call facts, policy and Result reference.'),
+  route('CALL-04', 'POST', '/api/v1/calls/:call_id/approve', 'call', 'Approve Call', 'Approve a WAITING_USER Call with revision CAS.', { bodyTemplate: revision }),
+  route('CALL-05', 'POST', '/api/v1/calls/:call_id/reject', 'call', 'Reject Call', 'Reject a WAITING_USER Call with revision CAS.', { bodyTemplate: revision }),
+  route('CALL-06', 'POST', '/api/v1/calls/:call_id/cancel', 'call', 'Cancel Call', 'Cancel an eligible Call with revision CAS.', { bodyTemplate: revision }),
+  route('RES-01', 'GET', '/api/v1/results/:result_id', 'result', 'Result detail', 'Read normalized Result content and Artifact references.'),
+  route('RES-02', 'POST', '/api/v1/results/:result_id/include', 'result', 'Include Result', 'Include a Result in Agent Context with Context revision CAS.', { bodyTemplate: { agent_id: '', expected_context_revision: 0 } }),
+  route('ART-01', 'GET', '/api/v1/artifacts/:artifact_id', 'artifact', 'Download Artifact', 'GET full or single-range Artifact bytes.', { response: 'artifact' }),
+  route('CORE-01', 'GET', '/api/v1/context/:context_item_id', 'context', 'Context item detail', 'Read Context source, editability and lock state.'),
+  route('CORE-02', 'GET', '/api/v1/runs/:run_id', 'history', 'Run detail', 'Read Run, Session, active Step and error references.'),
+  route('CORE-03', 'GET', '/api/v1/steps/:step_id', 'history', 'Step detail', 'Read Step relationships and stream state.'),
+  route('CORE-04', 'GET', '/api/v1/steps/:step_id/output', 'history', 'Step output', 'Read committed or partial ModelAttempt output snapshot.'),
+  route('CORE-05', 'POST', '/api/v1/context-items/batch', 'context', 'Batch Context items', 'Read up to 1000 Context items in request order.', { bodyTemplate: { context_item_ids: [] } }),
+  route('CORE-06', 'POST', '/api/v1/messages/batch', 'message', 'Batch Messages', 'Read up to 1000 Messages in request order.', { bodyTemplate: { message_ids: [] } }),
+  route('CORE-07', 'POST', '/api/v1/results/batch', 'result', 'Batch Results', 'Read up to 1000 Results in request order.', { bodyTemplate: { result_ids: [] } }),
+  route('CORE-08', 'POST', '/api/v1/calls/batch', 'call', 'Batch Calls', 'Read up to 1000 Calls in request order.', { bodyTemplate: { call_ids: [] } }),
+  route('CORE-09', 'GET', '/api/v1/runs/:run_id/timeline', 'history', 'Run timeline', 'Read independently paged Steps and Calls.', { queryTemplate: { step_limit: '50', call_limit: '100', include_calls: 'true' } }),
+  route('CORE-10', 'POST', '/api/v1/agents/:agent_id/subagents', 'agent', 'Create Subagent', 'Create a Subagent, Session and READY Run.', { idempotentMutation: true, bodyTemplate: { name: '', fork_context: 'none', initial_message: '' } }),
+  route('CORE-11', 'POST', '/api/v1/agents/:agent_id/subagent-messages', 'message', 'Message Subagent', 'Deliver a copied Message to one Subagent.', { idempotentMutation: true, bodyTemplate: { target_agent_id: '', message: '' } }),
+  route('CORE-12', 'POST', '/api/v1/agents/:agent_id/subagent-broadcasts', 'message', 'Broadcast Message', 'Broadcast to direct relations computed by the Server.', { idempotentMutation: true, bodyTemplate: { message: '' } }),
+  route('CORE-13', 'GET', '/api/v1/capabilities/:capability_id', 'capability', 'Capability detail', 'Read safe Schema, effect and Adapter metadata.'),
+  route('CORE-14', 'GET', '/api/v1/agents/:agent_id/capabilities/:capability_id', 'capability', 'Assignment detail', 'Read capability detail in Agent assignment scope.'),
+  route('CORE-15', 'GET', '/api/v1/config/options', 'config', 'Config options', 'Read safe Model, Role, Policy and Profile options.'),
+  route('CORE-16', 'GET', '/api/v1/agents/:agent_id/context/turn-groups', 'context', 'TurnGroups', 'Page lock-aware TurnGroup summaries.', { queryTemplate: { ...page, direction: 'backward' } }),
+  route('CORE-17', 'GET', '/api/v1/agents/:agent_id/context/projection/decisions', 'context', 'Projection decisions', 'Page structured projection decisions.', { queryTemplate: page }),
+  route('CORE-18', 'GET', '/api/v1/steps/:step_id/goal', 'history', 'Step Goal', 'Read a bounded Goal view with source digest.'),
+  route('CORE-19', 'GET', '/api/v1/runtime/diagnostics', 'runtime', 'Runtime diagnostics', 'Read readiness, revision and contract digest summary.'),
+  route('CORE-20', 'GET', '/api/v1/runtime/operations', 'runtime', 'Runtime operations', 'Read active and unconfirmed Attempt/Call summaries.'),
+  route('CORE-21', 'GET', '/api/v1/runtime/storage', 'runtime', 'Runtime storage', 'Read bounded database, Artifact and retention statistics.')
+] as const satisfies readonly RouteDefinition[]
+
+export type RouteId = (typeof ROUTES)[number]['id']
+
+export const ROUTE_BY_ID = new Map<string, RouteDefinition>(ROUTES.map((item) => [item.id, item]))
+
+export function routesForArea(area: RouteArea): readonly RouteDefinition[] {
+  return ROUTES.filter((item) => item.area === area)
+}

@@ -1,0 +1,17 @@
+{
+  "name": "@lens/ui-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@lens/api-client": "workspace:*",
+    "@lens/contracts-types": "workspace:*",
+    "@lens/domain": "workspace:*",
+    "@tanstack/react-query": "^5.90.0",
+    "jsonc-parser": "^3.3.1",
+    "lucide-react": "^0.577.0",
+    "react": "^19.2.0",
+    "zustand": "^5.0.0"
+  }
+}
