@@ -191,7 +191,11 @@ export class SyncController {
     if (event.kind === 'runtime.notice') this.#checkNotice(event)
     if (event.kind === 'stream.delta') this.#streams.append(event)
     if (event.kind === 'entity.changed') {
-      for (const change of event.changes) this.#pendingRoutes.add(normalizeReadRoute(change.read_route))
+      for (const change of event.changes) {
+        this.#pendingRoutes.add(normalizeReadRoute(change.read_route))
+        const ownerContextRoute = agentContextRouteFromOwner(change.owner_id)
+        if (ownerContextRoute !== null) this.#pendingRoutes.add(ownerContextRoute)
+      }
       this.#scheduleInvalidation()
     }
     const currentState = this.#store.getState().stateRevision
@@ -299,6 +303,31 @@ function errorSnapshot(error: LensApiError): Readonly<Record<string, unknown>> {
 function normalizeReadRoute(route: string): string {
   if (/^\/api\/v1\/context\/[^/]+$/u.test(route)) return route
   return route
+}
+
+/**
+ * `CTX-01` (`GET /api/v1/agents/:agent_id/context`) never has its own `read_route`
+ * published by any `entity.changed` event — verified live (2026-08-21) against the
+ * real backend: a new Context item shows up only as a `message`/`result`/etc.
+ * `ChangedEntityRef` whose own `read_route` points at that entity's *own* detail
+ * Route (e.g. `/api/v1/messages/:message_id`), not the parent Context list. Since
+ * that detail route shares no URL-prefix relationship with `.../context` (unlike
+ * `run`'s `read_route` — `/api/v1/agents/:agent_id/runs` — which happens to prefix-
+ * match `AG-01`'s `/api/v1/agents/:agent_id` by coincidence), `ChatView.tsx`'s
+ * Context/Message queries were silently never invalidated by SSE at all: only the
+ * user's own just-sent message ever showed up (from the one-time
+ * `queryClient.invalidateQueries()` in `send`'s `onSuccess`, fired immediately after
+ * `AG-02` returns — well before the Run actually produces a reply), and the
+ * assistant's actual response never appeared without a manual full reload.
+ *
+ * `ChangedEntityRef.owner_id` does carry the owning Agent for every Context-item-
+ * producing entity type seen live (`message`'s `owner_id` is the `agent:...` that
+ * sent/received it) — this derives the correct `/api/v1/agents/:agent_id/context`
+ * Route from that owner so it gets added to the same invalidation batch.
+ */
+function agentContextRouteFromOwner(ownerId: string | null): string | null {
+  if (ownerId === null || !ownerId.startsWith('agent:')) return null
+  return `/api/v1/agents/${ownerId}/context`
 }
 
 function compareDecimal(left: string, right: string): number {

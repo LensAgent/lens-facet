@@ -111,6 +111,7 @@ export const ROUTES = [
   route('CALL-04', 'POST', '/api/v1/calls/:call_id/approve', 'call', 'Approve Call', 'Approve a WAITING_USER Call with revision CAS.', { bodyTemplate: revision }),
   route('CALL-05', 'POST', '/api/v1/calls/:call_id/reject', 'call', 'Reject Call', 'Reject a WAITING_USER Call with revision CAS.', { bodyTemplate: revision }),
   route('CALL-06', 'POST', '/api/v1/calls/:call_id/cancel', 'call', 'Cancel Call', 'Cancel an eligible Call with revision CAS.', { bodyTemplate: revision }),
+  route('CALL-07', 'POST', '/api/v1/calls/:call_id/answer', 'call', 'Answer Call', 'Submit a structured answer to a WAITING_USER `ask_user` Call, with revision CAS.', { bodyTemplate: { expected_revision: 0, answer: {} } }),
   route('RES-01', 'GET', '/api/v1/results/:result_id', 'result', 'Result detail', 'Read normalized Result content and Artifact references.'),
   route('RES-02', 'POST', '/api/v1/results/:result_id/include', 'result', 'Include Result', 'Include a Result in Agent Context with Context revision CAS.', { bodyTemplate: { agent_id: '', expected_context_revision: 0 } }),
   route('ART-01', 'GET', '/api/v1/artifacts/:artifact_id', 'artifact', 'Download Artifact', 'GET full or single-range Artifact bytes.', { response: 'artifact' }),
@@ -134,7 +135,9 @@ export const ROUTES = [
   route('CORE-18', 'GET', '/api/v1/steps/:step_id/goal', 'history', 'Step Goal', 'Read a bounded Goal view with source digest.'),
   route('CORE-19', 'GET', '/api/v1/runtime/diagnostics', 'runtime', 'Runtime diagnostics', 'Read readiness, revision and contract digest summary.'),
   route('CORE-20', 'GET', '/api/v1/runtime/operations', 'runtime', 'Runtime operations', 'Read active and unconfirmed Attempt/Call summaries.'),
-  route('CORE-21', 'GET', '/api/v1/runtime/storage', 'runtime', 'Runtime storage', 'Read bounded database, Artifact and retention statistics.')
+  route('CORE-21', 'GET', '/api/v1/runtime/storage', 'runtime', 'Runtime storage', 'Read bounded database, Artifact and retention statistics.'),
+  route('CORE-22', 'GET', '/api/v1/runtime/logs', 'runtime', 'Runtime logs', 'Page structured server log records by sequence.', { queryTemplate: { limit: '100' } }),
+  route('CORE-23', 'GET', '/api/v1/runtime/agent-ops', 'runtime', 'Agent operations log', 'Page Agent-lifecycle operation records by sequence.', { queryTemplate: { limit: '100' } })
 ] as const satisfies readonly RouteDefinition[]
 
 export type RouteId = (typeof ROUTES)[number]['id']

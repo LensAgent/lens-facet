@@ -2,7 +2,9 @@ import { LensApiError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
 import {
   ACTIVE_RUN_STATUSES,
   type AgentDetail,
+  type AgentSummary,
   type BatchReadResponse,
+  type CompactionResponse,
   type ContextItemSummary,
   type EnqueueMessageResponse,
   type MessageDocument,
@@ -15,8 +17,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowUp, Loader2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useStore } from 'zustand'
+import { getDraft, setDraft } from './draft-store.js'
 import { usePreferences, shouldSubmitOnEnter } from './local-preferences.js'
 import { ErrorDetail } from './RouteRunner.js'
+import { useSlashCommand, type SlashCategoryConfig, type SlashTopCommandConfig } from './slash-command.js'
+import { SlashMenu } from './SlashMenu.js'
+import { useTaskList } from './task-list.js'
 
 /**
  * Chat / session runtime view (Phase 3 of the redesign).
@@ -29,8 +35,44 @@ import { ErrorDetail } from './RouteRunner.js'
  * only while its own version counter is ahead of zero, and is dropped as soon as the
  * committed Message appears in the Context list. SSE is never treated as a source of
  * truth for the final message (`frontend-api-requirements.md` §6.2-6.3).
+ *
+ * "/" command menu (2026-08-17): `/agent` switches which Agent/Subagent in this Task
+ * the view is showing (there is no "current model" to switch here — `model_reference`
+ * has no edit Route once an Agent exists, see `AgentsPanel.tsx`). `/provider` is a
+ * navigation shortcut to Settings → Models. `/task` (renamed from `/session`
+ * 2026-08-22 — see design doc §6.18 on the real "Task" vs. "Session" naming
+ * collision this sitewide wording change is meant to resolve) switches to a
+ * different Task.
+ * `/compact` (2026-08-17) runs a manual, synchronous full Context compaction
+ * (`CTX-13 POST /api/v1/agents/:agent_id/context/compact`) using the Agent's current
+ * `session.context_revision` (from `AG-01`) as the CAS token; `pivot_turn_group_id` is
+ * left unset so the server picks its own default preserved recent segment (per
+ * `harness-level3/store.ts#buildCompactionSource`, a byte-budget from the newest
+ * TurnGroup backwards) — there is no pivot picker in this UI yet.
+ *
+ * Draft persistence (2026-08-21): this component fully unmounts on every Task/Agent
+ * switch (`App.tsx` renders it with `key={activeAgentId}`), which would otherwise
+ * silently drop an in-progress, unsent draft the moment you look at a different
+ * Task — the opposite of Tasks feeling like independently-running parallel tabs you
+ * can freely switch between. `text` is seeded from and written through to
+ * `draft-store.ts`'s in-memory `Map` (keyed by `agentId`), so switching away and
+ * back restores exactly what you were typing.
  */
-export function ChatView({ client, agentId }: { readonly client: LensApiClient; readonly agentId: string }) {
+export function ChatView({
+  client,
+  agentId,
+  agents,
+  onSwitchAgent,
+  onSwitchSession,
+  onOpenSettingsTab
+}: {
+  readonly client: LensApiClient
+  readonly agentId: string
+  readonly agents: readonly AgentSummary[]
+  readonly onSwitchAgent: (agentId: string) => void
+  readonly onSwitchSession: (taskId: string) => void
+  readonly onOpenSettingsTab: (tab: 'models') => void
+}) {
   const phase = useStore(connectionStore, (state) => state.phase)
   const queryClient = useQueryClient()
   const synced = phase === 'synced'
@@ -111,10 +153,59 @@ export function ChatView({ client, agentId }: { readonly client: LensApiClient; 
     return map
   }, [messagesQuery.data])
 
-  const [text, setText] = useState('')
+  const [text, setTextState] = useState(() => getDraft(agentId))
+  const setText = (value: string): void => {
+    setTextState(value)
+    setDraft(agentId, value)
+  }
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID())
   const { enterBehavior } = usePreferences()
   useEffect(() => setIdempotencyKey(crypto.randomUUID()), [text])
+
+  const taskListQuery = useTaskList(client)
+
+  const contextRevision = agentQuery.data?.data.session.context_revision ?? null
+
+  const compact = useMutation({
+    mutationFn: async (): Promise<CompactionResponse> => {
+      if (contextRevision === null) throw new Error('The Agent context has not loaded yet.')
+      const response = await client.request<CompactionResponse>({
+        route: requireRoute('CTX-13'),
+        path: { agent_id: agentId },
+        body: { expected_context_revision: contextRevision }
+      })
+      return response.data
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries()
+    }
+  })
+
+  const topCommands = useMemo<readonly SlashTopCommandConfig[]>(() => [
+    { id: 'agent', label: '/agent', description: 'Switch which Agent/Subagent you are talking to' },
+    { id: 'provider', label: '/provider', description: 'Open Settings → Models to connect a provider', action: () => onOpenSettingsTab('models') },
+    { id: 'task', label: '/task', description: 'Switch to a different task' },
+    { id: 'compact', label: '/compact', description: 'Summarize older messages to free up context', action: () => compact.mutate() }
+  ], [onOpenSettingsTab, compact])
+
+  const categories = useMemo<readonly SlashCategoryConfig[]>(() => [
+    {
+      id: 'agent',
+      label: 'Switch Agent',
+      items: agents
+        .filter((agent) => agent.agent_id !== agentId)
+        .map((agent) => ({ id: agent.agent_id, label: agent.name, description: agent.is_subagent ? 'Subagent' : 'Root Agent' })),
+      onPick: (item) => onSwitchAgent(item.id)
+    },
+    {
+      id: 'task',
+      label: 'Switch task',
+      items: (taskListQuery.data?.data.items ?? []).map((task) => ({ id: task.task_id, label: task.title })),
+      onPick: (item) => onSwitchSession(item.id)
+    }
+  ], [agents, agentId, onSwitchAgent, taskListQuery.data, onSwitchSession])
+
+  const slash = useSlashCommand({ message: text, setMessage: setText, topCommands, categories })
 
   const send = useMutation({
     mutationFn: async (): Promise<EnqueueMessageResponse> => {
@@ -136,8 +227,7 @@ export function ChatView({ client, agentId }: { readonly client: LensApiClient; 
   })
 
   const loadError = firstError(agentQuery.error, contextQuery.error, messagesQuery.error)
-  const disabled = !synced || send.isPending || text.trim().length === 0
-
+  const disabled = !synced || send.isPending || text.trim().length === 0 || slash.isOpen
   return (
     <div className="chat-view">
       <div className="chat-view__messages">
@@ -164,31 +254,50 @@ export function ChatView({ client, agentId }: { readonly client: LensApiClient; 
 
       {loadError !== null && <ErrorDetail error={loadError} />}
       {send.error !== null && <ErrorDetail error={normalizeError(send.error)} />}
+      {compact.error !== null && <ErrorDetail error={normalizeError(compact.error)} />}
+      {compact.isPending && <div className="empty-state">Compacting context…</div>}
+      {compact.isSuccess && (
+        <div className="empty-state">
+          {compact.data.changed ? 'Context compacted — older messages were summarized.' : 'Nothing to compact — context already fits.'}
+        </div>
+      )}
 
-      <div className="composer composer--chat">
-        <textarea
-          className="composer__input"
-          placeholder={synced ? 'Send a message…' : 'Waiting for a synchronized connection…'}
-          value={text}
-          disabled={!synced || send.isPending}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => {
-            if (shouldSubmitOnEnter(event, enterBehavior)) {
-              event.preventDefault()
-              if (!disabled) send.mutate()
-            }
-          }}
-        />
-        <button
-          type="button"
-          className="composer__submit"
-          aria-label="Send message"
-          title="Send message"
-          disabled={disabled}
-          onClick={() => send.mutate()}
-        >
-          <ArrowUp size={18} />
-        </button>
+      <div className="composer-wrap composer-wrap--chat">
+        {slash.isOpen && (
+          <SlashMenu
+            items={slash.items}
+            activeIndex={slash.activeIndex}
+            stageLabel={slash.stageLabel}
+            onHover={slash.setActiveIndex}
+            onSelect={slash.select}
+          />
+        )}
+        <div className="composer composer--chat">
+          <textarea
+            className="composer__input"
+            placeholder={synced ? 'Send a message… (try /)' : 'Waiting for a synchronized connection…'}
+            value={text}
+            disabled={!synced || send.isPending}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={(event) => {
+              if (slash.onKeyDown(event)) return
+              if (shouldSubmitOnEnter(event, enterBehavior)) {
+                event.preventDefault()
+                if (!disabled) send.mutate()
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="composer__submit"
+            aria-label="Send message"
+            title="Send message"
+            disabled={disabled}
+            onClick={() => send.mutate()}
+          >
+            <ArrowUp size={18} />
+          </button>
+        </div>
       </div>
     </div>
   )

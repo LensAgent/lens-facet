@@ -1,31 +1,60 @@
 import type { LensApiClient } from '@lens/api-client'
-import { Blocks, Cpu, SlidersHorizontal, X } from 'lucide-react'
+import { BookOpen, Cpu, Plug, ScrollText, SlidersHorizontal, Wrench, X } from 'lucide-react'
 import { useState } from 'react'
+import { LogsTabs } from './LogsTabs.js'
+import { ReferencePage } from './ReferencePage.js'
 import { SettingsGeneral } from './SettingsGeneral.js'
+import { SettingsIntegrations } from './SettingsIntegrations.js'
 import { SettingsModels } from './SettingsModels.js'
-import { SettingsPlugins } from './SettingsPlugins.js'
+import { SettingsTools } from './SettingsTools.js'
 
-type SettingsTab = 'general' | 'models' | 'plugins'
+export type SettingsTab = 'general' | 'models' | 'tools' | 'integrations' | 'apis' | 'logs'
 
 const TABS: ReadonlyArray<{ readonly id: SettingsTab; readonly label: string; readonly icon: typeof SlidersHorizontal }> = [
   { id: 'general', label: 'General', icon: SlidersHorizontal },
   { id: 'models', label: 'Models', icon: Cpu },
-  { id: 'plugins', label: 'Plugins', icon: Blocks }
+  { id: 'tools', label: 'Tools', icon: Wrench },
+  { id: 'integrations', label: 'Integrations', icon: Plug },
+  { id: 'apis', label: 'APIs', icon: BookOpen },
+  { id: 'logs', label: 'Logs', icon: ScrollText }
 ]
 
 /**
- * Settings modal (Phase 4). Per `docs/design/webui-chat-redesign-plan.md`:
+ * Settings — the single place for all secondary navigation (Phase 4, consolidated
+ * 2026-08-17 per user request: "add all the navigation to inside of settings", then
+ * "move Context and Agents in too"). Context/Agents moved back out on 2026-08-18
+ * per a follow-up request — they now live next to the Chat itself
+ * (`SessionSidePanel.tsx`, rendered from `App.tsx`'s `SessionOverview`), since they
+ * are scoped to whichever Task/Agent is currently open, not really a "settings"
+ * concern. The main sidebar still only has Task navigation (New Task, Task
+ * list, plus the workspace indicator added 2026-08-22); the rest lives here:
  * - General: client-local preferences only (see `local-preferences.ts`); no Agent
  *   preset control (v1 skip).
- * - Models: `CFG-01/02/03` read-modify-write with CAS, editing only the targeted
- *   provider's environment-variable reference (see `SettingsModels.tsx` for why —
- *   the real Config schema cannot store a literal secret).
- * - Plugins: read-only Capability catalog (`CAP-01`), no global toggle write.
+ * - Models: `CFG-01/02/03` read-modify-write with CAS, editing the targeted
+ *   provider's environment-variable reference and the per-Role `model`/
+ *   `modelReasoningEffort`/`policyPreset`/`capabilities`/`contextStrategy`/
+ *   `providerRouting` template applied to newly created Agents (see
+ *   `SettingsModels.tsx`).
+ * - Tools (formerly "Plugins"): read-only Capability catalog (`CAP-01`), no global
+ *   toggle write. See `SettingsTools.tsx`.
+ * - Integrations: `mcpServers`/`lspServers` config add/edit/remove (2026-08-21, added
+ *   alongside the backend's real MCP client + LSP capability), same CAS flow as
+ *   Models. See `SettingsIntegrations.tsx`.
+ * - APIs: the Route reference (`ReferencePage.tsx`).
+ * - Logs: the request/event log (`LogsTabs.tsx`), moved here from its own modal.
  *
  * "Agent presets" from the mockup is intentionally not a tab (v1 skip, see design doc §2).
  */
-export function SettingsModal({ client, onClose }: { readonly client: LensApiClient; readonly onClose: () => void }) {
-  const [tab, setTab] = useState<SettingsTab>('general')
+export function SettingsModal({
+  client,
+  initialTab,
+  onClose
+}: {
+  readonly client: LensApiClient
+  readonly initialTab?: SettingsTab
+  readonly onClose: () => void
+}) {
+  const [tab, setTab] = useState<SettingsTab>(initialTab ?? 'general')
   return (
     <div className="settings-overlay" role="presentation" onClick={onClose}>
       <div className="settings-modal" role="dialog" aria-modal="true" aria-label="Settings" onClick={(event) => event.stopPropagation()}>
@@ -55,7 +84,10 @@ export function SettingsModal({ client, onClose }: { readonly client: LensApiCli
           <div className="settings-content">
             {tab === 'general' && <SettingsGeneral />}
             {tab === 'models' && <SettingsModels client={client} />}
-            {tab === 'plugins' && <SettingsPlugins client={client} />}
+            {tab === 'tools' && <SettingsTools client={client} />}
+            {tab === 'integrations' && <SettingsIntegrations client={client} />}
+            {tab === 'apis' && <ReferencePage />}
+            {tab === 'logs' && <LogsTabs />}
           </div>
         </div>
       </div>

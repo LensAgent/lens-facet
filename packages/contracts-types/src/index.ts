@@ -41,13 +41,50 @@ export interface TaskSummary extends WireRecord {
   readonly archived_at: Rfc3339Utc | null
 }
 
+/**
+ * Verified 2026-08-17 against `lens-core-u-xiaoqing` (`agentSummary()` in
+ * `apps/server/src/modules/store/store.ts:6596-6609`). `model_reference`,
+ * `model_reasoning_effort` and `policy_preset` are stored on the Agent at creation
+ * time and are never editable afterward — there is no `PATCH`/`PUT` Route for an
+ * Agent anywhere in the backend (confirmed: the only `app.patch`/`app.put`
+ * registrations in the whole server are Config and Context item/override).
+ * `context_strategy` and `provider_routing` are deliberately NOT here: they are not
+ * per-Agent data at all (no such columns on the `agents` table); they are global
+ * per-Role settings in `config/lens.jsonc` (`roles.<role>.contextStrategy` /
+ * `providerRouting`), edited via the Config Route instead (see `SettingsModels.tsx`).
+ */
 export interface AgentSummary extends WireRecord {
   readonly agent_id: Id
   readonly task_id: Id
-  readonly name: string
-  readonly revision: Revision
   readonly parent_agent_id: Id | null
   readonly is_subagent: boolean
+  readonly subagent_list: readonly Id[]
+  readonly name: string
+  readonly model_reference: string
+  readonly model_reasoning_effort: string
+  readonly policy_preset: string
+  readonly revision: Revision
+}
+
+/** `AG-05` (`view=assigned`) item shape. See `frontend-api-requirements.md` §3.1. */
+export interface CapabilityAssignmentSummary extends WireRecord {
+  readonly agent_id: Id
+  readonly capability_id: Id
+  readonly definition_version: string
+  readonly definition_digest: Digest
+  readonly load_mode: 'eager' | 'deferred'
+  readonly assigned_by: string
+  readonly assigned_at: Rfc3339Utc
+}
+
+/** `AG-05` (`view=loaded`) item shape. See `frontend-api-requirements.md` §3.1. */
+export interface LoadedCapabilitySummary extends WireRecord {
+  readonly agent_id: Id
+  readonly capability_id: Id
+  readonly definition_digest: Digest
+  readonly loaded_by: 'eager' | 'capability_search' | 'user' | 'parent_copy'
+  readonly loaded_at: Rfc3339Utc
+  readonly revision: Revision
 }
 
 /** `TASK-03` response. See `docs/architecture/frontend-api-requirements.md` §5.2. */
@@ -138,6 +175,14 @@ export interface ContextItemSummary extends WireRecord {
   readonly revision: Revision
 }
 
+/** `CORE-01` response. See `frontend-api-requirements.md` §9.1. */
+export interface ContextItemDetail extends ContextItemSummary {
+  readonly source_route: string
+  readonly source_kind: ContextItemSummary['kind']
+  readonly editable: boolean
+  readonly locked: boolean
+}
+
 export type MessageStructuredData = Readonly<Record<string, unknown>> | null
 
 /** `MSG-01` / `CORE-06` batch item shape. See `frontend-api-requirements.md` §3. */
@@ -167,6 +212,26 @@ export interface EnqueueMessageResponse extends WireRecord {
   readonly message_id: Id
   readonly pending_seq: number
   readonly run_id: Id
+}
+
+/** `CTX-13` response `context` field. See `harness-level3/02a-http-route-schemas.md` §10 `ContextRevisionResponse`. */
+export interface ContextRevisionResponse extends WireRecord {
+  readonly session_id: Id
+  readonly context_revision: Revision
+  readonly context_high_water: number
+}
+
+/**
+ * `CTX-13` (`POST /api/v1/agents/:agent_id/context/compact`) response.
+ * `model_attempt` is left opaque (`Readonly<Record<string, unknown>>`) — the frontend
+ * only needs to know whether one was created, not its full `ModelAttemptSummary` shape,
+ * which is not otherwise consumed anywhere in this codebase yet.
+ */
+export interface CompactionResponse extends WireRecord {
+  readonly changed: boolean
+  readonly operation_id: Id | null
+  readonly model_attempt: Readonly<Record<string, unknown>> | null
+  readonly context: ContextRevisionResponse
 }
 
 export interface SchemaIssue extends WireRecord {
@@ -206,6 +271,46 @@ export interface CapabilityCatalogEntry extends WireRecord {
   readonly model_surfaces: readonly ('callable_schema' | 'prompt_instruction')[]
   readonly definition_version: string
   readonly definition_digest: Digest
+}
+
+export interface ConfigOptionModel extends WireRecord {
+  readonly model_reference: string
+  readonly allowed_reasoning_efforts: readonly string[]
+  readonly default_reasoning_effort: string
+  readonly harness_profile_id: string | null
+  readonly harness_profile_version: number | null
+  readonly context_window_tokens: number | null
+  readonly usage_reliable: boolean | null
+  readonly cache_supported: boolean | null
+}
+
+export interface ConfigOptionRole extends WireRecord {
+  readonly role: 'agent' | 'subagent' | 'compactor' | 'auto-review'
+  readonly default_model_reference: string
+  readonly default_reasoning_effort: string
+  readonly fallback_model_references: readonly string[]
+  readonly policy_preset: string | null
+}
+
+/** Verified 2026-08-18 against a real `lens-core` instance's `CORE-15` response. */
+export interface PolicyPresetOption extends WireRecord {
+  readonly name: string
+  readonly values: Readonly<Record<string, string>>
+  readonly value_descriptions: Readonly<Record<string, string>>
+}
+
+/**
+ * `CORE-15` response. See `frontend-api-requirements.md` §3.1/§9.1. Verified
+ * 2026-08-17 against a real `lens-core` instance — real responses also include
+ * `effect_scope_descriptions`, not modeled here (unused by the frontend so far);
+ * unknown/未使用 fields are intentionally left off rather than guessed.
+ */
+export interface ConfigOptions extends WireRecord {
+  readonly config_digest: Digest
+  readonly catalog_revision: string
+  readonly models: readonly ConfigOptionModel[]
+  readonly roles: readonly ConfigOptionRole[]
+  readonly policy_presets: readonly PolicyPresetOption[]
 }
 
 export interface RuntimeSnapshot extends WireRecord {
@@ -269,6 +374,50 @@ export interface ChangedEntityRef {
   readonly read_route: string
   readonly revision: Revision | null
   readonly change: 'created' | 'updated' | 'deleted'
+}
+
+/**
+ * `CALL-01/03` Call summary — canonical `state` is `'WAITING' | 'QUEUED' | 'RUNNING' |
+ * 'TERMINAL'`; `legacy_state` is a compatibility projection, not to be used to derive
+ * lifecycle in new code. See `harness-level3/02a-http-route-schemas.md` §CallSummary.
+ */
+export interface CallSummary extends WireRecord {
+  readonly call_id: Id
+  readonly source: 'llm' | 'user'
+  readonly step_id: Id | null
+  readonly attempt_id: Id | null
+  readonly requested_capability: string
+  readonly capability_id: Id | null
+  readonly policy_value: 'read_only' | 'workspace_write' | 'external' | 'ask' | 'auto_approve' | null
+  readonly effect_scope: 'read_only' | 'workspace_write' | 'external' | 'full' | null
+  readonly parent_call_id: Id | null
+  readonly state: 'WAITING' | 'QUEUED' | 'RUNNING' | 'TERMINAL'
+  readonly wait_reason: 'user_input' | 'policy_review' | null
+  readonly legacy_state: 'WAITING_REVIEW' | 'WAITING_USER' | 'QUEUED' | 'EXECUTING' | 'COMPLETED' | 'YIELDED'
+  readonly outcome: 'success' | 'failed' | 'cancelled' | 'interrupted' | null
+  readonly outcome_unknown: boolean
+  readonly error_code: string | null
+  readonly revision: Revision
+}
+
+/** `CALL-03` response. */
+export interface CallDetail extends WireRecord {
+  readonly summary: CallSummary
+  readonly arguments: Readonly<Record<string, unknown>> | null
+  readonly result_id: Id | null
+  readonly agent_id: Id | null
+}
+
+/** `RES-01` response. */
+export interface ResultDocument extends WireRecord {
+  readonly result_id: Id
+  readonly call_id: Id
+  readonly outcome: 'success' | 'failed' | 'cancelled' | 'interrupted'
+  readonly text: string | null
+  readonly structured: Readonly<Record<string, unknown>> | readonly unknown[] | null
+  readonly artifact_ids: readonly Id[]
+  readonly truncated: boolean
+  readonly created_at: Rfc3339Utc
 }
 
 export const ERROR_CODES = [

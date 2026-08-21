@@ -1,15 +1,15 @@
 import { ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
 import { connectionStore, queryKeys, type SyncController } from '@lens/domain'
-import type { AgentSummary, Page, TaskDetail, TaskSummary } from '@lens/contracts-types'
+import type { TaskDetail } from '@lens/contracts-types'
 import { useQuery } from '@tanstack/react-query'
 import {
   Activity,
   Cable,
   CircleAlert,
+  FolderTree,
   Menu,
   MessageSquarePlus,
   RefreshCw,
-  ScrollText,
   Search,
   Settings2,
   ShieldCheck,
@@ -19,10 +19,13 @@ import {
 import { useEffect, useState } from 'react'
 import { useStore } from 'zustand'
 import { ChatView } from './ChatView.js'
-import { resolveAppearance, getPreferences, subscribePreferences } from './local-preferences.js'
-import { LogsPanel } from './LogsPanel.js'
+import { resolveAppearance, getPreferences, subscribePreferences, usePreferences } from './local-preferences.js'
 import { SessionComposer } from './SessionComposer.js'
-import { SettingsModal } from './SettingsModal.js'
+import { findRootAgent, useTaskAgents } from './session-agents.js'
+import { SessionSidePanel } from './SessionSidePanel.js'
+import { SettingsModal, type SettingsTab } from './SettingsModal.js'
+import { useTaskList } from './task-list.js'
+import { WorkspaceModal } from './WorkspaceModal.js'
 
 export function App({
   client,
@@ -35,9 +38,15 @@ export function App({
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [logsOpen, setLogsOpen] = useState(false)
+  const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>('general')
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
   const [search, setSearch] = useState('')
+  const [workspaceOpen, setWorkspaceOpen] = useState(false)
+
+  const openSettingsTab = (tabToOpen: SettingsTab): void => {
+    setSettingsInitialTab(tabToOpen)
+    setSettingsOpen(true)
+  }
 
   useEffect(() => {
     sync.start()
@@ -76,6 +85,8 @@ export function App({
           </button>
         </header>
 
+        <SidebarWorkspaceInfo onOpenWorkspace={() => setWorkspaceOpen(true)} />
+
         <div className="session-rail">
           <button
             type="button"
@@ -85,17 +96,17 @@ export function App({
               setSidebarOpen(false)
             }}
           >
-            <MessageSquarePlus size={16} /> New Session
+            <MessageSquarePlus size={16} /> New Task
           </button>
 
           <div className="session-rail__label">
-            <span>Sessions</span>
+            <span>Tasks</span>
             <Search size={14} />
           </div>
           <input
             className="session-search"
             type="search"
-            placeholder="Search sessions"
+            placeholder="Search tasks"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
@@ -110,18 +121,40 @@ export function App({
           />
         </div>
 
-        <SidebarFooter client={client} onOpenSettings={() => setSettingsOpen(true)} onOpenLogs={() => setLogsOpen(true)} />
+        <SidebarFooter client={client} onOpenSettings={() => setSettingsOpen(true)} />
       </aside>
 
       <main className="session-main">
         <ConnectionBanner resetIdentity={resetIdentity} sync={sync} />
         {selectedTaskId === null
-          ? <SessionComposer client={client} onCreated={(taskId) => setSelectedTaskId(taskId)} />
-          : <SessionOverview client={client} taskId={selectedTaskId} />}
+          ? (
+            <SessionComposer
+              client={client}
+              onSessionSelected={(taskId) => setSelectedTaskId(taskId)}
+              onOpenSettingsTab={openSettingsTab}
+              onOpenWorkspace={() => setWorkspaceOpen(true)}
+            />
+          )
+          : (
+            <SessionOverview
+              client={client}
+              taskId={selectedTaskId}
+              onSwitchSession={(taskId) => setSelectedTaskId(taskId)}
+              onOpenSettingsTab={openSettingsTab}
+            />
+          )}
       </main>
 
-      {settingsOpen && <SettingsModal client={client} onClose={() => setSettingsOpen(false)} />}
-      {logsOpen && <LogsPanel onClose={() => setLogsOpen(false)} />}
+      {settingsOpen && (
+        <SettingsModal
+          client={client}
+          initialTab={settingsInitialTab}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
+      {workspaceOpen && (
+        <WorkspaceModal client={client} onClose={() => setWorkspaceOpen(false)} />
+      )}
     </div>
   )
 }
@@ -138,17 +171,7 @@ function SessionList({
   readonly onSelect: (taskId: string) => void
 }) {
   const phase = useStore(connectionStore, (state) => state.phase)
-  const queryParams = { limit: 50, archive: 'active' as const }
-  const query = useQuery({
-    queryKey: queryKeys.route(client.identity.clientId, 'TASK-01', {}, queryParams),
-    queryFn: async ({ signal }) => {
-      const route = ROUTE_BY_ID.get('TASK-01')
-      if (route === undefined) throw new Error('Missing TASK-01 Route Catalog entry.')
-      return client.request<Page<TaskSummary>>({ route, query: queryParams, signal })
-    },
-    enabled: phase === 'synced',
-    meta: { readRoute: '/api/v1/tasks' }
-  })
+  const query = useTaskList(client)
 
   const items = query.data?.data.items ?? []
   const needle = search.trim().toLowerCase()
@@ -158,13 +181,13 @@ function SessionList({
     return <div className="session-list__empty">Waiting for a synchronized connection.</div>
   }
   if (query.isPending) {
-    return <div className="session-list__empty">Loading sessions…</div>
+    return <div className="session-list__empty">Loading tasks…</div>
   }
   if (query.error) {
-    return <div className="session-list__empty">Could not load sessions.</div>
+    return <div className="session-list__empty">Could not load tasks.</div>
   }
   if (visible.length === 0) {
-    return <div className="session-list__empty">{items.length === 0 ? 'No sessions yet' : 'No sessions match your search'}</div>
+    return <div className="session-list__empty">{items.length === 0 ? 'No tasks yet' : 'No tasks match your search'}</div>
   }
   return (
     <ul className="session-list">
@@ -184,8 +207,19 @@ function SessionList({
   )
 }
 
-function SessionOverview({ client, taskId }: { readonly client: LensApiClient; readonly taskId: string }) {
+function SessionOverview({
+  client,
+  taskId,
+  onSwitchSession,
+  onOpenSettingsTab
+}: {
+  readonly client: LensApiClient
+  readonly taskId: string
+  readonly onSwitchSession: (taskId: string) => void
+  readonly onOpenSettingsTab: (tab: SettingsTab) => void
+}) {
   const phase = useStore(connectionStore, (state) => state.phase)
+  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null)
   const taskQuery = useQuery({
     queryKey: queryKeys.route(client.identity.clientId, 'TASK-03', { task_id: taskId }, {}),
     queryFn: async ({ signal }) => {
@@ -196,61 +230,92 @@ function SessionOverview({ client, taskId }: { readonly client: LensApiClient; r
     enabled: phase === 'synced',
     meta: { readRoute: `/api/v1/tasks/${taskId}` }
   })
-  const agentsQuery = useQuery({
-    queryKey: queryKeys.route(client.identity.clientId, 'TASK-04', { task_id: taskId }, { limit: 10 }),
-    queryFn: async ({ signal }) => {
-      const route = ROUTE_BY_ID.get('TASK-04')
-      if (route === undefined) throw new Error('Missing TASK-04 Route Catalog entry.')
-      return client.request<Page<AgentSummary>>({ route, path: { task_id: taskId }, query: { limit: 10 }, signal })
-    },
-    enabled: phase === 'synced',
-    meta: { readRoute: `/api/v1/tasks/${taskId}/agents` }
-  })
+  const agentsQuery = useTaskAgents(client, taskId)
+
+  useEffect(() => {
+    setSelectedAgentId(null)
+  }, [taskId])
 
   if (phase !== 'synced') return <div className="session-landing"><p>Waiting for a synchronized connection.</p></div>
-  if (taskQuery.isPending || agentsQuery.isPending) return <div className="session-landing"><p>Loading session…</p></div>
-  if (taskQuery.error || taskQuery.data === undefined) return <div className="session-landing"><p>Could not load this session.</p></div>
+  if (taskQuery.isPending || agentsQuery.isPending) return <div className="session-landing"><p>Loading task…</p></div>
+  if (taskQuery.error || taskQuery.data === undefined) return <div className="session-landing"><p>Could not load this task.</p></div>
 
   const detail = taskQuery.data.data
   const agents = agentsQuery.data?.data.items ?? []
-  const rootAgent = agents.find((agent) => agent.parent_agent_id === null) ?? agents[0] ?? null
+  const rootAgent = findRootAgent(agents)
+  const activeAgentId = selectedAgentId ?? rootAgent?.agent_id ?? null
 
   return (
     <section className="session-overview">
       <header>
-        <h2>{detail.task.title}</h2>
-        <code>{detail.task.task_id}</code>
+        <div>
+          <h2>{detail.task.title}</h2>
+          <code>{detail.task.task_id}</code>
+        </div>
       </header>
-      {rootAgent === null
-        ? <p className="session-overview__notice">This session does not have a Root Agent yet.</p>
-        : <ChatView client={client} agentId={rootAgent.agent_id} />}
+      <div className="session-overview__body">
+        <div className="session-overview__main">
+          {activeAgentId === null
+            ? <p className="session-overview__notice">This task does not have a Root Agent yet.</p>
+            : (
+              <ChatView
+                key={activeAgentId}
+                client={client}
+                agentId={activeAgentId}
+                agents={agents}
+                onSwitchAgent={setSelectedAgentId}
+                onSwitchSession={onSwitchSession}
+                onOpenSettingsTab={onOpenSettingsTab}
+              />
+            )}
+        </div>
+        <SessionSidePanel client={client} taskId={taskId} activeAgentId={activeAgentId} />
+      </div>
     </section>
   )
 }
 
 function SidebarFooter({
   client,
-  onOpenSettings,
-  onOpenLogs
+  onOpenSettings
 }: {
   readonly client: LensApiClient
   readonly onOpenSettings: () => void
-  readonly onOpenLogs: () => void
 }) {
   const phase = useStore(connectionStore, (state) => state.phase)
   return (
     <div className="sidebar-status">
       <div><Cable size={15} /><span>{phaseLabel(phase)}</span></div>
       <code title={client.identity.clientId}>{compact(client.identity.clientId, 24)}</code>
-      <div className="sidebar-status__actions">
-        <button type="button" className="sidebar-status__settings" onClick={onOpenLogs}>
-          <ScrollText size={17} /> Logs
-        </button>
-        <button type="button" className="sidebar-status__settings" onClick={onOpenSettings}>
-          <Settings2 size={17} /> Settings
-        </button>
-      </div>
+      <button type="button" className="sidebar-status__settings" onClick={onOpenSettings}>
+        <Settings2 size={17} /> Settings
+      </button>
     </div>
+  )
+}
+
+/**
+ * Current-workspace indicator (2026-08-22), pinned in the sidebar rather than only
+ * inside `SessionComposer.tsx` — the workspace is a global concept independent of
+ * which Task is currently open (there is exactly one fixed `workspaceRoot` per
+ * running `lens-core` instance, see `WorkspaceModal.tsx`'s doc comment), so it
+ * makes sense to always be visible, not just on the new-Task landing screen.
+ * Reads the same `workspaceScopePath` preference the "Confirm" action in
+ * `WorkspaceModal.tsx` writes; clicking this opens that same modal.
+ */
+function SidebarWorkspaceInfo({ onOpenWorkspace }: { readonly onOpenWorkspace: () => void }) {
+  const { workspaceScopePath } = usePreferences()
+  const label = workspaceScopePath.length === 0 ? 'Workspace root' : workspaceScopePath
+  return (
+    <button
+      type="button"
+      className="sidebar-workspace"
+      onClick={onOpenWorkspace}
+      title={workspaceScopePath.length === 0 ? 'Browse the workspace' : `Workspace folder: ${workspaceScopePath}`}
+    >
+      <FolderTree size={15} />
+      <span>{label}</span>
+    </button>
   )
 }
 

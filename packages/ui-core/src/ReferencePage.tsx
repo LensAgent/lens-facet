@@ -1,0 +1,85 @@
+import { ROUTES, type HttpMethod } from '@lens/api-client'
+import { CONTRACT_METADATA } from '@lens/contracts-types'
+import { Search } from 'lucide-react'
+import { useMemo, useState } from 'react'
+
+/**
+ * API reference page — read-only list of the 77 HTTP Routes (`ROUTES` from
+ * `@lens/api-client`, `packages/api-client/src/routes.ts`), verified 2026-08-16
+ * against the real `lens-core` backend (`apps/server/src/http/server.ts` in
+ * `lens-core-u-xiaoqing`, 74 distinct literal registrations + 3 registered via a
+ * template-literal loop for `/api/v1/calls/:call_id/{approve,reject,cancel}`,
+ * matching `CONTRACT_METADATA.explicit_route_count` exactly).
+ *
+ * The Capability (tool) catalog used to be a second tab here, duplicating
+ * Settings → Tools (`SettingsTools.tsx`, formerly "Plugins") — removed 2026-08-17
+ * to avoid showing the same `CAP-01` data in two places. Settings → Tools is now
+ * the only place for it.
+ *
+ * This page does not call any write Route and does not duplicate the generic
+ * ad hoc Route Runner (`RouteRunner.tsx`) — it's a browsable reference, not an
+ * execution console.
+ */
+export function ReferencePage() {
+  const [search, setSearch] = useState('')
+  const [method, setMethod] = useState<HttpMethod | 'ALL'>('ALL')
+  const visible = useMemo(() => ROUTES.filter((route) => {
+    const needle = search.trim().toLowerCase()
+    return (method === 'ALL' || route.method === method)
+      && (needle.length === 0 || `${route.id} ${route.title} ${route.path} ${route.description}`.toLowerCase().includes(needle))
+  }), [method, search])
+
+  return (
+    <section className="reference-page">
+      <header className="reference-page__header">
+        <div>
+          <h2>API Reference</h2>
+          <p>{ROUTES.length} HTTP Routes registered on the connected <code>lens-core</code> backend.</p>
+        </div>
+      </header>
+      <div className="reference-section">
+        <div className="reference-toolbar">
+          <label className="reference-search">
+            <Search size={14} />
+            <input
+              type="search"
+              placeholder="Search by ID, path or description"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </label>
+          <select value={method} onChange={(event) => setMethod(event.target.value as HttpMethod | 'ALL')}>
+            <option value="ALL">All methods</option>
+            <option value="GET">GET</option>
+            <option value="POST">POST</option>
+            <option value="PUT">PUT</option>
+            <option value="PATCH">PATCH</option>
+            <option value="DELETE">DELETE</option>
+          </select>
+          <span className="reference-toolbar__count">
+            {visible.length} / {ROUTES.length} · contract {CONTRACT_METADATA.contract_version}
+          </span>
+        </div>
+        <div className="reference-table-wrap">
+          <table className="reference-table">
+            <thead>
+              <tr><th>ID</th><th>Method</th><th>Path</th><th>Area</th><th>Description</th></tr>
+            </thead>
+            <tbody>
+              {visible.map((route) => (
+                <tr key={route.id}>
+                  <td><code>{route.id}</code></td>
+                  <td><span className={`method method--${route.method.toLowerCase()}`}>{route.method}</span></td>
+                  <td><code>{route.path}</code></td>
+                  <td>{route.area}</td>
+                  <td>{route.description}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {visible.length === 0 && <div className="empty-state">No Routes match your search.</div>}
+        </div>
+      </div>
+    </section>
+  )
+}

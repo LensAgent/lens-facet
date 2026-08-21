@@ -3,17 +3,8 @@ import {
   setPreferences,
   usePreferences,
   type Appearance,
-  type DefaultPermission,
   type EnterBehavior
 } from './local-preferences.js'
-
-const PERMISSION_OPTIONS: ReadonlyArray<{ readonly value: DefaultPermission; readonly label: string }> = [
-  { value: 'read_only', label: 'Read only' },
-  { value: 'workspace_write', label: 'Workspace write' },
-  { value: 'external', label: 'External' },
-  { value: 'ask', label: 'Ask' },
-  { value: 'auto_approve', label: 'Auto approve' }
-]
 
 const ENTER_OPTIONS: ReadonlyArray<{ readonly value: EnterBehavior; readonly label: string }> = [
   { value: 'send', label: 'Enter sends · Shift+Enter for newline' },
@@ -28,8 +19,11 @@ const LANGUAGE_OPTIONS: ReadonlyArray<{ readonly value: string; readonly label: 
  * General tab (Phase 4). All controls here are local browser preferences — see
  * `packages/ui-core/src/local-preferences.ts` for exactly which ones have a real
  * effect (Appearance, Enter key behavior) versus which are stored for later
- * (Default permission, Language) because their backing feature is out of scope for
- * v1 (Mode/policy_preset selection, and any real localization system).
+ * (Language) because their backing feature is out of scope for v1 (any real
+ * localization system).
+ *
+ * "Default permission" moved out of this tab (2026-08-21) to sit next to the
+ * "Open Workspace" link in `SessionComposer.tsx` — see that file's doc comment.
  */
 export function SettingsGeneral() {
   const preferences = usePreferences()
@@ -39,22 +33,6 @@ export function SettingsGeneral() {
       <p className="settings-intro">
         These are local browser preferences. None of them are sent to the backend Config API.
       </p>
-
-      <div className="settings-row">
-        <div className="settings-row__label">
-          <strong>Default permission</strong>
-          <p>
-            Intended default policy for new sessions. Not yet applied: session Mode / policy
-            preset selection is out of scope for this build.
-          </p>
-        </div>
-        <select
-          value={preferences.defaultPermission}
-          onChange={(event) => setPreferences({ defaultPermission: event.target.value as DefaultPermission })}
-        >
-          {PERMISSION_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
-      </div>
 
       <div className="settings-row">
         <div className="settings-row__label">

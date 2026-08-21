@@ -3,9 +3,9 @@ import { ROUTES } from './routes.js'
 
 describe('Route Catalog', () => {
   it('contains every explicit frontend Route exactly once', () => {
-    expect(ROUTES).toHaveLength(77)
-    expect(new Set(ROUTES.map((route) => route.id)).size).toBe(77)
-    expect(new Set(ROUTES.map((route) => `${route.method} ${route.path}`)).size).toBe(77)
+    expect(ROUTES).toHaveLength(80)
+    expect(new Set(ROUTES.map((route) => route.id)).size).toBe(80)
+    expect(new Set(ROUTES.map((route) => `${route.method} ${route.path}`)).size).toBe(80)
   })
 
   it('marks only the five server-enforced idempotent mutations', () => {

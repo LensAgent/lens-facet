@@ -1,5 +1,5 @@
 import { connectionStore } from '@lens/domain'
-import { RefreshCw, ScrollText, Trash2, X } from 'lucide-react'
+import { RefreshCw, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useStore } from 'zustand'
 import { JsonView } from './JsonView.js'
@@ -14,37 +14,33 @@ type LogsTab = 'requests' | 'events'
  * workbench. This restores a view for that existing data — it does not add any new
  * logging plumbing. Bounded to the same limits as before: 100 requests, 200 events
  * (see `packages/domain/src/store.ts`).
+ *
+ * Rendered as a Settings tab (see `SettingsModal.tsx`) rather than its own modal —
+ * all secondary navigation (Logs, API & Tools) now lives inside Settings alongside
+ * General/Models/Plugins.
  */
-export function LogsPanel({ onClose }: { readonly onClose: () => void }) {
+export function LogsTabs() {
   const [tab, setTab] = useState<LogsTab>('requests')
   return (
-    <div className="settings-overlay" role="presentation" onClick={onClose}>
-      <div className="settings-modal logs-modal" role="dialog" aria-modal="true" aria-label="Logs" onClick={(event) => event.stopPropagation()}>
-        <header className="settings-modal__header">
-          <h2><ScrollText size={17} /> Logs</h2>
-          <button className="icon-button" type="button" aria-label="Close logs" title="Close logs" onClick={onClose}>
-            <X size={17} />
-          </button>
-        </header>
-        <div className="logs-modal__tabs settings-subtabs">
-          <button
-            type="button"
-            className={tab === 'requests' ? 'settings-subtabs__item is-active' : 'settings-subtabs__item'}
-            onClick={() => setTab('requests')}
-          >
-            Requests
-          </button>
-          <button
-            type="button"
-            className={tab === 'events' ? 'settings-subtabs__item is-active' : 'settings-subtabs__item'}
-            onClick={() => setTab('events')}
-          >
-            Events
-          </button>
-        </div>
-        <div className="logs-modal__body">
-          {tab === 'requests' ? <RequestLogTab /> : <EventLogTab />}
-        </div>
+    <div className="logs-modal">
+      <div className="logs-modal__tabs settings-subtabs">
+        <button
+          type="button"
+          className={tab === 'requests' ? 'settings-subtabs__item is-active' : 'settings-subtabs__item'}
+          onClick={() => setTab('requests')}
+        >
+          Requests
+        </button>
+        <button
+          type="button"
+          className={tab === 'events' ? 'settings-subtabs__item is-active' : 'settings-subtabs__item'}
+          onClick={() => setTab('events')}
+        >
+          Events
+        </button>
+      </div>
+      <div className="logs-modal__body">
+        {tab === 'requests' ? <RequestLogTab /> : <EventLogTab />}
       </div>
     </div>
   )
