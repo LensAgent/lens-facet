@@ -5,7 +5,7 @@ import { ReferencePage } from './ReferencePage.js'
 import { RouteWorkbench } from './RouteRunner.js'
 
 const AREAS: readonly RouteArea[] = [
-  'runtime', 'task', 'agent', 'message', 'history', 'context',
+  'runtime', 'workspace', 'task', 'session', 'agent', 'message', 'history', 'context',
   'config', 'capability', 'call', 'result', 'artifact'
 ]
 

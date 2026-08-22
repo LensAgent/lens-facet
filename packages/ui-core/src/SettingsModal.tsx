@@ -28,8 +28,8 @@ const TABS: ReadonlyArray<{ readonly id: SettingsTab; readonly label: string; re
  * are scoped to whichever Task/Agent is currently open, not really a "settings"
  * concern. The main sidebar still only has Task navigation (New Task, Task
  * list, plus the workspace indicator added 2026-08-22); the rest lives here:
- * - General: client-local preferences only (see `local-preferences.ts`); no Agent
- *   preset control (v1 skip).
+ * - General: client-local preferences only (see `local-preferences.ts`); Agent
+ *   preset controls follow the backend collaboration contract when available.
  * - Models: `CFG-01/02/03` read-modify-write with CAS, editing the targeted
  *   provider's environment-variable reference and the per-Role `model`/
  *   `modelReasoningEffort`/`policyPreset`/`capabilities`/`contextStrategy`/
@@ -43,9 +43,9 @@ const TABS: ReadonlyArray<{ readonly id: SettingsTab; readonly label: string; re
  * - APIs: the Route reference (`ReferencePage.tsx`).
  * - Logs: the request/event log (`LogsTabs.tsx`), moved here from its own modal.
  *
- * "Agent presets" from the mockup is intentionally not a tab (v1 skip, see design doc §2).
- * Agent/Subagent management belongs to the selected Session Inspector; this
- * modal remains for global configuration and diagnostics.
+ * Agent presets can be added here when their read/write and revision contract is
+ * available. Agent/Subagent runtime management belongs to the selected Session
+ * tabs; this modal remains the home for global configuration and diagnostics.
  */
 export function SettingsModal({
   client,

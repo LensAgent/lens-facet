@@ -214,8 +214,8 @@ function ContextItemDetailView({
 
       {detail.kind !== 'message' && (
         <p className="settings-note">
-          Only plain message Context items can be edited in this build. Result/Artifact/Compaction
-          content is read-only here (dedicated Result/Artifact viewers are not yet implemented).
+          This build edits plain message Context items. Result, Artifact and Compaction editing
+          requires the dedicated backend contracts and viewers tracked in the backend requirements.
         </p>
       )}
     </div>

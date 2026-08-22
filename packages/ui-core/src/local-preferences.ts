@@ -15,28 +15,22 @@ export interface LocalPreferences {
 /**
  * Client-local UI preferences (Settings → General, plus `defaultPermission` which
  * moved to sit next to the "Open Workspace" link in `SessionComposer.tsx`, see that
- * file's doc comment). None of these are sent to the backend Config API — per
- * `docs/design/webui-chat-redesign-plan.md` Phase 4, only Appearance and Enter-key
- * behavior have a real effect in this build:
+ * file's doc comment). None of these are sent to the backend Config API yet. The
+ * backend collaboration requirements track the contracts that can connect them:
  *
- * - `defaultPermission` has no effect on task creation yet, because the Mode /
- *   `policy_preset` selector is out of scope for v1 (see design doc §2). It is stored
- *   so the control isn't lost once that feature is revisited, and the UI must say so
- *   explicitly rather than implying it already changes backend behavior.
- * - `language` does not change any UI text; this build is English-only. Storing it
- *   avoids inventing a working i18n system that doesn't exist.
- * - `enterBehavior` intentionally does not model the mockup's "Queue vs interrupt
- *   while busy" semantics: `AG-02` has no documented "interrupt now" Route, so a
- *   message sent while an Agent is busy is always enqueued as a PendingMessage
- *   (FIFO). The real, honestly-implementable choice here is only which physical key
- *   combination submits the composer.
+ * - `defaultPermission` does not affect task creation yet. The Mode / `policy_preset`
+ *   connection needs a backend contract and is tracked as a future requirement.
+ * - `language` does not change UI text yet. The localization contract is a future
+ *   requirement.
+ * - `enterBehavior` currently submits through the existing `AG-02` message flow.
+ *   Queue and interrupt semantics require a backend contract and are future
+ *   requirements.
  * - `workspaceScopePath` (2026-08-21) is set by the "Confirm" button in
- *   `WorkspaceModal.tsx`'s Browse tab — it is a client-local *starting point* for
- *   the next time the Workspace browser opens, and the path shown in the "Open
- *   Workspace" pill in `SessionComposer.tsx`. It is **not** the backend's
- *   `workspaceRoot` and does not change what the server operates on — there is no
- *   Route or config field to do that at all (see `WorkspaceModal.tsx`'s doc
- *   comment). Empty string means "start at the root" (the default, unset state).
+ *   `WorkspaceModal.tsx`'s Browse tab. It is a client-local *starting point* for
+ *   the next time the Workspace browser opens and the path shown in the "Open
+ *   Workspace" pill. The server-owned Workspace identity and root binding are
+ *   tracked in the backend collaboration requirements. Empty string means "start
+ *   at the root" (the default, unset state).
  */
 const DEFAULT_PREFERENCES: LocalPreferences = {
   appearance: 'system',

@@ -1,6 +1,6 @@
 # WebUI 会话式重设计 — 项目计划（设计材料，非当前规范）
 
-> 状态：设计讨论中，未采纳
+> 状态：历史设计材料，非当前规范；当前采用结果见 `docs/architecture/`
 >
 > 日期：2026-08-15
 >
@@ -10,9 +10,11 @@
 >
 > UI 视觉来源：`UI /main.png`、`UI /mode.png`、`UI /model-settings.png`、`UI /plugin.png`、`UI /settings.png`
 
-本文件是设计材料，采纳后必须把结论同步到 facet 的当前规范（`docs/architecture/`）。本文件不单独构成可执行合同。
+本文件是设计材料和阶段记录，不单独构成可执行合同。阶段记录中的“未接入”“后续”或“当前没有”只描述记录日期的实现状态，不构成永久功能排除。当前合同以 `docs/architecture/` 为准，任何新能力都可以通过后端合同、迁移、实现和验收进入产品。
 
-**范围变更（2026-08-15）**：用户明确要求本期跳过 Workspace 选择器和 Mode 选择器（Standard/Code/Minimal/Creator）。第 2、3、4 节中标记为“v1 跳过”的内容不在本期实现范围内，仅保留结论供未来恢复时参考，不得被后续 Agent 静默重新引入。
+**当前状态（2026-08-23）**：Workspace、Task、Session 已形成 `Workspace -> Task -> Session` 主导航；Agent/Subagent 在 Session 内管理；运行细节进入 `Chat`、`Trace`、`Context`、`Agents`、`Runs`、`Calls` 标签页。Mode、Agent presets、Pair 生命周期、Recovery、Plugin、协作和平台能力继续登记在 [backend-collaboration-requirements.md](../architecture/backend-collaboration-requirements.md)，它们是可排期的后续需求，不是永久排除项。
+
+**历史范围记录（2026-08-15）**：以下旧阶段段落保留当时的分析和验证证据。它们描述的临时兼容适配、缺失 Route 或界面位置，不能覆盖 2026-08-23 的当前规范。
 
 ## 0. 治理前置问题（已解决，2026-08-15）
 
@@ -34,11 +36,11 @@
 | Mockup 概念 | 对应后端合同 | 证据 | 结论 |
 |---|---|---|---|
 | Session（会话） | 一个 `Task` 下的一个（root）`Agent` 及其 Message/Run | `frontend-api-requirements.md` TASK-05、AG-02~04、MSG-01/02 | 采用 |
-| Workspace 选择器 | **无对应字段**。`tasks` 表只有 `task_id, title, agent_seq_high_water, archived_at, purge_after, created_at, updated_at, revision` | `lens-core-main/docs/architecture/harness-level3/03-sqlite-schema-and-content-store.md:47-55` | **v1 跳过**（用户 2026-08-15 明确要求）。已核实 lens-core 当前 Schema 不含 workspace/cwd 字段；`workspace:<workspace id>` 只是 Capability 并发资源键命名空间，与 Task 无关。若未来恢复该功能，结论仍是“Workspace = Task 的 `title`”，不新增后端字段。本期 UI 不出现 Workspace 选择/新建控件；新建 Session 直接创建 Task（用固定或自动生成标题）。 |
-| Mode 选择器（Standard/Code/Minimal/Creator） | `policy_preset`（`TASK-05` Agent 创建请求字段）；`CORE-15 ConfigOptions` 中的 Policy preset 说明 | `frontend-api-requirements.md` 5.3、9.1 CORE-15 | **v1 跳过**（用户 2026-08-15 明确要求）。本期不实现 Mode 下拉；创建 Agent 时不传 `policy_preset`，使用 `TASK-05` 文档的默认行为（省略时使用当前 `roles.agent` 默认值）。未来恢复该功能时仍需先用 `GET /api/v1/config/options` 核对真实预设目录，不得硬编码四个固定文案。 |
+| Workspace 选择器 | **无对应字段**。`tasks` 表只有 `task_id, title, agent_seq_high_water, archived_at, purge_after, created_at, updated_at, revision` | `lens-core-main/docs/architecture/harness-level3/03-sqlite-schema-and-content-store.md:47-55` | 当前后端 Schema 不含 Workspace/cwd 字段。Workspace 资源、选择和创建进入 [backend-collaboration-requirements.md](../architecture/backend-collaboration-requirements.md) 的 Workspace 需求。当前 UI 使用本地起始目录和兼容 Task 列表。 |
+| Mode 选择器（Standard/Code/Minimal/Creator） | `policy_preset`（`TASK-05` Agent 创建请求字段）；`CORE-15 ConfigOptions` 中的 Policy preset 说明 | `frontend-api-requirements.md` 5.3、9.1 CORE-15 | 当前创建流程使用 `roles.agent` 默认值。Mode、Policy preset 和 Agent presets 的目录与写入合同进入统一后端需求总表。实现前使用 `GET /api/v1/config/options` 核对真实预设目录，不硬编码固定文案。 |
 | Settings → Models（输入 API Key） | `CFG-01` 读取整份 JSONC、`CFG-02` 校验、`CFG-03` 用 `expected_file_digest` CAS 写回 | `frontend-api-requirements.md` 5.1、2.8 | **采用：Read-Modify-Write 整份 Config**。UI 表单只针对已知 provider 字段做**结构化定点替换**（不做通用 JSONC 自由解析/猜测），流程为 `GET /config` → 在内存中定点替换目标 provider 字段 → `POST /config/validate` → `PUT /config`（带 CAS digest）。必须处理 `409 CONFIG_CONFLICT`/`422 CONFIG_INVALID` 并要求用户重新读取，不允许静默覆盖。`CORE-15` 只读且明确不返回 secret，不能用来读取已保存的 Key 明文；已保存 Key 在 UI 中只能以“已设置/未设置”状态展示，不回显明文。 |
-| Settings → Plugins（Shell/Agent loop/Web search 等） | Capability Catalog（只读，`CAP-01`、`CORE-13/14`），Agent 级 Assignment/Load（`AG-05~08`） | `frontend-api-requirements.md` 8.1 A3、9.1 CORE-13/14 | **采用：只读目录视图**。本期 Plugins Tab 展示已安装 Capability 及其 effect scope/说明，不提供全局开关写入（无对应后端合同）。若某个 Capability 在当前 Agent 的 Assignment 中，可展示“已分配”，不做全局 toggle 持久化。 |
-| Settings → Agent presets | 未找到独立管理路由；同 `policy_preset` | 同上 | **v1 跳过**（与 Mode 选择器同一决定）。待运行验证；未来恢复时与 Mode 共用同一个只读预设目录，不建独立管理 CRUD。 |
+| Settings → Plugins（Shell/Agent loop/Web search 等） | Capability Catalog（只读，`CAP-01`、`CORE-13/14`），Agent 级 Assignment/Load（`AG-05~08`） | `frontend-api-requirements.md` 8.1 A3、9.1 CORE-13/14 | **当前采用：只读目录视图**。本期 Plugins Tab 展示已安装 Capability 及其 effect scope/说明。全局开关、安装和持久化需求进入后端协作总表。若某个 Capability 在当前 Agent 的 Assignment 中，页面显示“已分配”。 |
+| Settings → Agent presets | 未找到独立管理路由；同 `policy_preset` | 同上 | 当前没有独立管理 Route。Agent presets 与 Mode 共用的读取、编辑、版本和审计合同进入统一后端需求总表。 |
 | 聊天流式输出 | SSE `stream.delta`（临时）+ `CORE-04` Step Output Snapshot + 最终 Message | `frontend-api-requirements.md` 9.1 CORE-04、`packages/domain/src/stream-buffer.ts` | 采用，复用现有 `domain` 层实现，不重写状态机。 |
 
 ## 3. 分阶段实施计划
@@ -52,7 +54,7 @@
 - 复用现有 `connectionStore` / `SyncController` / `ConnectionBanner`（PairGate、断线重连语义已符合合同，不重做）。
 - 新增 `SessionList` 组件（`packages/ui-core/src/App.tsx` 内），基于 `TASK-01` 分页读取（`archive: 'active'`），支持客户端标题搜索过滤。
 - 新增 `SessionOverview` 组件，基于 `TASK-03` 读取 Task 详情（root/total agent count、active run count、revision），作为 Phase 3 完整聊天视图落地前的过渡态。
-- 新增 `SettingsModal`（`packages/ui-core/src/SettingsModal.tsx`），提供 General/Models/Plugins 三个 Tab 的导航壳，每个 Tab 当前只显示说明性占位文案，明确标注具体读写逻辑留给 Phase 4；不包含 Agent presets Tab（v1 跳过）。
+- 新增 `SettingsModal`（`packages/ui-core/src/SettingsModal.tsx`），提供 General/Models/Plugins 三个 Tab 的导航壳，每个 Tab 当前只显示说明性占位文案，具体读写逻辑留给 Phase 4。Agent presets Tab 作为后续 Settings 需求。
 - `packages/contracts-types/src/index.ts` 新增 `TaskDetail`（`TASK-03` 响应类型），字段与 `frontend-api-requirements.md` §5.2 一致。
 - `packages/ui-core/src/styles.css` 新增会话式外壳、Landing、Session Overview 和 Settings 弹窗的样式，复用现有 `tokens.css` 变量，未修改 `tokens.css` 本身。
 - 旧的通用诊断工作台代码（`RouteRunner.tsx`、`JsonView.tsx`）保留但不再被 `App.tsx` 引用，供 Phase 4（如 Plugins 只读目录）视需要复用；未删除。
@@ -61,9 +63,9 @@
 
 ### Phase 2 — 落地页 / 输入区（已实现并完成端到端验证，见下方说明）
 - 空状态（“Into the Unknown”）、消息输入框。
-- **不实现** Workspace 选择器和 Mode 下拉（见第 2 节“v1 跳过”）。UI 上不展示这两个控件。
-- 提交流程：`POST /tasks`（新建 Session 时自动创建 Task，标题可用默认/自动生成值，不提供 Workspace 选择 UI）→ `POST /tasks/:id/agents`（`TASK-05`，不传 `policy_preset`，使用后端默认值；可选 `initial_prompt`）。
-- 新增 `packages/ui-core/src/SessionComposer.tsx`：替换 Phase 1 的静态落地页占位，实现文本框 + 圆形提交按钮（Enter 提交、Shift+Enter 换行；未连接/提交中/空文本时禁用）。Task 标题取消息前 80 字符自动生成（`deriveTitle`），不提供独立命名输入框。
+- 当前落地页使用本地 Workspace 浏览器和后端默认 Mode。Workspace 选择、Mode 下拉和 Agent presets 依赖后端协作合同。
+- 提交流程：`POST /tasks`（新建 Session 时自动创建 Task，标题可用默认或自动生成值）→ `POST /tasks/:id/agents`（`TASK-05`，当前使用后端默认值；可选 `initial_prompt`）。
+- 新增 `packages/ui-core/src/SessionComposer.tsx`：替换 Phase 1 的静态落地页占位，实现文本框 + 圆形提交按钮（Enter 提交、Shift+Enter 换行；未连接/提交中/空文本时禁用）。Task 标题取消息前 80 字符自动生成（`deriveTitle`）。独立命名输入框和元数据编辑进入后端协作总表。
 - 显式处理部分失败：`TASK-02` 成功但 `TASK-05` 失败时，仍然跳转到已创建的 Task（避免产生用户不可见的孤儿 Task），并通过复用的 `ErrorDetail`（来自 `RouteRunner.tsx`）展示错误。
 - 成功或部分失败后都调用 `queryClient.invalidateQueries()`，让侧栏 `SessionList` 立即反映新 Session。
 - `App.tsx` 用 `SessionComposer` 替换原 `SessionLanding` 占位函数（已删除该占位函数）。
@@ -79,7 +81,7 @@
 - 流式渲染：以 `AG-01` 的 `active_run` 判断是否有进行中的 Run（状态属于 `READY`/`RUNNING`/`WAITING`），再链式读取 `CORE-02`（拿 `active_step_id`）和 `CORE-04`（拿权威的 `StepOutputSnapshot.text/thinking`）。SSE `stream.delta` 只作为叠加在该快照之上的临时展示层（通过新增的 `useStreamBuffer` hook 订阅 `packages/domain/src/stream-buffer.ts` 的 `streamBufferStore`，用 `useSyncExternalStore` 接入），一旦 `version>0` 才优先显示实时文本；最终事实仍来自提交后的 Message（通过 `entity.changed` 触发的 Query 失效自动刷新 Context 列表），不把 SSE 当作规范状态来源。
 - 新增 `packages/ui-core/src/ChatView.tsx`：消息气泡（按 `role` 着色）、进行中的 Assistant 流式指示条、发送框（复用 Phase 2 `.composer` 样式，`AG-02` + 新生成的 `Idempotency-Key`）。
 - `App.tsx` 的 `SessionOverview` 改为读取 `TASK-04`（Task 下的 Agent 列表），取第一个 `parent_agent_id===null` 的 Root Agent 渲染 `ChatView`；移除了 Phase 1 的 facts 网格占位。
-- Call 审批/Attention **本阶段未实现**（超出当前 Task/Agent/Message 范围，留待后续排期；现有 `RouteRunner.tsx`/`ErrorDetail` 已复用于错误展示，但 Attention/Call Inspector 本身未接入 `ChatView`）。
+- Call 审批/Attention **本阶段未接入**。现有 `RouteRunner.tsx`/`ErrorDetail` 已复用于错误展示，Attention/Call Inspector 进入后续 Session 工作台排期。
 - `packages/contracts-types/src/index.ts` 新增：`RunStatus`/`ACTIVE_RUN_STATUSES`、`RunSummary`、`AgentSessionRuntimeSummary`、`AgentDetail`（`AG-01`）、`SessionSummary`、`RunDetail`（`CORE-02`）、`StepOutputSnapshot`（`CORE-04`）、`ContextItemSummary`（`CTX-01`）、`MessageDocument`/`MessageStructuredData`（`MSG-01`/`CORE-06`）、`BatchReadResponse<T>`（`CORE-05..08`）、`EnqueueMessageResponse`（`AG-02`）。字段与 `frontend-api-requirements.md` 对应章节一致，已用真实后端响应核对。
 - `styles.css` 新增 `.chat-view`、`.chat-message`（按 `role` 变体：`user`/`assistant`/`system`/`tool`/`unknown`）、`.composer--chat`。
 
@@ -98,10 +100,10 @@
 ### Phase 4 — Settings 弹窗（已实现并完成端到端验证，见下方说明）
 - General：新增 `packages/ui-core/src/local-preferences.ts`（localStorage 持久化 + `useSyncExternalStore` hook）和 `SettingsGeneral.tsx`。**只有 Appearance 和 Enter 按键行为真正生效**：
   - Appearance（Light/Dark/System）：通过 `document.documentElement` 的 `data-appearance` 属性驱动 `styles.css` 中新增的 `[data-appearance="light"]` 覆盖层（`System` 实时跟随 `prefers-color-scheme` 并监听变化）；深色是既有默认外观。
-  - Enter 按键行为：`shouldSubmitOnEnter()` 提供两种真实可用的模式（Enter 发送/Shift+Enter 换行，或 Enter 换行/Cmd·Ctrl+Enter 发送），已接入 `ChatView.tsx` 和 `SessionComposer.tsx`。**没有**实现 mockup 的“Queue vs 打断当前 Run”语义——`AG-02` 没有“打断”Route，Agent 忙时发送的消息总是进入 PendingMessage FIFO 队列，UI 文案已明确写出这一点。
-  - Default permission、Language 仅作为本地存储的占位偏好，UI 文案明确写出它们目前不生效（分别因为 Mode/`policy_preset` 选择器 v1 跳过、以及本构建没有真正的 i18n）。**不实现** Agent preset 默认值下拉（见第 2 节“v1 跳过”）。
+  - Enter 按键行为：`shouldSubmitOnEnter()` 提供两种真实可用的模式（Enter 发送/Shift+Enter 换行，或 Enter 换行/Cmd·Ctrl+Enter 发送），已接入 `ChatView.tsx` 和 `SessionComposer.tsx`。当前 `AG-02` 将 Agent 忙时的消息放入 PendingMessage FIFO 队列。Queue 与打断当前 Run 的差异需要后端合同。
+  - Default permission、Language 当前作为本地存储偏好。它们与 Mode/`policy_preset` 和 localization 的连接进入后续需求。Agent preset 默认值下拉进入后续 Settings 需求。
 - Models：新增 `packages/ui-core/src/SettingsModels.tsx`，实现 `CFG-01` → 用 `jsonc-parser` 的 `modify`/`applyEdits` 做定点结构化替换 → `CFG-02` 校验 → `CFG-03`（带 `expected_file_digest` CAS）的完整流程。**发现并核实了一个与 mockup 设计不符的真实 Schema 约束**：真实后端 `apps/server/src/modules/config/schema.ts:11-84`（`lens-core-u-xiaoqing`）中 `SecretReference = { env: string, optional?: boolean }` 且 `additionalProperties: false`，即 `apiKey` 结构上**不可能**存成字面量字符串。因此本实现把 mockup 的“Enter your API key”文本框改为“Environment variable name”，只读写 `{env: <name>}` 引用，不接受也不展示明文密钥；UI 明确提示真实密钥必须以宿主机环境变量形式设置。`jsonc-parser` 已加入 `packages/ui-core/package.json` 依赖。
-- Plugins：新增 `packages/ui-core/src/SettingsPlugins.tsx`，`CAP-01` 只读 Capability Catalog，`Plugin configuration`/`Plugin list` 两个子 Tab 渲染的是同一份 Catalog 数据（分别是卡片视图和表格视图），不是两个独立数据源；不提供任何全局开关写入（无对应后端合同）。
+- Plugins：新增 `packages/ui-core/src/SettingsPlugins.tsx`，`CAP-01` 当前读取 Capability Catalog，`Plugin configuration`/`Plugin list` 两个子 Tab 渲染同一份 Catalog 数据。全局开关、安装、更新和回滚需要后端合同。
 - `packages/contracts-types/src/index.ts` 新增：`SchemaIssue`、`ConfigDocument`（`CFG-01`/`CFG-03`）、`ValidateConfigResponse`（`CFG-02`）、`CapabilityCatalogEntry`（`CAP-01`）。
 - 顺带修正：`SettingsModal` 的默认外观原本误用了浅色背景（`var(--color-surface)`），与 mockup 的深色 Settings 弹窗不符；已改为深色默认 + 浅色覆盖层。
 
@@ -119,20 +121,19 @@
 - `git diff --check`、`git status --short`。
 - 更新当前架构文档，明确标注真实后端联调（Provider 调用、Config 写入冲突、长时间 SSE 重连等）为“待运行验证”。
 
-## 4. 明确不做的事（避免静默臆测）
+## 4. 当前阶段记录与后续需求
 
-- 不新增 Task 的 workspace/cwd 后端字段。
-- 不实现全局 Plugin 开关写入 API（无合同）。
-- 不做通用 JSONC 自由解析/猜测配置项；Config 写入只做定点结构化替换 + CAS。
-- 不新增 Pair 管理、Recovery、维护类写操作 UI（`frontend-api-requirements.md` §9.4 已列出这些能力的现有所有者）。
-- **v1 本期不实现** Workspace 选择器、Mode 选择器（Standard/Code/Minimal/Creator）、Settings → Agent presets 管理（2026-08-15 用户明确要求跳过，见第 2 节标记）。后续若要恢复，需重新评估当时的 `policy_preset` 目录，不得直接照抄本文件中已过期的猜测。
-- **Phase 3 范围内不实现** Call 审批/Attention Inspector、Subagent 树、Run/Step 历史时间线、多轮以上的完整回归测试；`ChatView` 只覆盖单一 Root Agent 的消息收发和单个进行中 Run 的流式展示。
-- **Phase 4 范围内不实现**：mockup 的“+ Add provider”/“+ Add custom provider”按钮（新增 Provider 需要选择 adapter 包名、models 字典等更深的 schema 知识，超出“定点替换现有字段”范围）；Plugins 的任何写入/开关持久化；Settings → Agent presets 管理（同 v1 跳过决定）。
+- 当前后端 Schema 不包含 Workspace/cwd 字段。Workspace 资源和作用域需求见 [backend-collaboration-requirements.md](../architecture/backend-collaboration-requirements.md)。
+- 当前 Plugins 页面读取 Capability Catalog。全局开关、安装、更新和回滚需要后端合同，已登记为后续候选。
+- Config 写入使用结构化定点替换和 CAS。后续配置编辑能力必须继续遵守 Schema、secret 和 revision 合同。
+- Pair 管理、Recovery、维护、Operation、Call 审批、Attention Inspector、Subagent Tree、Run/Step History、Provider 管理和 Agent presets 都可以进入后续实现。每项需求都需要独立合同和验收。
+- `ChatView` 当前覆盖 Root Agent 的消息收发和进行中 Run 的流式展示。Subagent、历史和多轮回归测试继续扩展现有 Session 工作台。
+- Mockup 的 “+ Add provider” 和 “+ Add custom provider” 需要 Adapter、Model、Secret Reference 和回滚合同。后续实现使用真实 Schema，不复制 mockup 的字段假设。
 
 ## 5. 待确认/待运行验证清单
 
 - Capability Catalog 中哪些条目对应 mockup 中的 “Shell”“Agent loop”“Web search”，需要用真实部署的 Catalog 数据核对，不能假设名称一一对应（本次真实核对到的是 `command_run`/`system_echo`/`capability_search`/`subagent_broadcast`/`subagent_create`/`subagent_message`/`workspace_file_read`/`workspace_file_write` 这 8 个，与 mockup 命名不直接对应）。
-- （已推迟，非本期待办）`GET /api/v1/config/options` 的 `policy_preset` 目录与 Mode/Agent presets 的映射，等该功能重新排期时再验证。
+- `GET /api/v1/config/options` 的 `policy_preset` 目录与 Mode/Agent presets 的映射仍待运行验证，并进入后续 Settings 需求。
 - `SettingsModels.tsx` 尚未验证 `409 CONFIG_CONFLICT`（并发修改冲突）路径——本次验证只覆盖了顺序成功写入；`ErrorDetail` 组件本身已有 revision-conflict 提示文案（复用自 Phase 1），但未针对 Config 场景单独走查。
 - `pending_restart` 非空（真正需要重启才生效的配置项）时的 UI 提示尚未在真实触发场景下验证；本次验证命中的是 `applied_hot`（热更新）分支。
 - `ChatView` 的流式叠加逻辑（`CORE-04` 快照 + `stream.delta` 缓冲区）尚未在配置了真实 Provider Key 的实例上跑过完整的 streaming→commit 全过程，只验证到 Run 因缺少 Provider Key 而在模型调用前失败的路径；需要在有真实 `OPENAI_API_KEY`（或其他已配置 Provider）的环境中补充验证。
@@ -151,7 +152,7 @@
 
 - 新增 `packages/ui-core/src/ContextPanel.tsx`，在 Session 视图内新增 Chat/Context 两个子 Tab（`App.tsx` 的 `SessionOverview`）。
 - 数据来源：`CTX-01`（Context item 摘要列表，按 ordinal 正序分页）→ 选中后读 `CORE-01`（`ContextItemDetail`，含权威的 `editable`/`locked`/`source_route`，UI 不自行按 `kind` 猜测可编辑性）→ 若 `kind==='message'` 再用其 `source_id` 读 `MSG-01` 取正文。
-- 编辑：仅当 `detail.editable` 为真时显示编辑框，保存走 `CTX-02`（`PATCH /api/v1/context/:context_item_id`，带 `expected_revision` CAS）；冲突（`REVISION_CONFLICT`/`CONTEXT_LOCKED`/`CONTEXT_GROUP_INVALID`）复用现有 `ErrorDetail` 展示，不静默重试或覆盖。非 message 类型（result/artifact/compaction）在本阶段只读，明确注明完整 Result/Artifact 查看器是未来功能。
+- 编辑：仅当 `detail.editable` 为真时显示编辑框，保存走 `CTX-02`（`PATCH /api/v1/context/:context_item_id`，带 `expected_revision` CAS）；冲突（`REVISION_CONFLICT`/`CONTEXT_LOCKED`/`CONTEXT_GROUP_INVALID`）复用现有 `ErrorDetail` 展示，不静默重试或覆盖。非 message 类型（result/artifact/compaction）当前使用只读展示，完整 Result/Artifact 查看器和编辑合同进入后续需求。
 - `packages/contracts-types/src/index.ts` 新增 `ContextItemDetail`（`CORE-01`）。
 - **验证状态**：容器四项脚本全部通过；真实端到端验证——创建 Session 并发送消息后，依次调用 `CTX-01`（确认摘要字段一致）→ `CORE-01`（确认 `editable:true, locked:false` 及 `source_route` 字段一致）→ `CTX-02`（用 `expected_revision` 成功把 revision 从 0 推进到 1）→ `MSG-01`（确认正文已被替换为编辑后的文本）。未验证：`locked`/不可编辑分支的真实触发（需要一个已被 Compaction 锁定或非 message 类型的 Context item）；浏览器手动交互。
 
@@ -199,7 +200,7 @@
 - `App.tsx`：`SettingsModal` 新增 `taskId` prop，传入侧栏当前选中的 `selectedTaskId`（可能为 `null`）。`SessionOverview` 相应简化：移除 Chat/Context/Agents 三个子 Tab 的切换器，现在只显示 Chat（Context/Agents 已经不在这里，避免重复入口）。
 - 新增 `packages/ui-core/src/session-agents.ts`：把原本在 `SessionOverview` 里的“查 `TASK-04` 找 Root Agent”逻辑提取成共享的 `useTaskAgents`/`findRootAgent`，避免 `App.tsx` 和 `SettingsModal.tsx` 各写一份。
 - `SettingsModal.tsx` 新增 Context、Agents 两个 Tab：
-  - 若 `taskId` 为 `null`（侧栏没有选中任何 Session），两个 Tab 都显示提示“先在侧栏选择一个 Session”，不提供 Settings 内部再选 Task/Agent 的能力——刻意不做，因为那等于在 Settings 里重建一套 Session 选择器，和侧栏的 Session 列表重复。
+  - 若 `taskId` 为 `null`（侧栏没有选中任何 Session），两个 Tab 都显示提示“先在侧栏选择一个 Session”。当前 Settings 使用侧栏选择的 Session；独立 Settings 范围选择器作为后续交互需求。
   - 若已选中 Session，Agents Tab 直接用 `taskId` 渲染 `AgentsPanel`；Context Tab 先用 `useTaskAgents`/`findRootAgent` 解析出 Root Agent，再渲染 `ContextPanel`。
 - 清理了不再使用的 `.session-overview__tabs` CSS。
 - **验证状态**：容器四项脚本全部通过（`typecheck`/`lint`/`test` 9/9/`build`）。底层调用（`TASK-04`/`CORE-01`/`CTX-01`/`CTX-02`/`AG-05..08`）与本文档 §6.2、§6.3 已经做过的真实端到端验证完全相同，只是重新挂载到 Settings 的新位置，因此本次没有重复用 curl 重放；未验证：浏览器里“先选 Session 再打开 Settings”和“先开 Settings 再切换 Session”两种真实交互顺序。
@@ -208,7 +209,7 @@
 
 用户要求在消息输入框里加一个类似 opencode 的 "/" 命令菜单（选 model、connect provider、选 agent、切 session）。实现前先核实了两个会与该需求冲突的既有结论，并与用户确认范围：
 
-- **`/model` 的范围收窄为“仅新建 Session 时可选”**：全仓库没有任何 Agent 的 PATCH/PUT Route，`model_reference` 只能在创建时设置，无法对一个已存在的 Agent“切换模型”。用户确认按此范围实现，等于部分恢复了 2026-08-15 被跳过的 Mode 选择器功能，但只做“选 model”，不做“Mode 预设”（policyPreset 仍不通过此入口设置）。
+- **当前 `/model` 入口位于新建 Session 流程**：当前后端没有 Agent 的 PATCH/PUT Route，所以现阶段 `model_reference` 在创建时设置。Agent 级模型切换、Mode 和 Policy preset 仍可通过后续后端合同扩展，不能把当前入口范围当作永久产品边界。
 - **`/agent` 的含义确认为“切换 Chat 视图正在对话的 Agent/Subagent”**，不是切换模型。
 
 实现：
@@ -224,7 +225,7 @@
 用户要求在 §6.7 的 "/" 菜单里追加 `/compact`（类似 opencode 的手动压缩上下文命令）。
 
 - **确认存在真实对应 Route**：`CTX-13`（`POST /api/v1/agents/:agent_id/context/compact`，见 `harness-level3/02a-http-route-schemas.md` 第 969 行）已经在本仓库 `packages/api-client/src/routes.ts:106` 登记，此前只在 `ReferencePage` 里展示，没有任何 UI 真正调用它。这是一个独立于 Capability/Direct Call（CALL-02）的机制——手动 Compaction 是 Context 子系统自己的 Route，语义是"在合法 TurnGroup 边界执行 `compact_before(pivot)`"（`harness-level1-architecture.md:142`）：把较旧前缀总结为一条摘要 ContextItem，保留近期完整 TurnGroup。
-- **`pivot_turn_group_id` 留空**：核实了后端在省略该字段时的默认行为（`store.ts:3575-3596` `#buildCompactionSource`）——从最新 TurnGroup 往前按字节预算（默认 128KiB）保留，超出预算的更旧前缀被总结。因此 v1 不需要在 UI 里做 pivot 选择器，直接调用即可，和 opencode 的"一键 compact"体验一致。
+- **`pivot_turn_group_id` 留空**：核实了后端在省略该字段时的默认行为（`store.ts:3575-3596` `#buildCompactionSource`）——从最新 TurnGroup 往前按字节预算（默认 128KiB）保留，超出预算的更旧前缀被总结。Pivot 选择器作为后续 Context 交互需求，当前入口直接调用默认行为，和 opencode 的"一键 compact"体验一致。
 - **`expected_context_revision` 来源**：复用 `ChatView.tsx` 已经在拉取的 `AG-01`（`agentQuery`）响应里的 `session.context_revision`，不需要新增请求。
 - 新增类型 `ContextRevisionResponse`、`CompactionResponse`（`packages/contracts-types/src/index.ts`），`model_attempt` 字段特意保持 `Readonly<Record<string, unknown>> | null`（不透明），因为本次功能只需要判断"是否产生了新的压缩"，不需要消费完整 `ModelAttemptSummary`（该类型目前在本仓库其他任何地方都还没有被使用/建模）。
 - `ChatView.tsx`：`/compact` 是一个直接动作型顶级命令（同 `/provider`，没有二级类别），选中后立即调用 `CTX-13`；成功后 `invalidateQueries()`（因为 `context_revision` 变了，且可能新增了一条摘要 ContextItem）。UI 反馈：`changed:true` 显示"Context compacted — older messages were summarized."，`changed:false` 显示"Nothing to compact — context already fits."，请求失败复用既有 `ErrorDetail` 组件展示（`REVISION_CONFLICT` 等）。没有把 `/compact` 加到 `SessionComposer.tsx`——新建 Session 时还没有 Agent/Context，没有意义。
@@ -239,7 +240,7 @@
   - `model` 下拉框数据源是 `CORE-15` 的 `models[]`；切换 `model` 时若当前 `modelReasoningEffort` 不在新模型的 `allowed_reasoning_efforts` 里，自动回退到该模型的 `default_reasoning_effort`。
   - `modelReasoningEffort` 下拉框选项收窄为当前选中模型的 `allowed_reasoning_efforts`。
   - `policyPreset` 下拉框数据源是 `CORE-15` 的 `policy_presets[]`；`compactor`/`auto-review` 强制锁定为空（核实 `config/runtime.ts:318-330`：`compactor` 的 `policyPreset` 必须为 `null` 且 `capabilities` 必须为空，`auto-review` 的 `policyPreset`/`capabilities`/`contextStrategy` 必须全部为空/`null`）；`agent`/`subagent` 标记"required"（后端要求非空且必须引用一个存在的 preset）。
-  - **`capabilities` 字段有一个之前完全没有预料到的真实约束**：用真实请求复现了 `CFG-02` 拒绝——`{"code":"role_capability_assignment_mode","message":"Capability command_run is not configurable through a Runtime Role."}`。核实 `registry.ts:198-214`：只有注册时声明 `defaultAssignment: 'configured'` 的 Capability 才允许出现在 `roles.<agent|subagent>.capabilities` 里；核心内置的全部 8 个 Capability 要么是 `all_new_agents`（总是自动分配，不需要也不允许写进这个列表），要么是 `none`（`command_run`，永远不能通过 Role 配置分配，只能是这个值本身表示"不可配置"）。**目前真实运行的这份 config 里，没有任何 Capability ID 填进这个字段能通过校验**——UI 的帮助文案据此改写为明确说明这一点，并且不再像最初计划的那样把 Capability 目录（`CAP-01`）里的真实 ID 放进 placeholder 当作"可用建议"，因为那样会显示误导用户去尝试注定失败的值。这个字段目前只有在用户注册了自定义/plugin Capability 且声明 `configured` 模式时才有意义。
+  - **`capabilities` 字段有一个之前完全没有预料到的真实约束**：用真实请求复现了 `CFG-02` 拒绝——`{"code":"role_capability_assignment_mode","message":"Capability command_run is not configurable through a Runtime Role."}`。核实 `registry.ts:198-214`：只有注册时声明 `defaultAssignment: 'configured'` 的 Capability 才允许出现在 `roles.<agent|subagent>.capabilities` 里；核心内置的全部 8 个 Capability 要么是 `all_new_agents`（总是自动分配，不需要也不允许写进这个列表），要么是 `none`（`command_run` 当前由该值表示不可通过 Role 配置赋值）。**目前真实运行的这份 config 里，没有任何 Capability ID 填进这个字段能通过校验**——UI 的帮助文案据此改写为明确说明这一点，并且不再像最初计划的那样把 Capability 目录（`CAP-01`）里的真实 ID 放进 placeholder 当作"可用建议"，因为那样会显示误导用户去尝试当前校验拒绝的值。这个字段目前只有在用户注册了自定义/plugin Capability 且声明 `configured` 模式时才有意义。
   - 四个字段的写入沿用既有的逐字段 `modify`+`applyEdits` 链式模式（未合并成单次整对象覆写，保持和 `contextStrategy`/`providerRouting` 一致的风格，避免覆盖 Role 对象里未建模的未知字段）。
 - **验证状态**：容器四项脚本全部通过（`typecheck`/`lint`/`test` 9/9/`build`）。真实端到端验证：完整走了一遍 `CFG-01`→（本地用 `jsonc-parser` 复现前端会执行的六次 `modify`/`applyEdits`）→`CFG-02`→`CFG-03` 的真实链路，针对 `roles.subagent`：
   1. 先复现了 `capabilities:["command_run"]` 的失败路径（`role_capability_assignment_mode`，见上）；
@@ -303,14 +304,14 @@
 - 新增 `WorkspaceModal.tsx`：两个子 Tab——
   - Browse：`glob`（默认 pattern `**/*`，`max_results:500`），点击某个匹配项调用 `read_file` 查看内容。
   - Search：`grep`（文本/正则，可选 `glob` 过滤范围），点击某个匹配项同样跳转到 `read_file` 查看该文件。
-  - v1 只读——没有做 `write_file`/`edit_file` 的写入 UI（冲突处理、未保存提醒等是明显更大的独立功能，本次未获授权）。
+  - 当前只读——`write_file`/`edit_file` 的写入 UI 需要冲突处理、未保存提醒和 Workspace 文件合同，进入后续需求。
 - 入口放在侧边栏底部，紧挨着 Settings 按钮，而不是挂在某个 Session 视图里——因为 Direct Call 天生不需要 Task/Agent/Session（`CallDetail.agent_id` 全程是 `null`），跟"当前选中哪个 Session"没有关系。
 - **过程中发现并修复了一个真实 bug**：最初把 `glob`/`grep` 的 `structured` 响应体误当成"本身就是一个数组"来解析；真实响应其实是 `{ matches: [...], count, truncated }`（`grep` 的 `matches` 是 `{path,line,text}[]`，`glob` 的 `matches` 是 `string[]`）。用完全复现 `BrowseTab`/`SearchTab` 请求参数的真实 curl 回放发现了这个问题（文件列表本会一直是空的），修好后重新走了一遍相同的回放确认字段解析正确。
 - **验证状态**：容器四项脚本全部通过（`typecheck`/`lint`/`test` 9/9/`build`）。真实端到端验证：完整复现了 `BrowseTab`（`glob` pattern `**/*` + `max_results:500`，真实返回 291 个匹配，字段解析修复后核对无误）、`SearchTab`（`grep` pattern `registerCoreCapabilities`，真实返回 5 条 `{path,line,text}` 匹配，字段形状与 `GrepMatch` 类型一致）、点击文件后 `read_file` 的完整取值路径（复用 §6.13 已经验证过的 `read_file` 调用）；也验证了失败路径（`read_file` 读不存在文件）的 `error_code` 提取逻辑。未验证：浏览器里真实的点击/输入交互、超时路径（40 次轮询后 `CALL_TIMEOUT`，本地测试从未真正跑满过，因为所有测试调用都在 1 次轮询内就到了 `TERMINAL`）。
 
 **入口位置调整（同日）**：用户要求把"Open Workspace"入口从侧边栏底部（紧挨 Settings）移到 `SessionComposer.tsx`"Start a new session below"文案下方的输入框正下方——也就是只在新建 Session 的落地页出现，不再是全局侧边栏常驻入口。`App.tsx` 的 `SidebarFooter` 恢复成只有 Settings 一个按钮；`workspaceOpen` state 和 `<WorkspaceModal>` 渲染仍在 `App.tsx`，只是触发入口（`onOpenWorkspace`）现在传给 `SessionComposer` 而不是 `SidebarFooter`。新增 `.composer-below-link` 样式（复用 `.session-landing` 现有的居中 flex 布局，不需要额外定位）。容器四项脚本全部通过；纯前端布局改动，未涉及后端调用，未做浏览器实测。
 
-**"Default permission" 从 Settings → General 移到 Workspace 入口旁边（同日）**：用户明确指向这段文案——"Intended default policy for new sessions. Not yet applied: session Mode / policy preset selection is out of scope for this build."——要求把它从 Settings → General 挪到"Open Workspace"旁边。核实过这仍然是纯客户端本地偏好（`local-preferences.ts` 的 `defaultPermission`，默认值 `workspace_write`），从来没有在除了这个下拉框之外的任何地方被读取过，移动位置不会让它突然"生效"，只是把这个目前唯一和"workspace"沾边的控件放到了唯一真正和 workspace 相关的功能（`WorkspaceModal.tsx`）旁边——但要注意二者语义上并不是一回事：`WorkspaceModal` 走的是 `CALL-02` Direct Call（不经过 Run，也不受 Agent 的 Policy 影响），`defaultPermission` 描述的是新建 Session 的 Agent Policy 预设意图，两者目前都没有真正互相关联，只是物理位置放在了一起。`SettingsGeneral.tsx` 移除了这一行（连同 `PERMISSION_OPTIONS` 常量和相关 import），`SessionComposer.tsx` 在 "Open Workspace" 按钮旁边新增一个紧凑的 `<select>`（复用同一份 `PERMISSION_OPTIONS`/`DefaultPermission` 类型和 `setPreferences`），带一个 `title` tooltip 保留原来那句"尚未生效"的说明文字。容器四项脚本全部通过；纯前端布局改动，未涉及后端调用，未做浏览器实测。
+**"Default permission" 从 Settings → General 移到 Workspace 入口旁边（同日）**：用户要求把这个本地偏好放到 "Open Workspace" 旁边。`local-preferences.ts` 的 `defaultPermission` 默认值为 `workspace_write`。它目前没有连接到 Session 创建请求。Session Mode、Policy preset 和 Workspace 权限继承需求进入统一后端需求总表。`SessionComposer.tsx` 在 "Open Workspace" 按钮旁边提供紧凑的 `<select>`，并保留当前本地偏好行为。容器四项脚本全部通过；纯前端布局改动，未涉及后端调用，未做浏览器实测。
 
 **样式改为胶囊徽标，参照截图（同日）**：用户给了一张类似 opencode 落地页的截图（标题下方一行"Choose workspace ⌄ / Standard mode ⌄"胶囊，输入框内再有一行"Workspace Write ⌄"+模型信息），要求"Open Workspace"和"Default permission"照这个风格改。
 
@@ -326,7 +327,7 @@
 1. 浏览器沙箱：无论是老式 `<input type="file" webkitdirectory>` 还是现代 File System Access API 的 `showDirectoryPicker()`，选到的都只能是"运行浏览器这台机器"上的目录，压根碰不到"运行 `lens-core` 这台机器"的文件系统——这是两个不同的文件系统，Direct Call 操作的是后者。
 2. 后端没有任何"运行时更换 workspaceRoot"的入口：核实过 `workspaceRoot` 是进程启动时传入的一个固定字面量参数（我们的 Docker 场景里就是容器的 `/workspace`），根本不在 `config/lens.jsonc` 里，没有对应 Route，20 个 Capability 里也没有一个能让客户端指定"以后用另一个目录当 workspaceRoot"。**每个运行中的 `lens-core` 实例只有一个、且运行期不可切换的 workspace 根目录**——这不是本 UI 的限制，是这个后端本身目前的设计。
 
-用户确认后选择的方案：不做假的原生选择器，而是在现有唯一固定根目录内做真实的"进到子文件夹"导航。
+用户确认后选择的当前方案：在现有唯一固定根目录内做真实的"进到子文件夹"导航。原生选择器可以在后续平台和后端能力合同明确后接入。
 
 - 核实了另一个容易想当然的假设：**没有真正的"列出这个目录直接子项"能力**——`glob`/`grep` 内部的 `workspaceFiles()`（`apps/server/src/modules/capability/core.ts:1178`）永远是递归遍历，且只返回文件，从不返回目录本身。用真实请求验证过：`glob(pattern:'**/*')` 在根目录返回 291 个文件的扁平列表，`glob(pattern:'**/*', path:'config')` 返回的 4 个匹配路径仍然带着 `config/` 前缀（不是相对 `config/` 去掉前缀的路径）。
 - 因此 `BrowseTab` 改成了客户端推导"直接子项"：对 `path: currentPath` 的递归 `glob` 结果，按 `currentPath/` 前缀切掉后再看剩余部分有没有下一个 `/`——有就是子目录（去重后作为文件夹显示，点击可以再往下钻），没有就是当前目录下的叶子文件。这是一个近似值，不是真正的 `readdir`：如果某层子树的文件数超过 `max_results`（5000），会静默漏掉更深层的部分内容，文档注释里明确写了这一点，没有假装它是完整的目录列表。

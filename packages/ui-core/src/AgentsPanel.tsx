@@ -9,7 +9,6 @@ import { ErrorDetail } from './RouteRunner.js'
 
 /**
  * Session-scoped Agents & Subagents viewer, with real Capability editing.
- * `taskId` is a compatibility scope until the Session Agent route is available.
  *
  * List: `TASK-04` with no `parent_agent_id` query param returns **all** Agents in
  * the Task (root and sub), not just roots — confirmed in
@@ -19,9 +18,8 @@ import { ErrorDetail } from './RouteRunner.js'
  *
  * Editing scope, confirmed against real backend source (not assumed):
  * - `model_reference`, `model_reasoning_effort`, `policy_preset` are stored per-Agent
- *   but are set once at creation and have **no** edit Route anywhere in the backend
- *   (the only `PATCH`/`PUT` Routes in the whole server are Config and Context
- *   item/override) — shown read-only here.
+ *   and are currently creation-time fields in the backend contract — shown
+ *   read-only here until an Agent metadata edit contract is available.
  * - `contextStrategy`/`providerRouting` are **not per-Agent data at all** (no such
  *   columns on the `agents` table) — they are global per-Role settings in
  *   `config/lens.jsonc`, editable in Settings → Models instead.
@@ -29,21 +27,21 @@ import { ErrorDetail } from './RouteRunner.js'
  *   Assigned set from current Role config), `AG-07`/`AG-08` (load/unload within
  *   the Assigned set), all CAS-guarded by `expected_agent_revision`.
  */
-export function AgentsPanel({ client, taskId }: { readonly client: LensApiClient; readonly taskId: string }) {
+export function AgentsPanel({ client, sessionId }: { readonly client: LensApiClient; readonly sessionId: string }) {
   const phase = useStore(connectionStore, (state) => state.phase)
   const identity = client.identity.clientId
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
   const query = useQuery({
-    queryKey: queryKeys.route(identity, 'TASK-04', { task_id: taskId }, { limit: 200 }),
+    queryKey: queryKeys.route(identity, 'SES-08', { session_id: sessionId }, { limit: 200 }),
     queryFn: async ({ signal }) => client.request<Page<AgentSummary>>({
-      route: requireRoute('TASK-04'),
-      path: { task_id: taskId },
+      route: requireRoute('SES-08'),
+      path: { session_id: sessionId },
       query: { limit: 200 },
       signal
     }),
-    enabled: phase === 'synced',
-    meta: { readRoute: `/api/v1/tasks/${taskId}/agents` }
+    enabled: phase === 'synced' && sessionId.length > 0,
+    meta: { readRoute: `/api/v1/sessions/${sessionId}/agents` }
   })
 
   const agents = query.data?.data.items ?? []
@@ -74,7 +72,7 @@ export function AgentsPanel({ client, taskId }: { readonly client: LensApiClient
           : (
             <div className="session-agent-management">
               <AgentDetailView key={selected.agent_id} client={client} agent={selected} />
-              <SubagentCreatePanel client={client} parentAgentId={selected.agent_id} />
+              <SubagentCreatePanel client={client} parentAgentId={selected.agent_id} sessionId={sessionId} />
             </div>
           )}
       </div>
@@ -82,25 +80,23 @@ export function AgentsPanel({ client, taskId }: { readonly client: LensApiClient
   )
 }
 
-function SubagentCreatePanel({ client, parentAgentId }: { readonly client: LensApiClient; readonly parentAgentId: string }) {
+function SubagentCreatePanel({ client, parentAgentId, sessionId }: { readonly client: LensApiClient; readonly parentAgentId: string; readonly sessionId: string }) {
   const queryClient = useQueryClient()
   const [name, setName] = useState('')
-  const [forkContext, setForkContext] = useState<'none' | 'compact' | 'full'>('none')
-  const [initialMessage, setInitialMessage] = useState('')
+  const [initialPrompt, setInitialPrompt] = useState('')
   const create = useMutation({
     mutationFn: async () => client.request({
-      route: requireRoute('CORE-10'),
-      path: { agent_id: parentAgentId },
+      route: requireRoute('SES-09'),
+      path: { session_id: sessionId },
       body: {
+        parent_agent_id: parentAgentId,
         name: name.trim(),
-        fork_context: forkContext,
-        ...(forkContext === 'none' && initialMessage.trim().length > 0 ? { initial_message: initialMessage.trim() } : {})
-      },
-      idempotencyKey: crypto.randomUUID()
+        ...(initialPrompt.trim().length > 0 ? { initial_prompt: initialPrompt.trim() } : {})
+      }
     }),
     onSuccess: () => {
       setName('')
-      setInitialMessage('')
+      setInitialPrompt('')
       void queryClient.invalidateQueries()
     }
   })
@@ -119,15 +115,7 @@ function SubagentCreatePanel({ client, parentAgentId }: { readonly client: LensA
         create.mutate()
       }}>
         <label><span>Name</span><input required value={name} onChange={(event) => setName(event.target.value)} /></label>
-        <label>
-          <span>Fork context</span>
-          <select value={forkContext} onChange={(event) => setForkContext(event.target.value as typeof forkContext)}>
-            <option value="none">None</option>
-            <option value="compact">Compact</option>
-            <option value="full">Full</option>
-          </select>
-        </label>
-        {forkContext === 'none' && <label><span>Initial message</span><textarea rows={2} value={initialMessage} onChange={(event) => setInitialMessage(event.target.value)} /></label>}
+        <label><span>Initial prompt</span><textarea rows={2} value={initialPrompt} onChange={(event) => setInitialPrompt(event.target.value)} /></label>
         <div className="action-row">
           <button className="button button--primary" disabled={create.isPending || name.trim().length === 0} type="submit">
             <Plus size={14} /> {create.isPending ? 'Creating...' : 'Create Subagent'}
@@ -240,9 +228,9 @@ function AgentDetailView({ client, agent }: { readonly client: LensApiClient; re
         <div><dt>Revision</dt><dd>{agent.revision}</dd></div>
       </dl>
       <p className="settings-note">
-        Model, reasoning effort and Policy preset are fixed when the Agent is created — there is no
-        backend Route to edit them afterward. Context strategy and Provider routing are not
-        per-Agent settings at all; they are global Role config, editable in Settings → Models.
+        Model, reasoning effort and Policy preset are currently set when the Agent is created.
+        Agent metadata editing can be added through a revision-aware backend contract. Context
+        strategy and Provider routing are global Role config, editable in Settings → Models.
       </p>
 
       <div className="agent-capabilities">

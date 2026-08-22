@@ -2,7 +2,9 @@ export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 export type RouteArea =
   | 'runtime'
+  | 'workspace'
   | 'task'
+  | 'session'
   | 'agent'
   | 'message'
   | 'history'
@@ -70,9 +72,26 @@ export const ROUTES = [
   route('CFG-02', 'POST', '/api/v1/config/validate', 'config', 'Validate config', 'Validate a candidate JSONC document without applying it.', { bodyTemplate: { content: '' } }),
   route('CFG-03', 'PUT', '/api/v1/config', 'config', 'Replace config', 'CAS replacement using the current file digest.', { bodyTemplate: { content: '', expected_file_digest: 'sha256:...' } }),
   route('CAP-01', 'GET', '/api/v1/capabilities', 'capability', 'Capability catalog', 'Search the safe capability catalog.', { queryTemplate: page }),
+  route('WS-01', 'GET', '/api/v1/workspaces', 'workspace', 'Workspace list', 'Page active, archived or all Workspaces.', { queryTemplate: { ...page, archive: 'active' } }),
+  route('WS-02', 'POST', '/api/v1/workspaces', 'workspace', 'Create Workspace', 'Create a Workspace container.', { bodyTemplate: { name: '' } }),
+  route('WS-03', 'GET', '/api/v1/workspaces/:workspace_id', 'workspace', 'Workspace detail', 'Workspace metadata and Task/Session counts.'),
+  route('WS-04', 'PATCH', '/api/v1/workspaces/:workspace_id', 'workspace', 'Update Workspace', 'Update Workspace metadata with revision CAS.', { bodyTemplate: { name: '', expected_revision: 0 } }),
+  route('WS-05', 'POST', '/api/v1/workspaces/:workspace_id/archive', 'workspace', 'Archive Workspace', 'Archive a Workspace after its runtime objects are terminal.', { bodyTemplate: revision }),
+  route('WS-06', 'POST', '/api/v1/workspaces/:workspace_id/restore', 'workspace', 'Restore Workspace', 'Restore an archived Workspace with revision CAS.', { bodyTemplate: revision }),
+  route('WS-07', 'GET', '/api/v1/workspaces/:workspace_id/tasks', 'workspace', 'Workspace Tasks', 'Page Tasks owned by a Workspace.', { queryTemplate: { ...page, archive: 'active' } }),
+  route('WS-08', 'POST', '/api/v1/workspaces/:workspace_id/tasks', 'workspace', 'Create Workspace Task', 'Create a Task in a specific Workspace.', { bodyTemplate: { title: '' } }),
   route('TASK-01', 'GET', '/api/v1/tasks', 'task', 'Task list', 'Page active, archived or all Tasks.', { queryTemplate: { ...page, archive: 'active' } }),
   route('TASK-02', 'POST', '/api/v1/tasks', 'task', 'Create Task', 'Create a Task container.', { bodyTemplate: { title: '' } }),
   route('TASK-03', 'GET', '/api/v1/tasks/:task_id', 'task', 'Task detail', 'Task and aggregate Agent/Run counts.'),
+  route('SES-01', 'GET', '/api/v1/tasks/:task_id/sessions', 'session', 'Task Sessions', 'Page Sessions owned by a Task.', { queryTemplate: { ...page, archive: 'active' } }),
+  route('SES-02', 'POST', '/api/v1/tasks/:task_id/sessions', 'session', 'Create Session', 'Atomically create a Session, Root Agent and initial Run.', { bodyTemplate: { title: '', initial_prompt: '' } }),
+  route('SES-03', 'GET', '/api/v1/sessions/:session_id', 'session', 'Session detail', 'Session metadata, Root Agent, runtime and active Run.'),
+  route('SES-04', 'PATCH', '/api/v1/sessions/:session_id', 'session', 'Update Session', 'Update Session metadata with revision CAS.', { bodyTemplate: { title: '', expected_revision: 0 } }),
+  route('SES-05', 'POST', '/api/v1/sessions/:session_id/archive', 'session', 'Archive Session', 'Archive a Session after its runtime objects are terminal.', { bodyTemplate: revision }),
+  route('SES-06', 'POST', '/api/v1/sessions/:session_id/restore', 'session', 'Restore Session', 'Restore an archived Session with revision CAS.', { bodyTemplate: revision }),
+  route('SES-07', 'GET', '/api/v1/sessions/:session_id/snapshot', 'session', 'Session snapshot', 'Read bounded Session runtime and history entities.', { queryTemplate: {} }),
+  route('SES-08', 'GET', '/api/v1/sessions/:session_id/agents', 'session', 'Session Agents', 'Page the complete Agent/Subagent tree for a Session.', { queryTemplate: page }),
+  route('SES-09', 'POST', '/api/v1/sessions/:session_id/agents', 'session', 'Create Session Agent', 'Create a Subagent in the selected Session.', { bodyTemplate: { parent_agent_id: '', name: '', initial_prompt: '' } }),
   route('TASK-04', 'GET', '/api/v1/tasks/:task_id/agents', 'task', 'Task Agents', 'Page direct Agents in a Task.', { queryTemplate: page }),
   route('TASK-05', 'POST', '/api/v1/tasks/:task_id/agents', 'task', 'Create Agent', 'Create a Root Agent from structured config options.', { bodyTemplate: { name: '', initial_prompt: '' } }),
   route('TASK-06', 'POST', '/api/v1/tasks/:task_id/archive', 'task', 'Archive Task', 'Archive a Task after its runtime objects are terminal.', { bodyTemplate: { ...revision, purge_after: null } }),

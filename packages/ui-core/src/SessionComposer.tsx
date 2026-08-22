@@ -1,5 +1,5 @@
 import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
-import type { AgentSummary, ConfigOptions, TaskSummary } from '@lens/contracts-types'
+import type { ConfigOptions, SessionCreateResponse, TaskSummary } from '@lens/contracts-types'
 import { connectionStore, queryKeys } from '@lens/domain'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowUp, ChevronDown, FolderTree, ShieldCheck, X } from 'lucide-react'
@@ -19,8 +19,8 @@ import { useTaskList } from './task-list.js'
  * navigates to it instead of leaving the user on a dead landing screen.
  */
 class PartialSessionError extends Error {
-  constructor(readonly taskId: string, override readonly cause: unknown) {
-    super('The task was created, but a follow-up step failed.')
+  constructor(readonly workspaceId: string, readonly taskId: string, override readonly cause: unknown, readonly sessionId: string | null = null) {
+    super('The Task was created, but the Session could not be created.')
   }
 }
 
@@ -35,13 +35,11 @@ const PERMISSION_OPTIONS: ReadonlyArray<{ readonly value: DefaultPermission; rea
 /**
  * Landing / session-creation composer (Phase 2 of the redesign).
  *
- * Per `docs/design/webui-chat-redesign-plan.md` §2, the Workspace selector and the
- * Mode (Standard/Code/Minimal/Creator) selector are intentionally not implemented in
- * v1 — the Agent Policy preset always comes from the backend's default `roles.agent`
- * (no `policy_preset` is sent). The model, however, is now user-choosable via the
- * `/model` slash command below (2026-08-17): unlike Mode/policy, this only sets the
- * `model_reference` field `TASK-05` already accepts, it doesn't add any new backend
- * surface.
+ * The Workspace and Mode selectors currently use the local Workspace browser and
+ * backend default policy flow. A server-owned Workspace selector and Session Mode /
+ * `policy_preset` contract are tracked in the backend collaboration requirements.
+ * The model is user-choosable through the `/model` slash command below and sets the
+ * `model_reference` field accepted by `TASK-05`.
  *
  * The "Default permission" selector moved here from Settings → General (2026-08-21)
  * to sit next to "Open Workspace" — it is still the same purely client-local,
@@ -77,12 +75,18 @@ const PERMISSION_OPTIONS: ReadonlyArray<{ readonly value: DefaultPermission; rea
  */
 export function SessionComposer({
   client,
+  workspaceId,
+  workspaceName,
   onSessionSelected,
+  onTaskSelected,
   onOpenSettingsTab,
   onOpenWorkspace
 }: {
   readonly client: LensApiClient
-  readonly onSessionSelected: (taskId: string) => void
+  readonly workspaceId: string | null
+  readonly workspaceName: string | null
+  readonly onSessionSelected: (workspaceId: string, taskId: string, sessionId: string) => void
+  readonly onTaskSelected: (workspaceId: string, taskId: string) => void
   readonly onOpenSettingsTab: (tab: 'models') => void
   readonly onOpenWorkspace: () => void
 }) {
@@ -125,55 +129,62 @@ export function SessionComposer({
       id: 'task',
       label: 'Switch to a task',
       items: (taskListQuery.data?.data.items ?? []).map((task) => ({ id: task.task_id, label: task.title })),
-      onPick: (item) => onSessionSelected(item.id)
+      onPick: (item) => {
+        const task = taskListQuery.data?.data.items.find((candidate) => candidate.task_id === item.id)
+        if (task !== undefined) onTaskSelected(task.workspace_id, task.task_id)
+      }
     }
-  ], [configOptionsQuery.data, taskListQuery.data, onSessionSelected])
+  ], [configOptionsQuery.data, taskListQuery.data, onTaskSelected])
 
   const slash = useSlashCommand({ message, setMessage, topCommands, categories })
 
   const create = useMutation({
-    mutationFn: async (prompt: string): Promise<string> => {
+    mutationFn: async (prompt: string): Promise<{ readonly workspaceId: string; readonly taskId: string; readonly sessionId: string }> => {
+      if (workspaceId === null) throw new Error('Select a Workspace before starting a Task.')
       const taskResponse = await client.request<TaskSummary>({
-        route: requireRoute('TASK-02'),
+        route: requireRoute('WS-08'),
+        path: { workspace_id: workspaceId },
         body: { title: deriveTitle(prompt) }
       })
       const taskId = taskResponse.data.task_id
 
-      let agentId: string
       try {
-        const agentResponse = await client.request<AgentSummary>({
-          route: requireRoute('TASK-05'),
+        const sessionResponse = await client.request<SessionCreateResponse>({
+          route: requireRoute('SES-02'),
           path: { task_id: taskId },
-          body: { name: 'Agent', ...(selectedModel === null ? {} : { model_reference: selectedModel }) }
+          body: {
+            title: deriveTitle(prompt),
+            ...(selectedModel === null ? {} : { model_reference: selectedModel })
+          }
         })
-        agentId = agentResponse.data.agent_id
+        const sessionId = sessionResponse.data.session.session_id
+        try {
+          await client.request({
+            route: requireRoute('AG-02'),
+            path: { agent_id: sessionResponse.data.agent.agent_id },
+            body: { text: prompt },
+            idempotencyKey: crypto.randomUUID()
+          })
+        } catch (error) {
+          throw new PartialSessionError(workspaceId, taskId, error, sessionId)
+        }
+        return { workspaceId, taskId, sessionId }
       } catch (error) {
-        throw new PartialSessionError(taskId, error)
+        if (error instanceof PartialSessionError) throw error
+        throw new PartialSessionError(workspaceId, taskId, error)
       }
-
-      try {
-        await client.request({
-          route: requireRoute('AG-02'),
-          path: { agent_id: agentId },
-          body: { text: prompt },
-          idempotencyKey: crypto.randomUUID()
-        })
-      } catch (error) {
-        throw new PartialSessionError(taskId, error)
-      }
-
-      return taskId
     },
-    onSuccess: (taskId) => {
+    onSuccess: (result) => {
       setMessage('')
       setSelectedModel(null)
       void queryClient.invalidateQueries()
-      onSessionSelected(taskId)
+      onSessionSelected(result.workspaceId, result.taskId, result.sessionId)
     },
     onError: (error) => {
       if (error instanceof PartialSessionError) {
         void queryClient.invalidateQueries()
-        onSessionSelected(error.taskId)
+        if (error.sessionId === null) onTaskSelected(error.workspaceId, error.taskId)
+        else onSessionSelected(error.workspaceId, error.taskId, error.sessionId)
       }
     }
   })
@@ -186,7 +197,7 @@ export function SessionComposer({
       : create.error !== null
         ? new LensApiError({ message: create.error.message })
         : null
-  const disabled = phase !== 'synced' || create.isPending || trimmed.length === 0 || slash.isOpen
+  const disabled = phase !== 'synced' || workspaceId === null || create.isPending || trimmed.length === 0 || slash.isOpen
 
   const submit = (): void => {
     if (disabled) return
@@ -197,14 +208,14 @@ export function SessionComposer({
     <div className="session-landing">
       <div className="session-landing__mark">LF</div>
       <h1>New task</h1>
-      <p>Start a Session in the selected Workspace.</p>
+      <p>{workspaceName === null ? 'Select a Workspace to start a Session.' : `Start a Session in ${workspaceName}.`}</p>
       <div className="composer-pills-row">
-        <button type="button" className="composer-pill" onClick={onOpenWorkspace} title={workspaceScopePath.length > 0 ? `Workspace folder: ${workspaceScopePath}` : 'Browse the workspace'}>
-          <FolderTree size={14} /> {workspaceScopePath.length > 0 ? workspaceLabel(workspaceScopePath) : 'Open Workspace'}
+        <button type="button" className="composer-pill" onClick={onOpenWorkspace} title={workspaceScopePath.length > 0 ? `Workspace folder: ${workspaceScopePath}` : 'Browse workspace files'}>
+          <FolderTree size={14} /> {workspaceName ?? 'Choose Workspace'}
         </button>
         <label
           className="composer-pill composer-pill--select"
-          title="Intended default policy for new tasks. Not yet applied: task Mode / policy preset selection is out of scope for this build."
+          title="Intended default policy for new tasks. Task Mode and policy preset integration is tracked as a backend requirement."
         >
           <ShieldCheck size={14} />
           <select
@@ -270,12 +281,6 @@ function deriveTitle(prompt: string): string {
   const collapsed = prompt.replace(/\s+/gu, ' ').trim()
   if (collapsed.length === 0) return 'New task'
   return collapsed.length > 80 ? `${collapsed.slice(0, 79)}…` : collapsed
-}
-
-/** Shows the confirmed workspace folder's own name (last path segment), not the full path — the pill has limited width. */
-function workspaceLabel(scopePath: string): string {
-  const segments = scopePath.split('/')
-  return segments[segments.length - 1] ?? scopePath
 }
 
 function requireRoute(id: string): RouteDefinition {

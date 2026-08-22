@@ -1,136 +1,124 @@
-import type { TaskSummary } from '@lens/contracts-types'
+import type { SessionSummary, TaskSummary, WorkspaceSummary } from '@lens/contracts-types'
 import type { LensApiClient } from '@lens/api-client'
-import { ChevronDown, ChevronRight, MessageCircle } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
-import { useTaskAgents } from './session-agents.js'
-import { useTaskList } from './task-list.js'
+import { ChevronDown, ChevronRight, Folder, MessageCircle, Rows3 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { useTaskSessions } from './session-list.js'
+import { useWorkspaceList, useWorkspaceTasks } from './workspace-list.js'
 
-export type TaskTreeSelection = (taskId: string, agentId: string | null) => void
+export type TaskTreeSelection = (workspaceId: string, taskId: string, sessionId: string | null) => void
 
-/**
- * Workspace navigation for the Harness shell.
- *
- * The target model is Workspace -> Task -> Session. Agent/Subagent management
- * is intentionally kept inside the selected Session view, not in this rail.
- * The current API only exposes Task agents, so a root Agent is used as the
- * compatibility source for a Session node until the Session API lands.
- */
+/** Workspace navigation only. Agent/Subagent relationships stay inside a Session tab. */
 export function TaskTree({
   client,
   search,
+  selectedWorkspaceId,
   selectedTaskId,
-  selectedAgentId,
+  selectedSessionId,
   onSelect
 }: {
   readonly client: LensApiClient
   readonly search: string
+  readonly selectedWorkspaceId: string | null
   readonly selectedTaskId: string | null
-  readonly selectedAgentId: string | null
+  readonly selectedSessionId: string | null
   readonly onSelect: TaskTreeSelection
 }) {
-  const query = useTaskList(client)
-  const [expandedTasks, setExpandedTasks] = useState<ReadonlySet<string>>(new Set())
-  const needle = search.trim().toLowerCase()
-  const items = query.data?.data.items ?? []
-  const visible = useMemo(
-    () => needle.length === 0 ? items : items.filter((task) => task.title.toLowerCase().includes(needle)),
-    [items, needle]
-  )
+  const query = useWorkspaceList(client)
+  const [expandedWorkspaces, setExpandedWorkspaces] = useState<ReadonlySet<string>>(new Set())
 
   useEffect(() => {
-    if (selectedTaskId === null || expandedTasks.has(selectedTaskId)) return
-    setExpandedTasks((current) => new Set(current).add(selectedTaskId))
-  }, [expandedTasks, selectedTaskId])
+    if (selectedWorkspaceId === null || expandedWorkspaces.has(selectedWorkspaceId)) return
+    setExpandedWorkspaces((current) => new Set(current).add(selectedWorkspaceId))
+  }, [expandedWorkspaces, selectedWorkspaceId])
 
-  if (query.isPending) return <div className="task-tree__empty">Loading tasks...</div>
-  if (query.error) return <div className="task-tree__empty">Could not load tasks.</div>
-  if (visible.length === 0) {
-    return <div className="task-tree__empty">{items.length === 0 ? 'No tasks yet' : 'No tasks match your search'}</div>
-  }
+  if (query.isPending) return <div className="task-tree__empty">Loading workspaces...</div>
+  if (query.error !== null) return <div className="task-tree__empty">Could not load workspaces.</div>
+  const workspaces = query.data?.data.items ?? []
+  if (workspaces.length === 0) return <div className="task-tree__empty">No workspaces yet</div>
 
   return (
-    <ul className="task-tree" aria-label="Workspace tasks">
-      {visible.map((task) => (
-        <TaskTreeTask
+    <ul className="task-tree" aria-label="Workspace task session navigation">
+      {workspaces.map((workspace) => (
+        <WorkspaceTreeNode
           client={client}
-          expanded={expandedTasks.has(task.task_id)}
-          key={task.task_id}
-          selectedAgentId={selectedAgentId}
+          expanded={expandedWorkspaces.has(workspace.workspace_id)}
+          key={workspace.workspace_id}
+          search={search}
+          selectedSessionId={selectedSessionId}
           selectedTaskId={selectedTaskId}
-          task={task}
+          selectedWorkspaceId={selectedWorkspaceId}
+          workspace={workspace}
           onSelect={onSelect}
-          onToggle={() => setExpandedTasks((current) => {
-            const next = new Set(current)
-            if (next.has(task.task_id)) next.delete(task.task_id)
-            else next.add(task.task_id)
-            return next
-          })}
+          onToggle={() => setExpandedWorkspaces((current) => toggle(current, workspace.workspace_id))}
         />
       ))}
     </ul>
   )
 }
 
-function TaskTreeTask({
+function WorkspaceTreeNode({
   client,
-  task,
   expanded,
+  search,
+  selectedWorkspaceId,
   selectedTaskId,
-  selectedAgentId,
+  selectedSessionId,
+  workspace,
   onSelect,
   onToggle
 }: {
   readonly client: LensApiClient
-  readonly task: TaskSummary
   readonly expanded: boolean
+  readonly search: string
+  readonly selectedWorkspaceId: string | null
   readonly selectedTaskId: string | null
-  readonly selectedAgentId: string | null
+  readonly selectedSessionId: string | null
+  readonly workspace: WorkspaceSummary
   readonly onSelect: TaskTreeSelection
   readonly onToggle: () => void
 }) {
-  const selected = task.task_id === selectedTaskId
-  const agentsQuery = useTaskAgents(client, expanded || selected ? task.task_id : null)
-  const agents = agentsQuery.data?.data.items ?? []
-  const roots = agents.filter((agent) => agent.parent_agent_id === null)
+  const query = useWorkspaceTasks(client, workspace.workspace_id)
+  const needle = search.trim().toLowerCase()
+  const tasks = (query.data?.data.items ?? []).filter((task) => needle.length === 0 || task.title.toLowerCase().includes(needle))
+  const selected = workspace.workspace_id === selectedWorkspaceId
+
   return (
-    <li className={selected ? 'task-tree__task is-active' : 'task-tree__task'}>
-      <div className="task-tree__task-row">
+    <li className={selected ? 'task-tree__workspace is-active' : 'task-tree__workspace'}>
+      <div className="task-tree__workspace-row">
         <button
-          aria-label={expanded ? `Collapse ${task.title}` : `Expand ${task.title}`}
+          aria-label={expanded ? `Collapse ${workspace.name}` : `Expand ${workspace.name}`}
           className="task-tree__disclosure"
           onClick={onToggle}
-          title={expanded ? 'Collapse task' : 'Expand task'}
+          title={expanded ? 'Collapse workspace' : 'Expand workspace'}
           type="button"
         >
-          {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
         </button>
-        <button
-          className="task-tree__task-button"
-          onClick={() => onSelect(task.task_id, null)}
-          type="button"
-        >
-          <span className="task-tree__task-icon" aria-hidden="true" />
-          <span className="task-tree__task-copy">
-            <strong>{task.title}</strong>
-            <small>Task</small>
+        <button className="task-tree__workspace-button" onClick={onToggle} type="button">
+          <Folder size={14} />
+          <span className="task-tree__workspace-copy">
+            <strong>{workspace.name}</strong>
+            <small>Workspace</small>
           </span>
         </button>
       </div>
       {expanded && (
-        <div className="task-tree__task-children">
-          {agentsQuery.isPending && <div className="task-tree__loading">Loading sessions...</div>}
-          {!agentsQuery.isPending && agentsQuery.error && <div className="task-tree__loading">Sessions unavailable</div>}
-          {!agentsQuery.isPending && !agentsQuery.error && roots.length === 0 && (
-            <div className="task-tree__loading">No sessions yet</div>
+        <div className="task-tree__workspace-children">
+          {query.isPending && <div className="task-tree__loading">Loading tasks...</div>}
+          {query.error !== null && <div className="task-tree__loading">Tasks unavailable</div>}
+          {!query.isPending && query.error === null && tasks.length === 0 && (
+            <div className="task-tree__loading">{needle.length === 0 ? 'No tasks yet' : 'No matching tasks'}</div>
           )}
-          {roots.map((root, index) => (
-            <SessionTreeNode
-              agent={root}
-              index={index}
-              key={root.agent_id}
-              selectedAgentId={selectedAgentId}
+          {tasks.map((task) => (
+            <TaskTreeTask
+              client={client}
+              key={task.task_id}
+              selectedSessionId={selectedSessionId}
+              selectedTaskId={selectedTaskId}
+              selectedWorkspaceId={selectedWorkspaceId}
+              task={task}
+              workspaceId={workspace.workspace_id}
               onSelect={onSelect}
-              taskId={task.task_id}
             />
           ))}
         </div>
@@ -139,31 +127,114 @@ function TaskTreeTask({
   )
 }
 
-function SessionTreeNode({
-  agent,
-  index,
-  taskId,
-  selectedAgentId,
+function TaskTreeTask({
+  client,
+  selectedWorkspaceId,
+  selectedTaskId,
+  selectedSessionId,
+  task,
+  workspaceId,
   onSelect
 }: {
-  readonly agent: { readonly agent_id: string }
-  readonly index: number
-  readonly taskId: string
-  readonly selectedAgentId: string | null
+  readonly client: LensApiClient
+  readonly selectedWorkspaceId: string | null
+  readonly selectedTaskId: string | null
+  readonly selectedSessionId: string | null
+  readonly task: TaskSummary
+  readonly workspaceId: string
   readonly onSelect: TaskTreeSelection
 }) {
+  const selected = task.task_id === selectedTaskId && workspaceId === selectedWorkspaceId
+  const [expanded, setExpanded] = useState(selected)
+  const sessionsQuery = useTaskSessions(client, expanded || selected ? task.task_id : null)
+  const sessions = sessionsQuery.data?.data.items ?? []
+
+  useEffect(() => {
+    if (selected) setExpanded(true)
+  }, [selected])
+
+  return (
+    <div className={selected ? 'task-tree__task is-active' : 'task-tree__task'}>
+      <div className="task-tree__task-row">
+        <button
+          aria-label={expanded ? `Collapse ${task.title}` : `Expand ${task.title}`}
+          className="task-tree__disclosure"
+          onClick={() => setExpanded((current) => !current)}
+          title={expanded ? 'Collapse task' : 'Expand task'}
+          type="button"
+        >
+          {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+        </button>
+        <button className="task-tree__task-button" onClick={() => onSelect(workspaceId, task.task_id, null)} type="button">
+          <Rows3 size={14} className="task-tree__task-icon" />
+          <span className="task-tree__task-copy">
+            <strong>{task.title}</strong>
+            <small>Task</small>
+          </span>
+        </button>
+      </div>
+      {expanded && (
+        <div className="task-tree__task-children">
+          {sessionsQuery.isPending && <div className="task-tree__loading">Loading sessions...</div>}
+          {sessionsQuery.error !== null && <div className="task-tree__loading">Sessions unavailable</div>}
+          {!sessionsQuery.isPending && sessionsQuery.error === null && sessions.length === 0 && (
+            <div className="task-tree__loading">No sessions yet</div>
+          )}
+          {sessions.map((session, index) => (
+            <SessionTreeNode
+              index={index}
+              key={session.session_id}
+              selectedSessionId={selectedSessionId}
+              session={session}
+              taskId={task.task_id}
+              workspaceId={workspaceId}
+              onSelect={onSelect}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function SessionTreeNode({
+  index,
+  taskId,
+  workspaceId,
+  selectedSessionId,
+  session,
+  onSelect
+}: {
+  readonly index: number
+  readonly taskId: string
+  readonly workspaceId: string
+  readonly selectedSessionId: string | null
+  readonly session: SessionSummary
+  readonly onSelect: TaskTreeSelection
+}) {
+  const title = session.title.trim().length > 0 ? session.title : `Session ${index + 1}`
+  const status = session.status === 'running' ? 'Running' : session.status === 'waiting' ? 'Waiting' : session.status === 'failed' ? 'Failed' : 'Ready'
   return (
     <div className="task-tree__session">
       <button
-        className={selectedAgentId === agent.agent_id ? 'task-tree__session-button is-active' : 'task-tree__session-button'}
-        onClick={() => onSelect(taskId, agent.agent_id)}
+        className={selectedSessionId === session.session_id ? 'task-tree__session-button is-active' : 'task-tree__session-button'}
+        onClick={() => onSelect(workspaceId, taskId, session.session_id)}
         type="button"
       >
-        <MessageCircle size={14} />
+        <MessageCircle size={13} />
         <span className="task-tree__session-copy">
-          <strong>Session {index + 1}</strong>
+          <strong>{title}</strong>
+          <small>{status}</small>
         </span>
+        {session.active_run_count > 0 && <span className="task-tree__session-live" aria-label="Active run" />}
       </button>
     </div>
   )
+}
+
+function toggle(current: ReadonlySet<string>, id: string): ReadonlySet<string> {
+  const next = new Set(current)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  return next
 }

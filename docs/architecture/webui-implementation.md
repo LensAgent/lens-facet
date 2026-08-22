@@ -1,9 +1,9 @@
 # lens-facet WebUI 当前实现合同
 
 > 状态：已实现
-> 日期：2026-08-22
-> `lens-core` 合同基线：`c6eb3295ac87cf4c568e611d0f671f9e9a0ba37e`
-> 治理说明：本文描述当前 Harness-first 实现。HTTP Route、Schema、错误、SSE 和页面验收以 [frontend-api-requirements.md](./frontend-api-requirements.md) 为准。
+> 日期：2026-08-23
+> `lens-core` 合同基线：`9bcbbfc9c33a36eaab05269c09304c001a201c09`
+> 治理说明：本文描述当前 Harness-first 实现。HTTP Route、Schema、错误、SSE 和页面验收以 [frontend-api-requirements.md](./frontend-api-requirements.md) 为准。后端缺口和后续协作需求以 [backend-collaboration-requirements.md](./backend-collaboration-requirements.md) 为准。
 
 ## 1. 实现范围
 
@@ -12,18 +12,18 @@
 | Workspace | pnpm workspace、TypeScript/ESM、Node `>=24.0.0` |
 | WebUI | React 19、Vite、TanStack Query、Zustand |
 | 信息架构 | Harness-first；首屏是 New Task/Session 对话，左侧只显示 Workspace -> Task -> Session，控制中心为二级入口 |
-| Session 工作台 | 对话时间线、流式输出、Run 状态、工具 Call、审批/用户输入、错误和 Composer |
-| Session Inspector | Session runtime、Context、Agents/Subagents、Runs、Calls；Files 保持 Workspace 入口 |
-| 合同类型 | `packages/contracts-types` 保存来源 commit、82 个错误码和关键 wire 类型 |
+| Session 工作台 | Chat、Trace、Context、Agents、Runs、Calls 标签页；对话时间线、流式输出、Run 状态、工具 Call、审批/用户输入、错误和 Composer |
+| Session 归属 | Agent/Subagent 只在 Session 的 `Agents` 标签页管理；Files 保持 Workspace 入口 |
+| 合同类型 | `packages/contracts-types` 保存来源 commit、96 个错误码、97 条已注册 Route 和关键 wire 类型 |
 | HTTP/SSE | `packages/api-client` 是唯一 `fetch` 所有者 |
 | 状态 | `packages/domain` 保存连接、同步、事件、请求日志和流式 ring buffer |
 | UI | `packages/ui-core` 保存 Dashboard、领域操作页、会话工作台、设置和诊断组件 |
 
-主要入口是 `packages/ui-core/src/App.tsx`。默认入口是 `SessionComposer`；已选 Session 由 `ChatView.tsx` 和 `SessionSidePanel.tsx` 组成 Harness 工作台。Agent/Subagent 管理位于 Session Inspector 的 Agents 标签。Dashboard、Tasks、Calls、History、Context、Results、Runtime 和 APIs 仍由控制中心导航进入；Models、Capabilities、Integrations、Logs 位于 Settings。
+主要入口是 `packages/ui-core/src/App.tsx`。默认入口是 `SessionComposer`；已选 Session 由 `ChatView.tsx` 和 `SessionSidePanel.tsx` 的标签页组件组成 Harness 工作台。Agent/Subagent 管理位于 Session 的 `Agents` 标签。Dashboard、Tasks、Calls、History、Context、Results、Runtime 和 APIs 仍由控制中心导航进入；Models、Capabilities、Integrations、Logs 位于 Settings。
 
 ## 2. Route 覆盖
 
-当前目标 Catalog 登记 80 条已在 `lens-core` 注册的显式 Route 和 1 条需求型 `MAINT-01`，共 81 条唯一 `method + path`。Fastify 派生 HEAD 不是业务能力。
+当前目标 Catalog 登记 97 条已在 `lens-core` 注册的显式 Route 和 1 条需求型 `MAINT-01`，共 98 条唯一 `method + path`。Fastify 派生 HEAD 不是业务能力。
 
 - 已注册 Route 的领域入口分布在 Harness 主路径、`Operations*.tsx`、Settings 页面、Workspace Direct Call 工作台、同步控制器和 API client。
 - APIs 页的 Reference 显示每条 Route 的 availability；按领域的 Route Console 可执行剩余低频或调试调用。
@@ -52,7 +52,7 @@ Dashboard、Calls、History、Runtime 和 Context 页消费同一连接状态与
 
 ## 6. 视觉系统
 
-根目录 [design.md](../../design.md) 锁定现代极简运维风格与 Harness-first 工作台：左侧只显示 Workspace -> Task -> Session；对话和高频 Run/Call 状态优先，Session runtime、Context、Agents/Subagents、Runs、Calls 作为右侧 Inspector，Workspace Files 从 Workspace 入口打开；密集事实网格、有界表格和 JSON inspector 留在控制中心；绿色只用于健康和主操作；深色默认、浅色显式选择；动画仅限小反馈并遵守 reduced motion。布局必须在移动宽度下降为单列且不得重叠。
+根目录 [design.md](../../design.md) 锁定现代极简运维风格与 Harness-first 工作台：左侧只显示 Workspace -> Task -> Session；对话和高频 Run/Call 状态优先，Session runtime、Context、Agents/Subagents、Runs、Calls 进入 Session 顶部标签页，Workspace Files 从 Workspace 入口打开；密集事实网格、有界表格和 JSON inspector 留在控制中心；绿色只用于健康和主操作；深色默认、浅色显式选择；动画仅限小反馈并遵守 reduced motion。布局必须在移动宽度下降为单列且不得重叠。
 
 ## 7. 运行
 
@@ -66,7 +66,7 @@ pnpm run dev
 
 ## 8. 验证状态
 
-2026-08-22 已通过：
+2026-08-23 已通过：
 
 - `pnpm run typecheck`
 - `pnpm run lint`
@@ -75,4 +75,4 @@ pnpm run dev
 
 本轮 Harness-first 静态实现已通过上述门禁；真实服务已启动并验证 health、Task/Agent/Message 创建、失败 Run、Run timeline 和 Context 读取。Provider 本次返回 `MODEL_STREAM_FAILED`，因此成功 Assistant 回复和工具审批流仍待可用 Provider 的浏览器验证。
 
-真实 `lens-core@ c6eb3295...` HTTP/SSE、Pair、Config CAS、Provider 调用、Artifact Range、长时间重连、高频流式负载和浏览器截图回归仍待运行验证。`MAINT-01` 后端采用、请求确认、并发跳过、审计日志和无敏感路径响应也待运行验证。
+真实 `lens-core@9bcbbfc9c33a36eaab05269c09304c001a201c09` 的 HTTP/SSE、Pair、Config CAS、Provider 调用、Artifact Range、长时间重连、高频流式负载和浏览器截图回归仍待运行验证。`MAINT-01` 后端采用、请求确认、并发跳过、审计日志和无敏感路径响应也待运行验证。

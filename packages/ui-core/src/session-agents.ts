@@ -5,10 +5,8 @@ import { useQuery } from '@tanstack/react-query'
 import { useStore } from 'zustand'
 
 /**
- * Compatibility adapter for the current backend's Task-scoped Agent list. The
- * target UI treats Sessions as first-class; until a Session collection route is
- * available, a root Agent supplies the Session navigation node and its embedded
- * runtime Session data is read from `AG-01`.
+ * Compatibility adapter retained for legacy Task-scoped views. The current
+ * Session workbench uses `useSessionAgents` and the first-class Session routes.
  */
 export function useTaskAgents(client: LensApiClient, taskId: string | null) {
   const phase = useStore(connectionStore, (state) => state.phase)
@@ -22,6 +20,27 @@ export function useTaskAgents(client: LensApiClient, taskId: string | null) {
     },
     enabled: phase === 'synced' && taskId !== null,
     meta: taskId === null ? {} : { readRoute: `/api/v1/tasks/${taskId}/agents` }
+  })
+}
+
+/** First-class aggregate Session Agent tree from `SES-08`. */
+export function useSessionAgents(client: LensApiClient, sessionId: string | null) {
+  const phase = useStore(connectionStore, (state) => state.phase)
+  return useQuery({
+    queryKey: queryKeys.route(client.identity.clientId, 'SES-08', { session_id: sessionId ?? '' }, { limit: 200 }),
+    queryFn: async ({ signal }) => {
+      if (sessionId === null) throw new Error('No Session is selected.')
+      const route = ROUTE_BY_ID.get('SES-08')
+      if (route === undefined) throw new Error('Missing SES-08 Route Catalog entry.')
+      return client.request<Page<AgentSummary>>({
+        route,
+        path: { session_id: sessionId },
+        query: { limit: 200 },
+        signal
+      })
+    },
+    enabled: phase === 'synced' && sessionId !== null,
+    meta: sessionId === null ? {} : { readRoute: `/api/v1/sessions/${sessionId}/agents` }
   })
 }
 

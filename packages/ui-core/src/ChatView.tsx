@@ -35,7 +35,7 @@ interface RunTimelineResponse {
   readonly state_revision: string
 }
 
-type CallActionRoute = 'CALL-04' | 'CALL-05' | 'CALL-06' | 'CALL-07'
+export type CallActionRoute = 'CALL-04' | 'CALL-05' | 'CALL-06' | 'CALL-07'
 
 /**
  * Chat / session runtime view (Phase 3 of the redesign).
@@ -77,14 +77,16 @@ export function ChatView({
   agents,
   onSwitchAgent,
   onSwitchSession,
-  onOpenSettingsTab
+  onOpenSettingsTab,
+  showRuntimeDetails = true
 }: {
   readonly client: LensApiClient
   readonly agentId: string
   readonly agents: readonly AgentSummary[]
   readonly onSwitchAgent: (agentId: string) => void
-  readonly onSwitchSession: (taskId: string) => void
+  readonly onSwitchSession: (workspaceId: string, taskId: string) => void
   readonly onOpenSettingsTab: (tab: 'models') => void
+  readonly showRuntimeDetails?: boolean
 }) {
   const phase = useStore(connectionStore, (state) => state.phase)
   const queryClient = useQueryClient()
@@ -121,7 +123,7 @@ export function ChatView({
       if (trackedRunId === null) throw new Error('No tracked Run.')
       return client.request<RunDetail>({ route: requireRoute('CORE-02'), path: { run_id: trackedRunId }, signal })
     },
-    enabled: synced && trackedRunId !== null,
+    enabled: synced && trackedRunId !== null && showRuntimeDetails,
     meta: trackedRunId === null ? {} : { readRoute: `/api/v1/runs/${trackedRunId}` }
   })
 
@@ -267,7 +269,10 @@ export function ChatView({
       id: 'task',
       label: 'Switch task',
       items: (taskListQuery.data?.data.items ?? []).map((task) => ({ id: task.task_id, label: task.title })),
-      onPick: (item) => onSwitchSession(item.id)
+      onPick: (item) => {
+        const task = taskListQuery.data?.data.items.find((candidate) => candidate.task_id === item.id)
+        if (task !== undefined) onSwitchSession(task.workspace_id, task.task_id)
+      }
     }
   ], [agents, agentId, onSwitchAgent, taskListQuery.data, onSwitchSession])
 
@@ -330,7 +335,7 @@ export function ChatView({
             </div>
           )
         })}
-        {timelineCalls.map((call) => (
+        {showRuntimeDetails && timelineCalls.map((call) => (
           <CallTimelineItem
             actionPending={callAction.isPending}
             call={call}
@@ -354,7 +359,7 @@ export function ChatView({
 
       {loadError !== null && <ErrorDetail error={loadError} />}
       {runDetailQuery.data !== undefined && runDetailQuery.data.data.error !== null && <div className="run-error"><CircleAlert size={14} /><span>{runDetailQuery.data.data.error.message}</span></div>}
-      {timelineQuery.error !== null && <ErrorDetail error={normalizeError(timelineQuery.error)} />}
+      {showRuntimeDetails && timelineQuery.error !== null && <ErrorDetail error={normalizeError(timelineQuery.error)} />}
       {send.error !== null && <ErrorDetail error={normalizeError(send.error)} />}
       {compact.error !== null && <ErrorDetail error={normalizeError(compact.error)} />}
       {runAction.error !== null && <ErrorDetail error={normalizeError(runAction.error)} />}
@@ -458,7 +463,7 @@ function RunStatusBar({
   )
 }
 
-function CallTimelineItem({
+export function CallTimelineItem({
   actionPending,
   call,
   onAction

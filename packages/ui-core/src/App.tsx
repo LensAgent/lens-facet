@@ -1,6 +1,6 @@
 import { ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
 import { connectionStore, queryKeys, type SyncController } from '@lens/domain'
-import type { TaskDetail } from '@lens/contracts-types'
+import type { SessionDetail, TaskDetail } from '@lens/contracts-types'
 import { useQuery } from '@tanstack/react-query'
 import {
   Activity,
@@ -38,11 +38,12 @@ import { OperationsRuntime } from './OperationsRuntime.js'
 import { OperationsTasks } from './OperationsTasks.js'
 import { resolveAppearance, getPreferences, subscribePreferences, usePreferences } from './local-preferences.js'
 import { SessionComposer } from './SessionComposer.js'
-import { findRootAgent, useTaskAgents } from './session-agents.js'
-import { SessionSidePanel } from './SessionSidePanel.js'
+import { useSessionAgents } from './session-agents.js'
+import { SessionTabBar, SessionTabContent, type SessionTab } from './SessionSidePanel.js'
 import { SettingsModal, type SettingsTab } from './SettingsModal.js'
 import { TaskTree } from './TaskTree.js'
 import { WorkspaceModal } from './WorkspaceModal.js'
+import { useWorkspaceList } from './workspace-list.js'
 
 type AppView =
   | 'new' | 'dashboard' | 'task' | 'tasks' | 'calls' | 'history' | 'context'
@@ -71,12 +72,21 @@ export function App({
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>('general')
+  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(null)
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
+  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null)
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null)
+  const [sessionTab, setSessionTab] = useState<SessionTab>('chat')
   const [view, setView] = useState<AppView>('new')
   const [search, setSearch] = useState('')
   const [workspaceOpen, setWorkspaceOpen] = useState(false)
   const [controlCenterOpen, setControlCenterOpen] = useState(false)
+
+  const workspacesQuery = useWorkspaceList(client)
+  const workspaces = workspacesQuery.data?.data.items ?? []
+  const selectedWorkspace = workspaces.find((workspace) => workspace.workspace_id === selectedWorkspaceId) ?? workspaces[0] ?? null
+  const defaultWorkspaceId = selectedWorkspace?.workspace_id ?? null
+  const workspaceName = selectedWorkspace?.name ?? null
 
   const openSettingsTab = (tabToOpen: SettingsTab): void => {
     setSettingsInitialTab(tabToOpen)
@@ -89,9 +99,12 @@ export function App({
     setSidebarOpen(false)
   }
 
-  const openTask = (taskId: string, agentId: string | null = null): void => {
+  const openTask = (workspaceId: string, taskId: string, sessionId: string | null = null): void => {
+    setSelectedWorkspaceId(workspaceId)
     setSelectedTaskId(taskId)
-    setSelectedAgentId(agentId)
+    setSelectedSessionId(sessionId)
+    setSelectedAgentId(null)
+    setSessionTab('chat')
     navigate('task')
   }
 
@@ -138,6 +151,7 @@ export function App({
               className={view === 'new' ? 'new-session-button is-active' : 'new-session-button'}
               onClick={() => {
                 setSelectedTaskId(null)
+                setSelectedSessionId(null)
                 setSelectedAgentId(null)
                 navigate('new')
               }}
@@ -166,7 +180,8 @@ export function App({
           <TaskTree
             client={client}
             search={search}
-            selectedAgentId={selectedAgentId}
+            selectedSessionId={selectedSessionId}
+            selectedWorkspaceId={selectedWorkspaceId}
             selectedTaskId={selectedTaskId}
             onSelect={openTask}
           />
@@ -187,7 +202,10 @@ export function App({
         {view === 'new' && (
           <SessionComposer
             client={client}
+            workspaceId={defaultWorkspaceId}
+            workspaceName={workspaceName}
             onSessionSelected={openTask}
+            onTaskSelected={openTask}
             onOpenSettingsTab={openSettingsTab}
             onOpenWorkspace={() => setWorkspaceOpen(true)}
           />
@@ -195,17 +213,20 @@ export function App({
         {view === 'task' && selectedTaskId !== null && (
           <SessionOverview
             client={client}
+            workspaceName={workspaceName}
             taskId={selectedTaskId}
+            sessionId={selectedSessionId}
             selectedAgentId={selectedAgentId}
+            sessionTab={sessionTab}
             onSelectAgent={setSelectedAgentId}
-            onSwitchSession={(taskId) => openTask(taskId)}
+            onSwitchTask={(workspaceId, taskId) => openTask(workspaceId, taskId)}
+            onChangeTab={setSessionTab}
             onOpenSettingsTab={openSettingsTab}
-            onOpenCalls={() => navigate('calls')}
             onOpenWorkspace={() => setWorkspaceOpen(true)}
           />
         )}
         {view === 'tasks' && <OperationsTasks client={client} defaultTaskId={selectedTaskId ?? ''} />}
-        {view === 'dashboard' && <OperationsDashboard client={client} onOpenTasks={openTask} />}
+        {view === 'dashboard' && <OperationsDashboard client={client} onOpenTasks={(workspaceId, taskId) => openTask(workspaceId, taskId)} />}
         {view === 'calls' && <OperationsCalls client={client} />}
         {view === 'history' && <OperationsHistory client={client} />}
         {view === 'context' && <OperationsContext client={client} />}
@@ -230,21 +251,27 @@ export function App({
 
 function SessionOverview({
   client,
+  workspaceName,
   taskId,
+  sessionId,
   selectedAgentId,
+  sessionTab,
   onSelectAgent,
-  onSwitchSession,
+  onSwitchTask,
+  onChangeTab,
   onOpenSettingsTab,
-  onOpenCalls,
   onOpenWorkspace
 }: {
   readonly client: LensApiClient
+  readonly workspaceName: string | null
   readonly taskId: string
+  readonly sessionId: string | null
   readonly selectedAgentId: string | null
+  readonly sessionTab: SessionTab
   readonly onSelectAgent: (agentId: string | null) => void
-  readonly onSwitchSession: (taskId: string) => void
+  readonly onSwitchTask: (workspaceId: string, taskId: string) => void
+  readonly onChangeTab: (tab: SessionTab) => void
   readonly onOpenSettingsTab: (tab: SettingsTab) => void
-  readonly onOpenCalls: () => void
   readonly onOpenWorkspace: () => void
 }) {
   const phase = useStore(connectionStore, (state) => state.phase)
@@ -258,78 +285,100 @@ function SessionOverview({
     enabled: phase === 'synced',
     meta: { readRoute: `/api/v1/tasks/${taskId}` }
   })
-  const agentsQuery = useTaskAgents(client, taskId)
+  const sessionQuery = useQuery({
+    queryKey: queryKeys.route(client.identity.clientId, 'SES-03', { session_id: sessionId ?? '' }, {}),
+    queryFn: async ({ signal }) => {
+      if (sessionId === null) throw new Error('No Session is selected.')
+      const route = ROUTE_BY_ID.get('SES-03')
+      if (route === undefined) throw new Error('Missing SES-03 Route Catalog entry.')
+      return client.request<SessionDetail>({ route, path: { session_id: sessionId }, signal })
+    },
+    enabled: phase === 'synced' && sessionId !== null,
+    meta: sessionId === null ? {} : { readRoute: `/api/v1/sessions/${sessionId}` }
+  })
+  const agentsQuery = useSessionAgents(client, sessionId)
 
   if (phase !== 'synced') return <div className="session-landing"><p>Waiting for a synchronized connection.</p></div>
-  if (taskQuery.isPending || agentsQuery.isPending) return <div className="session-landing"><p>Loading task…</p></div>
-  if (taskQuery.error || taskQuery.data === undefined) return <div className="session-landing"><p>Could not load this task.</p></div>
+  if (sessionId === null) {
+    if (taskQuery.isPending) return <div className="session-landing"><p>Loading task...</p></div>
+    if (taskQuery.error || taskQuery.data === undefined) return <div className="session-landing"><p>Could not load this task.</p></div>
+    return (
+      <section className="task-empty-view">
+        <div className="session-breadcrumb" aria-label="Current location">
+          <span>{workspaceName ?? 'Workspace'}</span><ChevronRight size={13} /><strong>{taskQuery.data.data.task.title}</strong>
+        </div>
+        <div className="task-empty-view__icon"><ListChecks size={20} /></div>
+        <h1>{taskQuery.data.data.task.title}</h1>
+        <p>Choose a Session from the navigation tree or use New Task to start a fresh conversation.</p>
+        <button className="button button--quiet" onClick={onOpenWorkspace} type="button"><FolderTree size={14} /> Browse workspace files</button>
+      </section>
+    )
+  }
+  if (sessionQuery.isPending || agentsQuery.isPending) return <div className="session-landing"><p>Loading Session...</p></div>
+  if (sessionQuery.error || sessionQuery.data === undefined) return <div className="session-landing"><p>Could not load this Session.</p></div>
 
-  const detail = taskQuery.data.data
-  const agents = agentsQuery.data?.data.items ?? []
-  const rootAgent = findRootAgent(agents)
+  const detail = sessionQuery.data.data
+  const taskTitle = taskQuery.data?.data.task.title ?? 'Task'
+  const agents = agentsQuery.data?.data.items ?? [detail.root_agent]
+  const rootAgent = detail.root_agent
   const requestedAgent = selectedAgentId === null ? null : agents.find((agent) => agent.agent_id === selectedAgentId) ?? null
   const activeAgent = requestedAgent ?? rootAgent
   const activeAgentId = activeAgent?.agent_id ?? null
-  const rootAgents = agents.filter((agent) => agent.parent_agent_id === null)
-  const sessionIndex = activeAgent === null
-    ? 0
-    : Math.max(0, rootAgents.findIndex((agent) => agent.agent_id === (activeAgent.parent_agent_id ?? activeAgent.agent_id))) + 1
-  const sessionLabel = activeAgent === null ? 'No Session' : `Session ${sessionIndex}`
 
   return (
     <section className="session-overview">
       <header className="session-overview__header">
         <div>
           <div className="session-breadcrumb" aria-label="Current location">
-            <span>Workspace</span>
+            <span>{workspaceName ?? 'Workspace'}</span>
             <ChevronRight size={13} />
-            <span>{detail.task.title}</span>
+            <span>{taskTitle}</span>
             <ChevronRight size={13} />
-            <strong>{sessionLabel}</strong>
+            <strong>{detail.session.title}</strong>
           </div>
           <div className="session-overview__title-row">
             <div>
-              <h1>{detail.task.title}</h1>
+              <h1>{detail.session.title}</h1>
               <p className="session-overview__subtitle">
-                {activeAgent === null ? 'No root agent' : `${activeAgent.name} session`}
-                <code title={activeAgentId ?? detail.task.task_id}>{compact(activeAgentId ?? detail.task.task_id, 22)}</code>
+                {activeAgent.name} · {activeAgent.is_subagent ? 'Subagent' : 'Root Agent'}
+                <code title={detail.session.session_id}>{compact(detail.session.session_id, 22)}</code>
               </p>
             </div>
-            <span className="task-state task-state--active">{detail.active_run_count > 0 ? 'Running' : 'Ready'}</span>
+            <span className={`task-state task-state--${detail.session.status}`}>{detail.session.status}</span>
           </div>
         </div>
         <div className="session-overview__actions">
           <div className="session-overview__facts">
-            <span>{detail.total_agent_count} Agent{detail.total_agent_count === 1 ? '' : 's'}</span>
-            <span>{detail.active_run_count} active Run{detail.active_run_count === 1 ? '' : 's'}</span>
+            <span>{agents.length} Agent{agents.length === 1 ? '' : 's'}</span>
+            <span>{detail.session.active_run_count} active Run{detail.session.active_run_count === 1 ? '' : 's'}</span>
           </div>
           <button className="button button--quiet" onClick={onOpenWorkspace} type="button" title="Open workspace files">
             <FolderTree size={14} /> Files
           </button>
         </div>
       </header>
-      <div className="session-overview__body">
+      <SessionTabBar activeTab={sessionTab} onChange={onChangeTab} />
+      <div
+        aria-labelledby={`session-tab-${sessionTab}`}
+        className="session-overview__body"
+        id="session-tabpanel"
+        role="tabpanel"
+      >
         <div className="session-overview__main">
-          {activeAgentId === null
-            ? <p className="session-overview__notice">This task does not have a Root Agent yet.</p>
-            : (
-              <ChatView
-                key={activeAgentId}
-                client={client}
-                agentId={activeAgentId}
-                agents={agents}
-                onSwitchAgent={onSelectAgent}
-                onSwitchSession={onSwitchSession}
-                onOpenSettingsTab={onOpenSettingsTab}
-              />
-            )}
+          {sessionTab === 'chat' && activeAgentId !== null && (
+            <ChatView
+              key={activeAgentId}
+              client={client}
+              agentId={activeAgentId}
+              agents={agents}
+              onSwitchAgent={onSelectAgent}
+              onSwitchSession={onSwitchTask}
+              onOpenSettingsTab={onOpenSettingsTab}
+              showRuntimeDetails={false}
+            />
+          )}
+          {sessionTab !== 'chat' && <SessionTabContent client={client} tab={sessionTab} sessionId={sessionId} activeAgentId={activeAgentId} />}
         </div>
-        <SessionSidePanel
-          client={client}
-          taskId={taskId}
-          activeAgentId={activeAgentId}
-          onOpenCalls={onOpenCalls}
-        />
       </div>
     </section>
   )

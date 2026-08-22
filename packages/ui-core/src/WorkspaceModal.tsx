@@ -20,20 +20,14 @@ type WorkspaceTab = 'browse' | 'search'
  * to Settings, not inside a session view. Two sub-tabs:
  * - Browse: real folder navigation (2026-08-21) — click a folder to descend, click a
  *   breadcrumb segment to jump back up, click a file to `read_file` it. There is no
- *   native OS "choose a directory" dialog here and there never can be one for this
- *   feature: a browser file/directory picker can only select a path on the machine
- *   running the browser, not on the machine running `lens-core`, and the backend has
- *   no Route or config field to change its one fixed `workspaceRoot` at runtime at
- *   all (verified — it's a literal argument passed into the server process at
- *   startup, not part of `config/lens.jsonc`). This instead lets you navigate
- *   *within* that one fixed root. There is also no real "list this directory's
- *   immediate children" Capability (`glob`/`grep` always walk recursively and only
- *   ever return files, never directories) — so each folder level is derived
- *   client-side from a recursive `glob(pattern:'**\/*', path: <that folder>)` call,
- *   splitting each match on the first `/` after the current prefix to find child
- *   directory names vs. leaf files. This is an approximation, not a real `readdir`:
- *   very large subtrees are capped by `max_results` and a folder with more files
- *   than that cap will silently miss some of its deeper contents.
+ *   native OS "choose a directory" dialog here because a browser picker selects
+ *   a path on the browser machine, not on the machine running `lens-core`. The
+ *   backend currently has one fixed `workspaceRoot` at startup (not a config
+ *   field), so this UI navigates *within* that root. A native picker or a
+ *   first-class directory listing contract can be added after the required
+ *   platform and backend contracts are defined. For the current `glob`-based
+ *   browser, each folder level is derived client-side from a recursive call;
+ *   large subtrees are capped by `max_results`.
  * - Search: `grep` for a literal/regex across files, optionally scoped by a glob
  *   filter; click a match to jump straight to reading that file.
  *

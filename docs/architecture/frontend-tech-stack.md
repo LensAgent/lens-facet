@@ -53,7 +53,7 @@
 
 当前 facet 已实现 WebUI、workspace 配置、合同快照、统一客户端、领域状态、测试和构建脚本。GUI、TUI、平台原生 Port 和生产 reverse proxy 仍是待实现设计。当前实现状态见 [WebUI 当前实现合同](./webui-implementation.md)。
 
-## 3. 目标与非目标
+## 3. 目标与演进范围
 
 ### 3.1 目标
 
@@ -65,13 +65,13 @@
 - 让 TUI 共享领域状态和 API 协议，但不引入 DOM 依赖。
 - 为 Windows/Linux 建立首发实现基线，为 Android 和 macOS 保留清晰的后续验证入口。
 
-### 3.2 非目标
+### 3.2 当前职责与演进范围
 
-- 不在 facet 中复制 `lens-core` 的 Store、Runtime、SQLite 或 Provider 实现。
-- 不让 UI 直接读取 SQLite、pair 文件、Artifact 路径或 Provider secret。
-- 不把 `waste/`、日期快照或历史设计当作当前 API 合同。
-- 不在 v1 承诺跨平台硬性 240fps。
-- 不在没有原型和平台证据时增加 Tauri 原生 `wgpu` 渲染器。
+- facet 通过合同、HTTP/SSE 和本地能力 Port 使用 `lens-core`。`lens-core` 继续拥有 Store、Runtime、SQLite 和 Provider 业务实现。
+- UI 通过已定义的客户端和本地能力边界访问数据。SQLite、Pair 文件、Artifact 路径和 Provider secret 的访问方式由后端协作合同定义。
+- `waste/`、日期快照和历史设计不作为当前 API 合同来源。新的后端能力必须进入当前架构文档和合同快照。
+- 240fps、原生 GPU、Android、macOS、PWA 和其他平台能力保留为可评估的演进项。平台证据不足时标记为“待运行验证”。
+- Workspace 和 Session 已采用当前后端资源合同；操作控制、Recovery、派生视图、Plugin、Policy Runtime 和平台能力统一登记在 [backend-collaboration-requirements.md](./backend-collaboration-requirements.md)。
 
 ## 4. Workspace 结构
 
@@ -220,13 +220,13 @@ Pair 管理不使用 HTTP API。未知客户端由 `lens-core` 写入 `config/pa
 ### 6.6 同步操作、对象创建和本地维护边界
 
 - `POST /api/v1/agents/:agent_id/context/compact` 是同步 HTTP 操作。客户端等待最终响应或错误。
-- `operation_id` 只表示 Compaction 的谱系。它不是通用后台任务 ID。客户端不得轮询通用 operation status，也不得调用通用 abort Route。
+- `operation_id` 当前表示 Compaction 的谱系。它是否扩展为通用后台任务 ID，记录在 [backend-collaboration-requirements.md](./backend-collaboration-requirements.md) 的后续候选需求中。
 - 采用的 compact fork 也必须遵守对应的同步合同。`AbortController.abort()` 只能停止客户端等待，不能表示 Server 已取消操作。
-- Task 和 Agent 只通过既有 Route 创建、归档、恢复和清理。Fork 和 Config 选择可以产生新 Agent。前端不提供 Task/Agent rename 或原地配置更新按钮。
-- `MaintenanceController` 的 Recovery、shutdown 和定时器控制属于 `lens-core` 进程生命周期边界。`TASK-08` 仍是显式单 Task 清理操作。手动执行一次 purge/GC 周期必须走 [frontend-api-requirements.md](./frontend-api-requirements.md) 第 9.4 节的 `MAINT-01` 目标合同；后端采用前 UI 显示 required Route 并接受 `ROUTE_NOT_FOUND`。
+- Task 和 Agent 当前通过既有 Route 创建、归档、恢复和清理。Fork 和 Config 选择可以产生新 Agent。Rename、元数据编辑和其他生命周期操作登记在后端协作需求总表。
+- `MaintenanceController` 当前负责 Recovery、shutdown、定时器和维护周期的进程边界。`TASK-08` 是现有单 Task 清理操作。手动执行一次 purge/GC 周期使用 [frontend-api-requirements.md](./frontend-api-requirements.md) 第 9.4 节的 `MAINT-01` 目标合同。后续维护控制进入统一后端需求总表。
 - Tauri/TUI 只使用当前定义的本地能力，例如打开 Pair 或 Config 文件。它们不根据内部方法名猜测 HTTP Route 或 shell 维护命令。
-- Executive Snapshot、Agent IR、Prepared Model Attempt、Cache Plan 和 AgentOps 属于内核派生视图、preparation 或诊断。首批页面不为这些对象建立直接业务页面。
-- Result 的 `artifact_ids` 用于定位 Artifact。客户端从 Artifact GET 响应头读取长度、媒体类型、ETag 和 Range 信息，不增加独立 metadata API。
+- Executive Snapshot、Agent IR、Prepared Model Attempt、Cache Plan 和 AgentOps 当前属于内核派生视图、preparation 或诊断。它们的直接页面和 API 作为后续候选需求登记。
+- Result 的 `artifact_ids` 当前用于定位 Artifact。客户端从 Artifact GET 响应头读取长度、媒体类型、ETag 和 Range 信息。独立 metadata API 作为后续候选需求登记。
 
 ## 7. SSE 与同步状态机
 
@@ -300,25 +300,25 @@ GUI 动画和滚动不应经过 React 数据提交。优先使用：
 - 原生滚动和虚拟列表。
 - 独立 `requestAnimationFrame` 的 canvas 绘制。
 
-动画每帧不得修改 `top`、`left`、`width` 或 `height`。canvas 像素数据不得通过 React state 传递。高刷设备可以达到 120Hz 或 240Hz，但 facet 不把跨平台 240fps 写成 v1 验收保证。
+动画每帧不得修改 `top`、`left`、`width` 或 `height`。canvas 像素数据不得通过 React state 传递。高刷设备可以达到 120Hz 或 240Hz。跨平台 240fps 作为性能候选目标，必须以平台测量结果验收。
 
-Tauri 原生 `wgpu` 表面属于后续原型。只有在 WebView 合成路径无法满足一个已确认的用户场景，并且 Tauri 多窗口/原生表面能力通过原型验证后，才进入实现评审。
+Tauri 原生 `wgpu` 表面属于后续原型和性能候选。进入实现评审前，需要有确认的用户场景、WebView 对比数据和 Tauri 多窗口或原生表面原型。
 
 ### 8.3 页面边界
 
-WebUI 使用持久 Workspace -> Task -> Session rail 和 Harness-first 对话工作台。首屏是 New Task 或当前 Session 的对话，Run/Step/Call/审批/错误状态进入对话时间线，Session runtime、Context、Agents/Subagents、Runs 和 Calls 由右侧 Inspector 提供；Files 由 Workspace 入口提供。完整领域页面按 API 边界划分并进入二级 Control Center，模型、能力、集成和日志进入 Settings；Executive Snapshot、Agent IR、Prepared Model Attempt 和 Cache Plan 仍不建立直接业务页面。AgentOps 只使用 CORE-23 的有界记录分页。
+WebUI 使用持久 Workspace -> Task -> Session rail 和 Harness-first 对话工作台。首屏是 New Task 或当前 Session 的对话，Run/Step/Call/审批/错误状态进入对话时间线，Session runtime、Context、Agents/Subagents、Runs 和 Calls 由 Session 顶部标签页提供；Files 由 Workspace 入口提供。完整领域页面按 API 边界划分并进入二级 Control Center，模型、能力、集成和日志进入 Settings。Executive Snapshot、Agent IR、Prepared Model Attempt、Cache Plan 和 AgentOps 当前使用已有的有界读取合同，独立页面或操作进入后端协作需求总表。
 
 - Dashboard：health、ready、Snapshot 摘要和 attention。
-- Tasks：Task 列表、详情、创建、归档、恢复和清理。页面不提供 Task 重命名或原地配置更新。
-- Agent：创建、消息、Run/Step 时间线、Context、Capability 和 Agent 树。页面不提供 Agent 重命名或原地配置更新。
+- Tasks：Task 列表、详情、创建、归档、恢复和清理。Task 重命名、元数据和配置编辑使用后端协作需求总表中的后续合同。
+- Agent：创建、消息、Run/Step 时间线、Context、Capability 和 Agent 树。Agent 重命名、元数据和配置编辑使用后端协作需求总表中的后续合同。
 - Calls：`WAITING_USER`、`WAITING_REVIEW` 和执行结果。
 - History：Run、Step、ModelAttempt、Partition 和 Call 分页。
 - Context：可见性、重排、Override、Preview、Compaction 和 Fork。
 - Results：Result detail、批量读取、Context include 和 Artifact GET/Range。
 - Runtime：连接事实、CORE-19 至 CORE-23 有界诊断、attention 队列和 MAINT-01 显式维护周期。
-- APIs：80 条已注册 Route reference、MAINT-01 required 标记和按领域的 Route Console。
+- APIs：97 条已注册 Route reference、MAINT-01 required 标记和按领域的 Route Console。
 - Config：validate、CAS 更新、热加载和 `pending_restart`。
-- Pair：设备白名单状态、`client_id`、人工重新验证和连接诊断。页面不调用 Pair 管理 API。
+- Pair：设备白名单状态、`client_id`、人工重新验证和连接诊断。Pair 管理 API 作为后续候选需求登记。
 
 页面只能调用 domain hooks。页面不得直接拼接 `/api/v1` 路径或解释 SSE wire frame。
 
@@ -346,9 +346,9 @@ GUI 使用 Tauri 2。`src-tauri` 只提供以下能力：
 
 TUI 使用 Ink 5 和 Node `>=24.0.0`。它复用 `api-client` 和 `domain`，不依赖 `ui-core`。
 
-首批命令保持运维导向：`status`、`tasks`、`task`、`agent`、`calls`、`history`、`context`、`config` 和 `pair`。`status` 和 `pair` 只显示连接、设备白名单和人工配置状态。TUI 不提供 Executive/AgentOps 内部诊断或未定义的维护、shutdown 和通用 operation 控制命令。TUI 使用 SSE 读取流式输出。TUI 不提供与 GUI 相同的复杂布局、拖拽或原生通知。
+当前命令包含：`status`、`tasks`、`task`、`agent`、`calls`、`history`、`context`、`config` 和 `pair`。`status` 和 `pair` 显示连接、设备白名单和人工配置状态。Executive、AgentOps、维护、shutdown、通用 operation、复杂布局、拖拽和原生通知作为后续 TUI 能力候选，使用统一后端需求总表和平台能力合同。TUI 使用 SSE 读取流式输出。
 
-Windows/Linux 是 TUI 首发目标。Android Termux 只属于实验性运行方式，不属于签名发布产物。macOS TUI 需要单独平台验证。
+Windows/Linux 是 TUI 首发目标。Android Termux 和 macOS TUI 需要单独平台验证和发布方案。
 
 ## 10. 平台与发布矩阵
 
@@ -356,7 +356,7 @@ Windows/Linux 是 TUI 首发目标。Android Termux 只属于实验性运行方�
 |---|---|---|---|---|
 | WebUI | 浏览器首发 | 目标 | 浏览器/PWA 后续目标 | 受同源代理和浏览器证书信任约束 |
 | GUI | Tauri 2 首发 | 后续目标 | Tauri 2 APK 后续目标 | 需要平台构建、签名、身份和 SSE 冒烟 |
-| TUI | Node/Ink 首发 | 后续目标 | Termux 实验性 | 不作为 Android 签名发布物 |
+| TUI | Node/Ink 首发 | 后续目标 | Termux 待验证 | 发布形式待确定 |
 
 当前矩阵区分“产品目标”和“实现证据”。`lens-core` 当前静态工程证据覆盖 Node 24 的 Windows/Linux CI。macOS、Android、Tauri updater、移动端后台 SSE、TLS 证书信任和真实浏览器代理行为均为“待运行验证”。
 
@@ -405,12 +405,12 @@ git diff --check
 
 | 编号 | 项目 | 当前处理 | 状态 |
 |---|---|---|---|
-| O-01 | `contracts-types` 的快照格式和来源 commit | 使用 TypeScript + metadata 文件，当前记录 `0631371df6ed4635a1bd503c04a0ebb56f3e05ea`。禁止运行时导入 core。 | 已实现，自动同步脚本待实现 |
+| O-01 | `contracts-types` 的快照格式和来源 commit | 使用 TypeScript + metadata 文件，当前记录 `9bcbbfc9c33a36eaab05269c09304c001a201c09`。禁止运行时导入 core。 | 已实现，自动同步脚本待实现 |
 | O-02 | Context Item GET 读取路径 | `CORE-01` 已注册；客户端可按 `read_route` 读取 Context detail。 | 已实现，真实 Wire 待运行验证 |
 | O-03 | WebUI 生产 reverse proxy | 开发使用 Vite proxy。生产部署方案需要单独确定 Caddy/nginx 或集成 Server。 | 待决策 |
 | O-04 | Tauri keyring 和 MAC API | 保留 Rust bridge。具体 crate、权限和 Windows/Linux/macOS 行为需要原型。 | 待验证 |
 | O-05 | Android Tauri APK | 保留为后续产物。先验证 Tauri 2 构建、keyring、证书信任和后台 SSE。 | 待验证 |
-| O-06 | 240fps 原生 GPU 路径 | v1 不实现 `wgpu`。只有具体场景和 WebView 原型达标后再评审。 | 延后 |
+| O-06 | 240fps 原生 GPU 路径 | 作为性能候选。需要具体场景、平台测量和 WebView 原型后进入实现评审。 | 待评估 |
 | O-07 | API 版本和兼容窗口 | `contract_version`、source commit 和 digest 纳入 facet 构建 metadata。 | 待确定 |
 | O-08 | macOS 首发支持 | 当前 core 静态工程证据只覆盖 Windows/Linux。macOS 暂列后续目标。 | 待验证 |
 

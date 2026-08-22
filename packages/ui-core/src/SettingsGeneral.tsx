@@ -16,11 +16,9 @@ const LANGUAGE_OPTIONS: ReadonlyArray<{ readonly value: string; readonly label: 
 ]
 
 /**
- * General tab (Phase 4). All controls here are local browser preferences — see
- * `packages/ui-core/src/local-preferences.ts` for exactly which ones have a real
- * effect (Appearance, Enter key behavior) versus which are stored for later
- * (Language) because their backing feature is out of scope for v1 (any real
- * localization system).
+ * General tab (Phase 4). All controls here are local browser preferences. The
+ * language and backend policy connections are current frontend candidates whose
+ * contracts are tracked in the backend collaboration requirements.
  *
  * "Default permission" moved out of this tab (2026-08-21) to sit next to the
  * "Open Workspace" link in `SessionComposer.tsx` — see that file's doc comment.
@@ -63,9 +61,9 @@ export function SettingsGeneral() {
         <div className="settings-row__label">
           <strong>Enter key behavior</strong>
           <p>
-            There is no backend &quot;interrupt current Run&quot; Route — <code>AG-02</code>
-            always enqueues a PendingMessage while an Agent is busy. This only controls which key
-            submits the composer.
+            <code>AG-02</code> currently enqueues a PendingMessage while an Agent is busy. An
+            interrupt-current-Run contract is tracked as a backend candidate. This control selects
+            which key submits the composer.
           </p>
         </div>
         <select
