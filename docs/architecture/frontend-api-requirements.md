@@ -1,6 +1,6 @@
 # lens-facet 前端 API 需求与适配合同
 
-> 状态：当前 API 适配基线；77 条目标 Route 已在 `lens-core` 注册，WebUI 已实现
+> 状态：当前 API 适配基线；80 条显式 Route 已在 `lens-core@ c6eb3295ac87cf4c568e611d0f671f9e9a0ba37e` 注册，另有 1 条前端目标 Route 待后端采用
 >
 > 日期：2026-08-12
 >
@@ -41,40 +41,40 @@
 - `C:\Users\Xiao Qing\CodingProjects\lens-core\CONTEXT.md`：`Canonical State` 和进程内派生对象的术语边界。
 - [前端技术栈与架构基线](./frontend-tech-stack.md)：facet 的三端、workspace、客户端分层和同步设计。
 
-当前代码基线为 `lens-core` commit `0631371df6ed4635a1bd503c04a0ebb56f3e05ea`。本文的 Route 结论来自上述代码路径。
+当前代码基线为 `lens-core` commit `c6eb3295ac87cf4c568e611d0f671f9e9a0ba37e`。本文的 Route 结论来自上述代码路径。
 
 facet 已安装依赖并通过 typecheck、lint、test 和生产构建。当前仍未启动真实 `lens-core` Server，也未执行真实 Pair、HTTP mutation、Artifact 或 SSE 交互；这些动态行为必须标记为“待运行验证”。
 
 ### 1.2 当前 Route 结论
 
-`createServer()` 显式注册 77 条唯一 `method + path`：
+`createServer()` 显式注册 80 条唯一 `method + path`：
 
 - 2 条 Health Route。
-- 75 条 `/api/v1` Route。
-- Fastify 可以为没有显式 `HEAD` 的 42 条 GET Route 派生 `HEAD` Route。
-- 包含派生 HEAD 时的方法路由总数为 119 条。facet 的 Route Catalog 只登记 77 条显式 Route。
+- 78 条 `/api/v1` Route，包括新增的 `CORE-22` 和 `CORE-23`。
+- Fastify 可以为没有显式 `HEAD` 的 44 条 GET Route 派生 `HEAD` Route。
+- 包含派生 HEAD 时的方法路由总数为 124 条。facet 的目标 Route Catalog 登记 80 条已注册显式 Route 和 1 条需求型 `MAINT-01`。
 
 Health Route 不需要客户端身份。所有 `/api/v1` Route 都需要有效身份和已验证的 Pair 记录。`HEAD` 是 Fastify 的派生行为，不是 facet 的业务能力。前端只调用 GET、POST、PUT、PATCH 和 DELETE 中实际需要的 Route。
 
 ### 1.3 前端完整性结论
 
-现有 77 条显式 API 已覆盖本合同要求的 Task、Agent、Subagent、Message、Run/Step、Capability、Context、Call、Result、Artifact 和只读 Runtime diagnostics。内部 Store 或 Runtime 方法存在仍不等于前端有额外 HTTP 合同。
+现有 80 条显式 API 已覆盖本合同要求的 Task、Agent、Subagent、Message、Run/Step、Capability、Context、Call、Result、Artifact、只读 Runtime diagnostics 和结构化日志。内部 Store 或 Runtime 方法存在仍不等于前端有额外 HTTP 合同；只有本文明确登记的目标合同才允许由前端先行实现调用入口。
 
 仍不属于当前前端 HTTP 合同的能力包括：
 
 1. Task 和 Agent 没有重命名或原地配置更新 Route。当前前端合同只允许创建、归档、恢复、清理，以及通过既有 Fork 和配置选择流程产生新对象。前端不得添加隐藏的编辑入口。
 2. Context Compaction 是同步 HTTP 操作。`operation_id` 只表示操作谱系，不表示可轮询或可取消的通用后台操作。客户端 `AbortController` 只能停止等待，不能取消 Server 操作。
-3. Recovery、shutdown、maintenance、Executive Snapshot、Agent IR、Prepared Model Attempt、Cache Plan 和 AgentOps 不是当前前端业务 API 的直接对象。它们分别属于内核生命周期、派生视图、进程内 preparation 或有界诊断。前端只能使用已有对象 Route、Projection/Context Route 或明确的只读诊断摘要。
+3. Recovery、shutdown、Executive Snapshot、Agent IR、Prepared Model Attempt、Cache Plan 和 AgentOps 不是当前前端业务 API 的直接对象。它们分别属于内核生命周期、派生视图、进程内 preparation 或有界诊断。前端只能使用已有对象 Route、Projection/Context Route 或明确的只读诊断摘要。手动维护周期是例外：第 9.4 节将其登记为 `MAINT-01` 前端目标合同。
 
 Pair 管理 API 不属于缺口。Pair 没有管理 API 是刻意设计，Pair 的验证、撤销和标签继续由用户手工编辑 `config/pair.json` 完成。
 
 Artifact 元数据也不需要独立的 metadata Route。`ResultDocument.artifact_ids` 提供 Artifact 引用，ART-01 的 GET 响应头提供 `ETag`、`Content-Length`、`Content-Type`、`Accept-Ranges` 和 Range 信息。Artifact 正文仍只能通过 ART-01 下载。
 
-因此，facet 使用全部 77 条显式 Route 实现当前 WebUI。第 9 节记录已被后端采用的 `CORE-01..CORE-21` 合同。
+因此，facet 使用全部 80 条显式 Route 实现当前 WebUI。第 9 节记录已被后端采用的 `CORE-01..CORE-23` 合同，第 9.4 节记录待后端采用的 `MAINT-01` 目标合同。
 
 ### 1.4 完整目标 API 集合
 
-本合同的完整前端目标包含原有 56 条显式 Route 和已采用的 21 条前端增量 Route，共 77 条显式业务 Route。该数量不包括 Fastify 派生 `HEAD`，也不包括 Pair 管理、通用 operation 控制、SSE replay 或内部派生对象 API。
+本合同的完整前端目标包含原有 56 条显式 Route、已采用的 24 条前端增量 Route 和 1 条需求型维护 Route，共 81 条显式业务 Route。该数量不包括 Fastify 派生 `HEAD`，也不包括 Pair 管理、通用 operation 控制、SSE replay 或内部派生对象 API。
 
 | API 领域 | 原有 Route | 已采用增量 Route | 目标说明 |
 |---|---:|---:|---|
@@ -86,10 +86,11 @@ Artifact 元数据也不需要独立的 metadata Route。`ResultDocument.artifac
 | Agent/Message | 10 | 3 | Agent 详情、消息、取消、重试、能力和 Subagent 通信。 |
 | Run/Step/Attempt/Partition 历史 | 7 | 5 | 分页历史、对象详情、输出快照、Goal 和 Timeline。 |
 | Context/Override | 14 | 3 | Context、Override、Preview、Compaction、Fork、TurnGroup 和 Projection。 |
-| Call/Result/Artifact | 9 | 0 | Call、Result 和 Artifact；批量读取单独列在下一行。 |
+| Call/Result/Artifact | 9 | 1 | Call、Result、Artifact 和结构化 `ask_user` 应答；批量读取单独列在下一行。 |
 | Batch read | 0 | 4 | Context Item、Message、Result 和 Call 的有界批量读取。 |
-| Runtime diagnostics | 0 | 3 | 安全的就绪、运行操作和存储摘要。 |
-| **合计** | **56** | **21** | **77 条显式目标 Route。** |
+| Runtime diagnostics/log | 0 | 5 | 就绪、运行操作、存储摘要、结构化 Server log 和 AgentOps。 |
+| Maintenance cycle | 0 | 1 | 需求型 `MAINT-01`：显式触发一次后台维护等价周期。 |
+| **合计** | **56** | **25** | **81 条显式目标 Route：80 条已注册 + 1 条需求型 MAINT-01。** |
 
 第 4 节列出每一条 Route 的 ID 和路径。第 5 节列出原有 Route 的请求、响应、错误和副作用。第 9 节列出已采用增量 Route 的完整合同。第 10 至 12 节定义客户端实现、验收和代码证据边界。
 
@@ -1349,6 +1350,7 @@ interface ArtifactDocument {
 | CALL-04 | `POST /api/v1/calls/:call_id/approve` | Call |
 | CALL-05 | `POST /api/v1/calls/:call_id/reject` | Call |
 | CALL-06 | `POST /api/v1/calls/:call_id/cancel` | Call |
+| CALL-07 | `POST /api/v1/calls/:call_id/answer` | Call |
 | RES-01 | `GET/HEAD /api/v1/results/:result_id` | Result |
 | RES-02 | `POST /api/v1/results/:result_id/include` | Result |
 | ART-01 | `GET/HEAD /api/v1/artifacts/:artifact_id` | Artifact |
@@ -1382,6 +1384,10 @@ Route 注册证据位于 `apps/server/src/http/server.ts:249-1103`。Fastify 派
 | CORE-19 | `GET /api/v1/runtime/diagnostics` | 就绪、摘要和合同诊断 |
 | CORE-20 | `GET /api/v1/runtime/operations` | Scheduler、Recovery、Attempt 和 Call 运行摘要 |
 | CORE-21 | `GET /api/v1/runtime/storage` | SQLite、Artifact 和维护统计 |
+| CORE-22 | `GET /api/v1/runtime/logs` | 结构化 Server log 分页 |
+| CORE-23 | `GET /api/v1/runtime/agent-ops` | AgentOps 生命周期记录分页 |
+
+`CALL-07` 是重新核对当前 `lens-core` 后补入原清单的显式 Route；`CORE-22` 和 `CORE-23` 是当前基线新增的结构化诊断读取 Route。
 
 ### 4.2 完整清单闭包
 
@@ -1390,10 +1396,11 @@ Route 注册证据位于 `apps/server/src/http/server.ts:249-1103`。Fastify 派
 | 清单 | ID 范围 | 数量 | 合同位置 |
 |---|---|---:|---|
 | 原有 Route | H-01 至 H-02、RT-01 至 RT-02、CFG-01 至 CFG-03、CAP-01、TASK-01 至 TASK-08、AG-01 至 AG-08、MSG-01 至 MSG-02、HIST-01 至 HIST-07、CTX-01 至 CTX-14、CALL-01 至 CALL-06、RES-01 至 RES-02、ART-01 | 56 | 第 4 节 API 索引和第 5 节 Route 详细需求 |
-| 已采用前端增量 Route | CORE-01 至 CORE-21 | 21 | 第 9 节增量后端 API 合同 |
-| **当前显式 Route** | **以上两组的并集** | **77** | **第 1.4 节和第 8 节页面映射** |
+| 已采用前端增量 Route | CORE-01 至 CORE-23、CALL-07 | 24 | 第 4.1 节和第 9 节 |
+| 需求型目标 Route | MAINT-01 | 1 | 第 9.4 节 |
+| **前端目标 Catalog** | **以上三组的并集** | **81**（80 已注册 + 1 待后端采用） | **第 1.4 节和第 8 节页面映射** |
 
-下列能力不是清单遗漏：Pair 管理、通用 operation status/abort、SSE replay、Task/Agent rename、Recovery/shutdown/maintenance 写操作、内部派生对象直接读写和独立 Artifact metadata Route 都明确禁止或另有所有者。需要增加其中任一能力时，必须先更新 Level 2、本文清单和对应验收合同。
+下列能力不是清单遗漏：Pair 管理、通用 operation status/abort、SSE replay、Task/Agent rename、Recovery/shutdown 写操作、内部派生对象直接读写和独立 Artifact metadata Route 都明确禁止或另有所有者。手动维护周期已通过 `MAINT-01` 另立目标合同。需要增加其他能力时，必须先更新 Level 2、本文清单和对应验收合同。
 
 ## 5. Route 详细需求
 
@@ -1634,7 +1641,7 @@ Server 没有 `Content-Disposition`、下载文件名、multipart Range、`If-Ra
 
 ## 9. 已采用的增量后端 API
 
-本节原为 facet 的后端需求清单。`lens-core@0631371df6ed4635a1bd503c04a0ebb56f3e05ea` 已采用并注册 `CORE-01..CORE-21`。后端修改路径或字段时，必须同步 `contracts-types`、错误状态映射和本文。
+本节原为 facet 的后端需求清单。`lens-core@c6eb3295ac87cf4c568e611d0f671f9e9a0ba37e` 已采用并注册 `CORE-01..CORE-23` 和 `CALL-07`。后端修改路径或字段时，必须同步 `contracts-types`、错误状态映射和本文。
 
 ### 9.1 P1 功能合同
 
@@ -1682,9 +1689,26 @@ Batch Route 不是把 Snapshot 扩大为无限历史。Snapshot 仍受现有实�
 | CORE-20 | `GET /api/v1/runtime/operations` | `200 SuccessEnvelope<RuntimeOperations>`。嵌套诊断按 `unknown` 解析。 | 当前 `AgentRuntime.unconfirmedAttemptIds()`、`DirectCallRuntime.unconfirmedCallIds()` 和 `MaintenanceController` 只在进程内可用。该 Route 只返回摘要和计数，不暴露日志或 Provider 请求。没有任何写入、abort、shutdown 或 retry 动作。 |
 | CORE-21 | `GET /api/v1/runtime/storage` | `200 SuccessEnvelope<RuntimeStorageStats>`。 | 当前 Store 和 ArtifactCoordinator 没有面向前端的统计合同。字节数使用十进制字符串。读取失败返回 `503 STORE_UNAVAILABLE`。不得返回 SQLite 文件路径、Artifact 根路径、文件名中的 secret 或文件正文。 |
 
-MaintenanceController 的 purge、Artifact GC、recovery、shutdown 和 abort 不是 WebUI 的隐式写操作。完整 Lens v1 只要求 CORE-19 至 CORE-21 的只读摘要。若未来要让 GUI 手动运行维护，必须另立带确认、权限、revision 和审计结果的写合同。不能用诊断 Route 模拟维护命令。
+MaintenanceController 的 recovery、shutdown 和 abort 不是 WebUI 的隐式写操作。CORE-19 至 CORE-23 只提供只读摘要或有界记录分页。手动触发一次 purge/GC 周期是用户明确要求的产品能力，因此在下节登记为前端目标合同；不能用诊断 Route 模拟该命令。
 
-### 9.4 不应新增的后端 API
+### 9.4 MAINT-01 手动维护周期目标合同
+
+当前 `lens-core` 的 `MaintenanceController.runCycle()` 已经实现两项能力：按保留策略清理到期 Archived Task，以及删除无数据库引用且不处于 pending 写入的 Artifact 文件。该方法由后台定时器调用，没有 HTTP Route。为满足 UI 对后端能力的完整控制面，facet 登记以下需求型 Route；在后端采用前，UI 必须明确显示“required Route”，并允许请求返回可理解的 `ROUTE_NOT_FOUND`。
+
+| 项目 | 合同 |
+|---|---|
+| Route | `POST /api/v1/runtime/maintenance/run` |
+| Body | `{confirm:true}`，`additionalProperties:false`。缺少确认或值为 false 返回 `400 SCHEMA_INVALID`。 |
+| 成功响应 | `200 SuccessEnvelope<MaintenanceRunResult>`。字段为 `{purged_task_count:number,purged_task_ids:Id[],deleted_artifact_file_count:number,skipped_running:boolean}`。 |
+| 语义 | 一次调用等价于当前 `runCycle()`：先执行到期 Task purge，再执行 Artifact GC。周期已在运行时不排队第二个周期，直接返回 `skipped_running:true` 和零计数。 |
+| 并发与重试 | 不要求 `Idempotency-Key`；客户端不得自动重试。重复提交必须来自用户的第二次显式确认。 |
+| 安全 | 继承已验证 Pair 身份。响应不得返回 Artifact 本地路径、SQLite 路径、Provider secret 或文件内容。Task ID 可用于审计，文件只返回数量。 |
+| 错误 | `400 SCHEMA_INVALID`、`403 CLIENT_UNVERIFIED`、`500 INTERNAL_ERROR`、`503 RECOVERY_INCOMPLETE` 或 `503 STORE_UNAVAILABLE` 按现有错误映射返回。 |
+| 审计 | 成功和跳过都应产生不含敏感路径的结构化 Server log；失败继续发布现有 `maintenance_purge_failed` 或 `maintenance_gc_failed` runtime notice。 |
+
+该合同只授权一次维护周期。它不暴露 MaintenanceController 的 start/stop 定时器，也不新增 Recovery、shutdown、通用 abort 或绕过 `TASK-08` CAS 的单 Task purge入口。
+
+### 9.5 不应新增的后端 API
 
 以下能力已经有明确的非 HTTP 所有者：
 
@@ -1694,7 +1718,7 @@ MaintenanceController 的 purge、Artifact GC、recovery、shutdown 和 abort �
 |---|---|---|
 | Pair 验证、撤销和标签管理 | 用户手工编辑 `config/pair.json` | 没有 Pair 管理 API。facet 只展示等待状态和打开本地文件的入口。 |
 | 通用 operation status、polling、abort | 对应同步 HTTP Route 和 Server Runtime | `CTX-13` Compaction 以及采用的 compact fork 在请求内完成。`operation_id` 只表示谱系。HTTP Abort 只停止客户端等待。不得新增通用操作状态、取消或后台任务 API。 |
-| Recovery、shutdown、maintenance 写操作 | `lens-core` Runtime、MaintenanceController 和本地进程生命周期 | CORE-19 至 CORE-21 只提供有界只读摘要。`MaintenanceController` 的后台 purge、Artifact GC、Recovery、shutdown 和 abort 不属于 WebUI 的隐式写操作。`TASK-08` 是已有的显式 Task 生命周期操作，不替代后台维护合同。未来 GUI 手动维护必须另立带确认、权限、revision 和审计结果的合同。 |
+| Recovery、shutdown 写操作 | `lens-core` Runtime 和本地进程生命周期 | CORE-19 至 CORE-23 只提供有界只读摘要或记录。Recovery、shutdown 和 abort 不属于 WebUI 的隐式写操作。`MAINT-01` 是唯一的显式维护例外，不能扩展成定时器控制或进程生命周期控制。 |
 | Task/Agent rename 或隐式配置编辑 | 现有 Task/Agent 创建和生命周期合同 | 当前只支持创建、归档、恢复、清理，以及通过 Fork 或 Config 选择产生新对象。不得为了页面编辑体验新增未定义的 `PATCH` 或 `PUT` Route。 |
 | Executive Snapshot、Agent IR、Prepared Model Attempt、Cache Plan 和 AgentOps 直接读取/写入 | `lens-core` Kernel 的派生视图、preparation 和诊断边界 | 这些对象不是 `Canonical State`、新 Agent 实体或独立状态机。它们不能成为直接业务 API。需要诊断时只能返回有界、带来源的摘要。 |
 | Artifact metadata 独立 Route | Result 引用和 ART-01 下载合同 | `ResultDocument.artifact_ids` 提供引用，ART-01 GET 响应头提供 `ETag`、长度、媒体类型和 Range 信息。无需增加独立 metadata Route。 |
@@ -1820,6 +1844,8 @@ interface UpdaterPort {
 - [ ] Context Inspector 能读取 TurnGroup、Projection Decision 和有界 Goal detail，并保留 context revision 和 source digest。
 - [ ] Run/Step 页面能通过 CORE-04 区分 SSE 临时增量、partial output 和最终 Assistant Message。
 - [ ] Dashboard 通过只读 Runtime Diagnostics 显示运行摘要，不暴露日志、Prompt、路径或 secret。
+- [ ] 首屏导航只显示 Workspace -> Task -> Session；Session Inspector 能进入 Agents/Subagents、Context、Runs 和 Calls；Control Center 能进入 Dashboard、Tasks、History、Results、Runtime 和 APIs，Settings 能进入 Models、Capabilities、Integrations 和 Logs；移动宽度为单列且焦点顺序稳定。
+- [ ] Runtime 页的 `MAINT-01` 显示 required 状态，要求显式 `{confirm:true}`，禁用自动重试，并把后端未采用时的 `ROUTE_NOT_FOUND` 呈现给用户。
 - [ ] UI 不直接读取 SQLite、Pair 文件、Artifact 路径或 Provider secret。
 - [ ] Artifact 只使用 GET，不使用派生 HEAD，并正确处理 200、206、404 和 416。
 - [ ] `stream.delta` 被视为临时增量。最终内容必须由已提交 Message 或 CORE-04 输出快照确认。
@@ -1829,7 +1855,7 @@ interface UpdaterPort {
 
 | 主题 | 证据 |
 |---|---|
-| Route 注册 | `lens-core/apps/server/src/http/server.ts:216-769` |
+| Route 注册 | `lens-core/apps/server/src/http/server.ts:309-1265` |
 | 通用 Schema、Envelope、分页和错误处理 | `lens-core/apps/server/src/http/server.ts:45-121`、`:845-1166` |
 | 客户端身份 | `lens-core/apps/server/src/modules/access/client-identity.ts:1-90` |
 | Pair 文件和人工验证 | `lens-core/apps/server/src/modules/access/pair-store.ts:1-220` |

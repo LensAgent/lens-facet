@@ -44,6 +44,8 @@ const TABS: ReadonlyArray<{ readonly id: SettingsTab; readonly label: string; re
  * - Logs: the request/event log (`LogsTabs.tsx`), moved here from its own modal.
  *
  * "Agent presets" from the mockup is intentionally not a tab (v1 skip, see design doc §2).
+ * Agent/Subagent management belongs to the selected Session Inspector; this
+ * modal remains for global configuration and diagnostics.
  */
 export function SettingsModal({
   client,

@@ -1,6 +1,6 @@
 # lens-facet
 
-`lens-facet` 是用于观察、测试和操作 `lens-core` HTTP/SSE 后端的前端仓库。当前已实现 React 19 WebUI；Tauri GUI 和 Ink TUI 仍未实现。
+`lens-facet` 是用于观察、测试和操作 `lens-core` HTTP/SSE 后端的前端仓库。当前 WebUI 以可用的 Agent Harness 为首屏：Task 对话、流式输出、工具调用、审批和右侧 Inspector 优先；完整 Operations/API 控制中心作为辅助入口。Tauri GUI 和 Ink TUI 仍未实现。
 
 ## WebUI
 

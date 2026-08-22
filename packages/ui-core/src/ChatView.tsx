@@ -4,25 +4,38 @@ import {
   type AgentDetail,
   type AgentSummary,
   type BatchReadResponse,
+  type CallSummary,
   type CompactionResponse,
   type ContextItemSummary,
   type EnqueueMessageResponse,
   type MessageDocument,
   type Page,
   type RunDetail,
+  type RunSummary,
   type StepOutputSnapshot
 } from '@lens/contracts-types'
 import { connectionStore, queryKeys, streamBufferStore, type StreamBufferSnapshot } from '@lens/domain'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowUp, Loader2 } from 'lucide-react'
+import { ArrowUp, Ban, Check, CircleAlert, Loader2, RotateCcw, Wrench, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useStore } from 'zustand'
 import { getDraft, setDraft } from './draft-store.js'
 import { usePreferences, shouldSubmitOnEnter } from './local-preferences.js'
+import { compactId } from './OperationsPrimitives.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { useSlashCommand, type SlashCategoryConfig, type SlashTopCommandConfig } from './slash-command.js'
 import { SlashMenu } from './SlashMenu.js'
 import { useTaskList } from './task-list.js'
+
+interface RunTimelineResponse {
+  readonly run: Readonly<Record<string, unknown>>
+  readonly steps: Page<Readonly<Record<string, unknown>>>
+  readonly current_attempts: readonly Readonly<Record<string, unknown>>[]
+  readonly calls: Page<CallSummary> | null
+  readonly state_revision: string
+}
+
+type CallActionRoute = 'CALL-04' | 'CALL-05' | 'CALL-06' | 'CALL-07'
 
 /**
  * Chat / session runtime view (Phase 3 of the redesign).
@@ -86,20 +99,33 @@ export function ChatView({
   })
 
   const activeRun = agentQuery.data?.data.active_run ?? null
+  const recentRunsQuery = useQuery({
+    queryKey: queryKeys.route(identity, 'HIST-01', { agent_id: agentId }, { limit: 10 }),
+    queryFn: async ({ signal }) => client.request<Page<RunSummary>>({
+      route: requireRoute('HIST-01'),
+      path: { agent_id: agentId },
+      query: { limit: 10 },
+      signal
+    }),
+    enabled: synced,
+    meta: { readRoute: `/api/v1/agents/${agentId}/runs` }
+  })
+  const recentRuns = recentRunsQuery.data?.data.items ?? []
+  const trackedRun = activeRun ?? recentRuns[0] ?? null
+  const trackedRunId = trackedRun?.run_id ?? null
   const runIsActive = activeRun !== null && ACTIVE_RUN_STATUSES.includes(activeRun.status)
-  const activeRunId = runIsActive ? activeRun.run_id : null
 
   const runDetailQuery = useQuery({
-    queryKey: queryKeys.route(identity, 'CORE-02', { run_id: activeRunId ?? '' }, {}),
+    queryKey: queryKeys.route(identity, 'CORE-02', { run_id: trackedRunId ?? '' }, {}),
     queryFn: async ({ signal }) => {
-      if (activeRunId === null) throw new Error('No active Run.')
-      return client.request<RunDetail>({ route: requireRoute('CORE-02'), path: { run_id: activeRunId }, signal })
+      if (trackedRunId === null) throw new Error('No tracked Run.')
+      return client.request<RunDetail>({ route: requireRoute('CORE-02'), path: { run_id: trackedRunId }, signal })
     },
-    enabled: synced && activeRunId !== null,
-    meta: activeRunId === null ? {} : { readRoute: `/api/v1/runs/${activeRunId}` }
+    enabled: synced && trackedRunId !== null,
+    meta: trackedRunId === null ? {} : { readRoute: `/api/v1/runs/${trackedRunId}` }
   })
 
-  const activeStepId = activeRunId === null ? null : (runDetailQuery.data?.data.active_step_id ?? null)
+  const activeStepId = trackedRunId === null ? null : (runDetailQuery.data?.data.active_step_id ?? null)
 
   const stepOutputQuery = useQuery({
     queryKey: queryKeys.route(identity, 'CORE-04', { step_id: activeStepId ?? '' }, {}),
@@ -109,6 +135,21 @@ export function ChatView({
     },
     enabled: synced && activeStepId !== null,
     meta: activeStepId === null ? {} : { readRoute: `/api/v1/steps/${activeStepId}/output` }
+  })
+
+  const timelineQuery = useQuery({
+    queryKey: queryKeys.route(identity, 'CORE-09', { run_id: trackedRunId ?? '' }, { step_limit: 50, call_limit: 100, include_calls: true }),
+    queryFn: async ({ signal }) => {
+      if (trackedRunId === null) throw new Error('No tracked Run.')
+      return client.request<RunTimelineResponse>({
+        route: requireRoute('CORE-09'),
+        path: { run_id: trackedRunId },
+        query: { step_limit: 50, call_limit: 100, include_calls: true },
+        signal
+      })
+    },
+    enabled: synced && trackedRunId !== null,
+    meta: trackedRunId === null ? {} : { readRoute: `/api/v1/runs/${trackedRunId}/timeline` }
   })
 
   const stepOutput = activeStepId === null ? null : (stepOutputQuery.data?.data ?? null)
@@ -132,7 +173,7 @@ export function ChatView({
   })
 
   const messageItems = useMemo(
-    () => (contextQuery.data?.data.items ?? []).filter((item) => item.kind === 'message'),
+    () => (contextQuery.data?.data.items ?? []).filter((item) => item.kind === 'message' && item.visible),
     [contextQuery.data]
   )
   const messageIds = useMemo(() => messageItems.map((item) => item.source_id), [messageItems])
@@ -179,6 +220,31 @@ export function ChatView({
     onSuccess: () => {
       void queryClient.invalidateQueries()
     }
+  })
+
+  const runAction = useMutation({
+    mutationFn: async (input: {
+      readonly routeId: 'AG-03' | 'AG-04'
+      readonly body: Readonly<Record<string, unknown>>
+    }) => client.request({
+      route: requireRoute(input.routeId),
+      path: { agent_id: agentId },
+      body: input.body
+    }),
+    onSuccess: () => void queryClient.invalidateQueries()
+  })
+
+  const callAction = useMutation({
+    mutationFn: async (input: {
+      readonly routeId: CallActionRoute
+      readonly callId: string
+      readonly body: Readonly<Record<string, unknown>>
+    }) => client.request({
+      route: requireRoute(input.routeId),
+      path: { call_id: input.callId },
+      body: input.body
+    }),
+    onSuccess: () => void queryClient.invalidateQueries()
   })
 
   const topCommands = useMemo<readonly SlashTopCommandConfig[]>(() => [
@@ -228,9 +294,29 @@ export function ChatView({
 
   const loadError = firstError(agentQuery.error, contextQuery.error, messagesQuery.error)
   const disabled = !synced || send.isPending || text.trim().length === 0 || slash.isOpen
+  const timelineCalls = timelineQuery.data?.data.calls?.items ?? []
   return (
     <div className="chat-view">
-      <div className="chat-view__messages">
+      <RunStatusBar
+        contextRevision={contextRevision}
+        isPending={runAction.isPending}
+        onCancel={() => {
+          if (activeRun === null) return
+          runAction.mutate({
+            routeId: 'AG-03',
+            body: { run_id: activeRun.run_id, expected_revision: activeRun.revision }
+          })
+        }}
+        onRetry={() => {
+          if (trackedRun === null || trackedRun.status !== 'FAILED') return
+          runAction.mutate({
+            routeId: 'AG-04',
+            body: { failed_run_id: trackedRun.run_id, expected_failed_run_revision: trackedRun.revision }
+          })
+        }}
+        run={trackedRun}
+      />
+      <div className="chat-view__messages" aria-live="polite">
         {contextQuery.isPending && <div className="empty-state">Loading messages…</div>}
         {!contextQuery.isPending && messageItems.length === 0 && !showStreamingIndicator && (
           <div className="empty-state">No messages yet. Say something below to start the conversation.</div>
@@ -244,17 +330,35 @@ export function ChatView({
             </div>
           )
         })}
+        {timelineCalls.map((call) => (
+          <CallTimelineItem
+            actionPending={callAction.isPending}
+            call={call}
+            key={call.call_id}
+            onAction={(routeId, body) => callAction.mutate({ routeId, callId: call.call_id, body })}
+          />
+        ))}
         {showStreamingIndicator && (
           <div className="chat-message chat-message--assistant chat-message--streaming">
             <span className="chat-message__role"><Loader2 size={13} className="spin" /> Assistant</span>
             <p>{liveText.length === 0 ? 'Thinking…' : liveText}</p>
+            {liveBuffer?.thinking !== undefined && liveBuffer.thinking.length > 0 && (
+              <details className="chat-message__thinking">
+                <summary>Thinking</summary>
+                <p>{liveBuffer.thinking}</p>
+              </details>
+            )}
           </div>
         )}
       </div>
 
       {loadError !== null && <ErrorDetail error={loadError} />}
+      {runDetailQuery.data !== undefined && runDetailQuery.data.data.error !== null && <div className="run-error"><CircleAlert size={14} /><span>{runDetailQuery.data.data.error.message}</span></div>}
+      {timelineQuery.error !== null && <ErrorDetail error={normalizeError(timelineQuery.error)} />}
       {send.error !== null && <ErrorDetail error={normalizeError(send.error)} />}
       {compact.error !== null && <ErrorDetail error={normalizeError(compact.error)} />}
+      {runAction.error !== null && <ErrorDetail error={normalizeError(runAction.error)} />}
+      {callAction.error !== null && <ErrorDetail error={normalizeError(callAction.error)} />}
       {compact.isPending && <div className="empty-state">Compacting context…</div>}
       {compact.isSuccess && (
         <div className="empty-state">
@@ -301,6 +405,144 @@ export function ChatView({
       </div>
     </div>
   )
+}
+
+function RunStatusBar({
+  contextRevision,
+  isPending,
+  onCancel,
+  onRetry,
+  run
+}: {
+  readonly contextRevision: number | null
+  readonly isPending: boolean
+  readonly onCancel: () => void
+  readonly onRetry: () => void
+  readonly run: RunSummary | null
+}) {
+  if (run === null) {
+    return (
+      <div className="run-status-bar run-status-bar--idle">
+        <span className="run-status-bar__label">Ready</span>
+        <span>Send a message to start a Run.</span>
+      </div>
+    )
+  }
+  const active = ACTIVE_RUN_STATUSES.includes(run.status)
+  const statusClass = `run-status--${run.status.toLowerCase()}`
+  return (
+    <div className="run-status-bar">
+      <div className="run-status-bar__identity">
+        <span className={`run-status ${statusClass}`} aria-hidden="true" />
+        <strong>{run.status}</strong>
+        <code title={run.run_id}>{compactId(run.run_id)}</code>
+      </div>
+      <div className="run-status-bar__facts">
+        <span>Context {contextRevision === null ? '—' : contextRevision}</span>
+        {run.tool_continuation_pending && <span>Tool continuation</span>}
+        {run.error_code !== null && <span className="run-status-bar__error">{run.error_code}</span>}
+      </div>
+      <div className="run-status-bar__actions">
+        {active && (
+          <button className="button button--quiet" disabled={isPending} onClick={onCancel} type="button">
+            <Ban size={14} /> Stop
+          </button>
+        )}
+        {run.status === 'FAILED' && (
+          <button className="button button--quiet" disabled={isPending} onClick={onRetry} type="button">
+            <RotateCcw size={14} /> Retry
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function CallTimelineItem({
+  actionPending,
+  call,
+  onAction
+}: {
+  readonly actionPending: boolean
+  readonly call: CallSummary
+  readonly onAction: (routeId: CallActionRoute, body: Readonly<Record<string, unknown>>) => void
+}) {
+  const [answer, setAnswer] = useState('{}')
+  const parsedAnswer = parseStructuredAnswer(answer)
+  const waitingForReview = call.state === 'WAITING' && call.wait_reason === 'policy_review'
+  const waitingForUser = call.state === 'WAITING' && call.wait_reason === 'user_input'
+  const terminal = call.state === 'TERMINAL'
+  const outcomeLabel = call.outcome_unknown ? 'Outcome unknown' : (call.outcome ?? 'No outcome yet')
+
+  return (
+    <article className={`call-timeline-item call-timeline-item--${call.state.toLowerCase()}`}>
+      <header className="call-timeline-item__header">
+        <div className="call-timeline-item__title">
+          <Wrench size={15} />
+          <strong>{call.requested_capability}</strong>
+          <span className={`status-chip status-chip--${call.state === 'TERMINAL' ? (call.outcome === 'success' ? 'ok' : 'warning') : 'info'}`}>
+            {call.state}
+          </span>
+        </div>
+        <code title={call.call_id}>{compactId(call.call_id)}</code>
+      </header>
+      <p className="call-timeline-item__summary">
+        {waitingForReview ? 'This action is waiting for your approval.' : waitingForUser ? 'This action is waiting for a structured answer.' : `${call.source === 'llm' ? 'Agent' : 'User'} call · ${outcomeLabel}`}
+      </p>
+      <dl className="call-timeline-item__facts">
+        <div><dt>Policy</dt><dd>{call.policy_value ?? '—'}</dd></div>
+        <div><dt>Effect</dt><dd>{call.effect_scope ?? '—'}</dd></div>
+        <div><dt>Revision</dt><dd>{call.revision}</dd></div>
+      </dl>
+      {waitingForReview && (
+        <div className="action-row">
+          <button className="button button--primary" disabled={actionPending} onClick={() => onAction('CALL-04', { expected_revision: call.revision })} type="button">
+            <Check size={14} /> Approve
+          </button>
+          <button className="button button--danger" disabled={actionPending} onClick={() => onAction('CALL-05', { expected_revision: call.revision })} type="button">
+            <X size={14} /> Reject
+          </button>
+        </div>
+      )}
+      {waitingForUser && (
+        <form className="call-timeline-item__answer" onSubmit={(event) => {
+          event.preventDefault()
+          if (parsedAnswer === null) return
+          onAction('CALL-07', { expected_revision: call.revision, answer: parsedAnswer })
+        }}>
+          <label>
+            <span>Structured answer</span>
+            <textarea onChange={(event) => setAnswer(event.target.value)} spellCheck={false} value={answer} />
+          </label>
+          {parsedAnswer === null && <p className="settings-note">Enter a JSON object.</p>}
+          <button className="button button--primary" disabled={actionPending || parsedAnswer === null} type="submit">
+            <Check size={14} /> Submit answer
+          </button>
+        </form>
+      )}
+      {!terminal && !waitingForReview && !waitingForUser && (
+        <button className="button button--quiet" disabled={actionPending} onClick={() => onAction('CALL-06', { expected_revision: call.revision })} type="button">
+          <Ban size={14} /> Cancel call
+        </button>
+      )}
+      {terminal && call.error_code !== null && <p className="call-timeline-item__error"><CircleAlert size={14} /> {call.error_code}</p>}
+      {terminal && call.outcome_unknown && <p className="call-timeline-item__error"><CircleAlert size={14} /> The final side effect outcome is unknown.</p>}
+      <details className="call-timeline-item__details">
+        <summary>Call facts</summary>
+        <code>step {call.step_id ?? '—'} · attempt {call.attempt_id ?? '—'}</code>
+      </details>
+    </article>
+  )
+}
+
+function parseStructuredAnswer(value: string): Readonly<Record<string, unknown>> | null {
+  try {
+    const parsed: unknown = JSON.parse(value)
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null
+    return parsed as Readonly<Record<string, unknown>>
+  } catch {
+    return null
+  }
 }
 
 function useStreamBuffer(key: string | null): StreamBufferSnapshot | null {

@@ -4,7 +4,7 @@ import { Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
 /**
- * API reference page — read-only list of the 77 HTTP Routes (`ROUTES` from
+ * API reference page — read-only list of all explicit HTTP Routes (`ROUTES` from
  * `@lens/api-client`, `packages/api-client/src/routes.ts`), verified 2026-08-16
  * against the real `lens-core` backend (`apps/server/src/http/server.ts` in
  * `lens-core-u-xiaoqing`, 74 distinct literal registrations + 3 registered via a
@@ -34,7 +34,7 @@ export function ReferencePage() {
       <header className="reference-page__header">
         <div>
           <h2>API Reference</h2>
-          <p>{ROUTES.length} HTTP Routes registered on the connected <code>lens-core</code> backend.</p>
+          <p>{CONTRACT_METADATA.explicit_route_count} Routes registered by lens-core; the catalog also carries {CONTRACT_METADATA.required_route_count} required target Route.</p>
         </div>
       </header>
       <div className="reference-section">
@@ -63,7 +63,7 @@ export function ReferencePage() {
         <div className="reference-table-wrap">
           <table className="reference-table">
             <thead>
-              <tr><th>ID</th><th>Method</th><th>Path</th><th>Area</th><th>Description</th></tr>
+            <tr><th>ID</th><th>Method</th><th>Path</th><th>Area</th><th>Availability</th><th>Description</th></tr>
             </thead>
             <tbody>
               {visible.map((route) => (
@@ -72,6 +72,7 @@ export function ReferencePage() {
                   <td><span className={`method method--${route.method.toLowerCase()}`}>{route.method}</span></td>
                   <td><code>{route.path}</code></td>
                   <td>{route.area}</td>
+                  <td><span className={`status-chip ${route.availability === 'registered' ? 'status-chip--ok' : 'status-chip--warning'}`}>{route.availability}</span></td>
                   <td>{route.description}</td>
                 </tr>
               ))}

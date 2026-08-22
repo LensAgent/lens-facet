@@ -1,86 +1,78 @@
 # lens-facet WebUI 当前实现合同
 
 > 状态：已实现
->
-> 日期：2026-08-13
->
-> `lens-core` 合同基线：`0631371df6ed4635a1bd503c04a0ebb56f3e05ea`
->
-> 治理说明：本文于 2026-08-15 从日期快照 `docs/2026-8-13-01/webui-implementation.md` 原样提升为 `docs/architecture/` 当前规范，用于修复 `docs/README.md` 指向不存在目录的问题。内容未做实质性改写，仍描述 2026-08-13 时的实现范围（通用 Route 驱动诊断工作台）；本仓库正在进行的会话式 UI 重设计见 `docs/design/webui-chat-redesign-plan.md`，采纳后需回来更新本文。`docs/2026-8-13-01/` 中的原快照按生命周期规则保留，不代表当前规范。
+> 日期：2026-08-22
+> `lens-core` 合同基线：`c6eb3295ac87cf4c568e611d0f671f9e9a0ba37e`
+> 治理说明：本文描述当前 Harness-first 实现。HTTP Route、Schema、错误、SSE 和页面验收以 [frontend-api-requirements.md](./frontend-api-requirements.md) 为准。
 
-本文记录当前 WebUI 的实现边界、代码入口和验证状态。HTTP Route、Schema、错误、SSE 和页面验收要求仍以 [frontend-api-requirements.md](./frontend-api-requirements.md) 为准。
-
-## 1. 已实现范围
+## 1. 实现范围
 
 | 范围 | 当前实现 |
 |---|---|
 | Workspace | pnpm workspace、TypeScript/ESM、Node `>=24.0.0` |
 | WebUI | React 19、Vite、TanStack Query、Zustand |
+| 信息架构 | Harness-first；首屏是 New Task/Session 对话，左侧只显示 Workspace -> Task -> Session，控制中心为二级入口 |
+| Session 工作台 | 对话时间线、流式输出、Run 状态、工具 Call、审批/用户输入、错误和 Composer |
+| Session Inspector | Session runtime、Context、Agents/Subagents、Runs、Calls；Files 保持 Workspace 入口 |
 | 合同类型 | `packages/contracts-types` 保存来源 commit、82 个错误码和关键 wire 类型 |
-| HTTP/SSE | `packages/api-client` 是唯一 `fetch` 所有者；实现 JSON、Artifact 和 SSE 传输 |
+| HTTP/SSE | `packages/api-client` 是唯一 `fetch` 所有者 |
 | 状态 | `packages/domain` 保存连接、同步、事件、请求日志和流式 ring buffer |
-| UI | `packages/ui-core` 保存工作台、主要领域页面和诊断组件 |
-| 端入口 | `apps/webui` 保存浏览器身份、本地存储、QueryClient、同源代理和启动装配 |
+| UI | `packages/ui-core` 保存 Dashboard、领域操作页、会话工作台、设置和诊断组件 |
 
-WebUI 提供 Dashboard、Task、Agent、Message、Call、Context、Config、Capability、History、Result 和 Artifact 工作台。Route Catalog 登记 77 条显式 Route；Fastify 派生 HEAD、Pair 管理、通用 operation abort、维护写操作和内部派生对象 Route 不在清单中。
+主要入口是 `packages/ui-core/src/App.tsx`。默认入口是 `SessionComposer`；已选 Session 由 `ChatView.tsx` 和 `SessionSidePanel.tsx` 组成 Harness 工作台。Agent/Subagent 管理位于 Session Inspector 的 Agents 标签。Dashboard、Tasks、Calls、History、Context、Results、Runtime 和 APIs 仍由控制中心导航进入；Models、Capabilities、Integrations、Logs 位于 Settings。
 
-## 2. 传输与身份边界
+## 2. Route 覆盖
+
+当前目标 Catalog 登记 80 条已在 `lens-core` 注册的显式 Route 和 1 条需求型 `MAINT-01`，共 81 条唯一 `method + path`。Fastify 派生 HEAD 不是业务能力。
+
+- 已注册 Route 的领域入口分布在 Harness 主路径、`Operations*.tsx`、Settings 页面、Workspace Direct Call 工作台、同步控制器和 API client。
+- APIs 页的 Reference 显示每条 Route 的 availability；按领域的 Route Console 可执行剩余低频或调试调用。
+- `MAINT-01` 在 Runtime 页显式标记为 required Route，要求 `{confirm:true}`，并在后端采用前允许返回 `ROUTE_NOT_FOUND`。它不自动重试。
+
+## 3. 传输与身份边界
 
 - `apps/`、`packages/domain` 和 `packages/ui-core` 禁止直接调用 `fetch`。
-- 普通请求保留 HTTP status、correlation ID、响应 JSON、错误 code、retryable、details 和耗时。
-- `AbortController` 只取消客户端等待，不表示 Server 已取消 Store、Compaction 或 Worker 操作。
-- WebUI 使用 `X-Lens-Client-Kind: browser` 和 `X-Lens-Browser-Fingerprint`。浏览器 fingerprint 存在 localStorage，不是 secret。
-- PairGate 只显示设备白名单等待状态和人工编辑 `config/pair.json` 的提示。WebUI 不读取 Pair 文件。
-- 请求日志最多 100 条，不记录身份 Header；Config `content` 在日志中遮罩。
+- 浏览器使用 `X-Lens-Client-Kind: browser` 和 localStorage fingerprint；两者不是 secret。
+- PairGate 只显示等待状态和人工编辑 `config/pair.json` 的提示，不读取 Pair 文件。
+- Config 请求日志遮罩内容；身份 Header 不进入请求日志。
+- Artifact 只能通过 ART-01 GET 下载；可选单 Range 由客户端显式输入。
 
-## 3. 幂等、revision 和分页
+## 4. 幂等、revision 与分页
 
-- `AG-02`、`CALL-02`、`CORE-10`、`CORE-11` 和 `CORE-12` 为显式幂等 mutation。
-- 每次用户动作生成一个 `Idempotency-Key`。pending 期间禁止重复提交；网络不确定时保留当前 key 和相同正文。
-- 成功后或正文变化后生成新 key。
-- revision/CAS 冲突显示错误详情并要求重新读取，客户端不自动覆盖。
-- cursor 保持不透明。`PAGE_CURSOR_INVALID` 或 `PAGE_REVISION_CONFLICT` 时丢弃 cursor 并读取第一页。
+- `AG-02`、`CALL-02`、`CORE-10`、`CORE-11` 和 `CORE-12` 使用服务端要求的 Idempotency-Key。
+- pending mutation 禁止重复提交；网络错误不自动重试。
+- Task archive/restore/purge、Run cancel/retry、Call 决策、Context projection、Override 和 Capability load/unload 都使用后端返回的 revision CAS。
+- cursor 保持不透明；分页冲突时丢弃 cursor 并读取第一页。
 
-## 4. SSE 与同步
+## 5. SSE 与同步
 
-同步顺序固定为：
+同步顺序固定为 health live、health ready、SSE 订阅、Snapshot。SSE 不 replay；sequence gap、epoch 变化、digest 变化、`snapshot_required` 或断开都会重新握手。`entity.changed` 通过 `read_route` 失效 Query；`stream.delta` 写入按 step/attempt 分区的有界 buffer，最终事实必须回读 Message 或 CORE-04。
 
-```mermaid
-sequenceDiagram
-    participant UI as "WebUI"
-    participant H as "health"
-    participant E as "SSE"
-    participant S as "Snapshot"
-    UI->>H: "GET /health/live"
-    UI->>H: "GET /health/ready"
-    UI->>E: "fetch /api/v1/events"
-    E-->>UI: "runtime.notice / subscription.ready"
-    UI->>S: "GET /api/v1/snapshot"
-    S-->>UI: "committed state"
-```
+Dashboard、Calls、History、Runtime 和 Context 页消费同一连接状态与 Query 缓存，不为同一实体建立第二事实源。
 
-SSE 使用 `fetch + ReadableStream + AbortController`。客户端不发送 `Last-Event-ID`，不实现 replay。sequence gap、epoch 变化、已携带 digest 的变化、`snapshot_required`、流断开或 Snapshot 对账失败都会关闭旧流并重新握手。
+## 6. 视觉系统
 
-`entity.changed` 按浏览器帧合并 Query invalidation。`stream.delta` 按 `step_id:attempt_id` 分区，单个文本或 thinking buffer 最多保留 32,768 字符。事件列表最多 200 条，attention 列表最多 50 条。SSE 不直接覆盖 Server 实体。
+根目录 [design.md](../../design.md) 锁定现代极简运维风格与 Harness-first 工作台：左侧只显示 Workspace -> Task -> Session；对话和高频 Run/Call 状态优先，Session runtime、Context、Agents/Subagents、Runs、Calls 作为右侧 Inspector，Workspace Files 从 Workspace 入口打开；密集事实网格、有界表格和 JSON inspector 留在控制中心；绿色只用于健康和主操作；深色默认、浅色显式选择；动画仅限小反馈并遵守 reduced motion。布局必须在移动宽度下降为单列且不得重叠。
 
-## 5. WebUI 运行
+## 7. 运行
 
-默认开发端口为 `4173`。Vite 把 `/health` 和 `/api` 代理到 `VITE_LENS_PROXY_TARGET`，未设置时使用 `http://127.0.0.1:4317`。
+开发端口为 `4173`；Vite 将 `/health` 和 `/api` 代理到未设置时的 `http://127.0.0.1:4317`：
 
 ```powershell
 pnpm run dev
 ```
 
-生产部署必须为 `/health` 和 `/api` 提供同源 reverse proxy。当前 WebUI 不依赖 CORS。
+生产部署必须为 `/health` 和 `/api` 提供同源 reverse proxy。
 
-## 6. 当前验证状态
+## 8. 验证状态
 
-2026-08-13 已执行：
+2026-08-22 已通过：
 
 - `pnpm run typecheck`
 - `pnpm run lint`
 - `pnpm test`
 - `pnpm run build`
-- `git diff --check`
 
-真实 `lens-core` HTTP/SSE、Pair 文件人工验证、Config 写入、Provider 调用、Artifact Range、长时间重连和高频流式负载仍需在运行中的后端实例上验证。Tauri GUI、Ink TUI、PWA 离线缓存和生产 reverse proxy 尚未实现。
+本轮 Harness-first 静态实现已通过上述门禁；真实服务已启动并验证 health、Task/Agent/Message 创建、失败 Run、Run timeline 和 Context 读取。Provider 本次返回 `MODEL_STREAM_FAILED`，因此成功 Assistant 回复和工具审批流仍待可用 Provider 的浏览器验证。
+
+真实 `lens-core@ c6eb3295...` HTTP/SSE、Pair、Config CAS、Provider 调用、Artifact Range、长时间重连、高频流式负载和浏览器截图回归仍待运行验证。`MAINT-01` 后端采用、请求确认、并发跳过、审计日志和无敏感路径响应也待运行验证。

@@ -5,9 +5,10 @@ import { useQuery } from '@tanstack/react-query'
 import { useStore } from 'zustand'
 
 /**
- * `TASK-04` (all Agents in a Task, root + sub) as a reusable hook — used by
- * `SessionOverview` (App.tsx) to resolve the session's Root Agent (and the active
- * Agent shown by `ChatView`/`SessionSidePanel.tsx`'s Context tab) in one place.
+ * Compatibility adapter for the current backend's Task-scoped Agent list. The
+ * target UI treats Sessions as first-class; until a Session collection route is
+ * available, a root Agent supplies the Session navigation node and its embedded
+ * runtime Session data is read from `AG-01`.
  */
 export function useTaskAgents(client: LensApiClient, taskId: string | null) {
   const phase = useStore(connectionStore, (state) => state.phase)

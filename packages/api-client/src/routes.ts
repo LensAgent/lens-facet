@@ -22,6 +22,8 @@ export interface RouteDefinition {
   readonly description: string
   readonly response: 'json' | 'artifact' | 'sse'
   readonly idempotentMutation: boolean
+  /** `required` is a facet target contract that lens-core has not registered yet. */
+  readonly availability: 'registered' | 'required'
   readonly queryTemplate?: Readonly<Record<string, unknown>>
   readonly bodyTemplate?: Readonly<Record<string, unknown>>
 }
@@ -36,6 +38,7 @@ function route(
   options: {
     readonly response?: RouteDefinition['response']
     readonly idempotentMutation?: boolean
+    readonly availability?: RouteDefinition['availability']
     readonly queryTemplate?: Readonly<Record<string, unknown>>
     readonly bodyTemplate?: Readonly<Record<string, unknown>>
   } = {}
@@ -49,6 +52,7 @@ function route(
     description,
     response: options.response ?? 'json',
     idempotentMutation: options.idempotentMutation ?? false,
+    availability: options.availability ?? 'registered',
     ...(options.queryTemplate === undefined ? {} : { queryTemplate: options.queryTemplate }),
     ...(options.bodyTemplate === undefined ? {} : { bodyTemplate: options.bodyTemplate })
   })
@@ -137,7 +141,16 @@ export const ROUTES = [
   route('CORE-20', 'GET', '/api/v1/runtime/operations', 'runtime', 'Runtime operations', 'Read active and unconfirmed Attempt/Call summaries.'),
   route('CORE-21', 'GET', '/api/v1/runtime/storage', 'runtime', 'Runtime storage', 'Read bounded database, Artifact and retention statistics.'),
   route('CORE-22', 'GET', '/api/v1/runtime/logs', 'runtime', 'Runtime logs', 'Page structured server log records by sequence.', { queryTemplate: { limit: '100' } }),
-  route('CORE-23', 'GET', '/api/v1/runtime/agent-ops', 'runtime', 'Agent operations log', 'Page Agent-lifecycle operation records by sequence.', { queryTemplate: { limit: '100' } })
+  route('CORE-23', 'GET', '/api/v1/runtime/agent-ops', 'runtime', 'Agent operations log', 'Page Agent-lifecycle operation records by sequence.', { queryTemplate: { limit: '100' } }),
+  route(
+    'MAINT-01',
+    'POST',
+    '/api/v1/runtime/maintenance/run',
+    'runtime',
+    'Run maintenance cycle',
+    'Run one explicit archived Task purge and Artifact GC cycle.',
+    { bodyTemplate: { confirm: false }, availability: 'required' }
+  )
 ] as const satisfies readonly RouteDefinition[]
 
 export type RouteId = (typeof ROUTES)[number]['id']

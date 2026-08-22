@@ -5,27 +5,59 @@ import { useQuery } from '@tanstack/react-query'
 import {
   Activity,
   Cable,
+  ChevronRight,
   CircleAlert,
+  Braces,
+  BookOpen,
   FolderTree,
+  Gauge,
+  History,
+  Inbox,
+  LayoutDashboard,
+  ListChecks,
   Menu,
   MessageSquarePlus,
   RefreshCw,
   Search,
   Settings2,
   ShieldCheck,
+  SlidersHorizontal,
   Unplug,
   X
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useStore } from 'zustand'
 import { ChatView } from './ChatView.js'
+import { OperationsApi } from './OperationsApi.js'
+import { OperationsCalls } from './OperationsCalls.js'
+import { OperationsContext } from './OperationsContext.js'
+import { OperationsDashboard } from './OperationsDashboard.js'
+import { OperationsHistory } from './OperationsHistory.js'
+import { OperationsResults } from './OperationsResults.js'
+import { OperationsRuntime } from './OperationsRuntime.js'
+import { OperationsTasks } from './OperationsTasks.js'
 import { resolveAppearance, getPreferences, subscribePreferences, usePreferences } from './local-preferences.js'
 import { SessionComposer } from './SessionComposer.js'
 import { findRootAgent, useTaskAgents } from './session-agents.js'
 import { SessionSidePanel } from './SessionSidePanel.js'
 import { SettingsModal, type SettingsTab } from './SettingsModal.js'
-import { useTaskList } from './task-list.js'
+import { TaskTree } from './TaskTree.js'
 import { WorkspaceModal } from './WorkspaceModal.js'
+
+type AppView =
+  | 'new' | 'dashboard' | 'task' | 'tasks' | 'calls' | 'history' | 'context'
+  | 'results' | 'runtime' | 'api'
+
+const NAV_ITEMS: ReadonlyArray<{ readonly icon: typeof Activity; readonly id: AppView; readonly label: string }> = [
+  { icon: LayoutDashboard, id: 'dashboard', label: 'Dashboard' },
+  { icon: ListChecks, id: 'tasks', label: 'Tasks' },
+  { icon: Activity, id: 'calls', label: 'Calls' },
+  { icon: History, id: 'history', label: 'History' },
+  { icon: Braces, id: 'context', label: 'Context' },
+  { icon: Inbox, id: 'results', label: 'Results' },
+  { icon: Gauge, id: 'runtime', label: 'Runtime' },
+  { icon: BookOpen, id: 'api', label: 'APIs' }
+]
 
 export function App({
   client,
@@ -40,12 +72,27 @@ export function App({
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>('general')
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
+  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null)
+  const [view, setView] = useState<AppView>('new')
   const [search, setSearch] = useState('')
   const [workspaceOpen, setWorkspaceOpen] = useState(false)
+  const [controlCenterOpen, setControlCenterOpen] = useState(false)
 
   const openSettingsTab = (tabToOpen: SettingsTab): void => {
     setSettingsInitialTab(tabToOpen)
     setSettingsOpen(true)
+  }
+
+  const navigate = (nextView: AppView): void => {
+    setView(nextView)
+    setControlCenterOpen(false)
+    setSidebarOpen(false)
+  }
+
+  const openTask = (taskId: string, agentId: string | null = null): void => {
+    setSelectedTaskId(taskId)
+    setSelectedAgentId(agentId)
+    navigate('task')
   }
 
   useEffect(() => {
@@ -85,19 +132,25 @@ export function App({
           </button>
         </header>
 
-        <SidebarWorkspaceInfo onOpenWorkspace={() => setWorkspaceOpen(true)} />
-
         <div className="session-rail">
-          <button
-            type="button"
-            className="new-session-button"
-            onClick={() => {
-              setSelectedTaskId(null)
-              setSidebarOpen(false)
-            }}
-          >
-            <MessageSquarePlus size={16} /> New Task
-          </button>
+          <div className="sidebar-nav sidebar-nav--primary">
+            <button
+              className={view === 'new' ? 'new-session-button is-active' : 'new-session-button'}
+              onClick={() => {
+                setSelectedTaskId(null)
+                setSelectedAgentId(null)
+                navigate('new')
+              }}
+              type="button"
+            >
+              <MessageSquarePlus size={16} /> New Task
+            </button>
+          </div>
+
+          <SidebarWorkspaceInfo onOpenWorkspace={() => {
+            setWorkspaceOpen(true)
+            setSidebarOpen(false)
+          }} />
 
           <div className="session-rail__label">
             <span>Tasks</span>
@@ -110,39 +163,55 @@ export function App({
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
-          <SessionList
+          <TaskTree
             client={client}
             search={search}
+            selectedAgentId={selectedAgentId}
             selectedTaskId={selectedTaskId}
-            onSelect={(taskId) => {
-              setSelectedTaskId(taskId)
-              setSidebarOpen(false)
-            }}
+            onSelect={openTask}
           />
         </div>
 
-        <SidebarFooter client={client} onOpenSettings={() => setSettingsOpen(true)} />
+        <SidebarFooter
+          client={client}
+          controlCenterOpen={controlCenterOpen}
+          onOpenControlCenter={() => setControlCenterOpen((current) => !current)}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
+        {controlCenterOpen && <ControlCenterMenu activeView={view} onNavigate={navigate} />}
       </aside>
 
       <main className="session-main">
         <ConnectionBanner resetIdentity={resetIdentity} sync={sync} />
-        {selectedTaskId === null
-          ? (
-            <SessionComposer
-              client={client}
-              onSessionSelected={(taskId) => setSelectedTaskId(taskId)}
-              onOpenSettingsTab={openSettingsTab}
-              onOpenWorkspace={() => setWorkspaceOpen(true)}
-            />
-          )
-          : (
-            <SessionOverview
-              client={client}
-              taskId={selectedTaskId}
-              onSwitchSession={(taskId) => setSelectedTaskId(taskId)}
-              onOpenSettingsTab={openSettingsTab}
-            />
-          )}
+        {view !== 'new' && view !== 'task' && <ControlCenterHeader onBack={() => navigate(selectedTaskId === null ? 'new' : 'task')} />}
+        {view === 'new' && (
+          <SessionComposer
+            client={client}
+            onSessionSelected={openTask}
+            onOpenSettingsTab={openSettingsTab}
+            onOpenWorkspace={() => setWorkspaceOpen(true)}
+          />
+        )}
+        {view === 'task' && selectedTaskId !== null && (
+          <SessionOverview
+            client={client}
+            taskId={selectedTaskId}
+            selectedAgentId={selectedAgentId}
+            onSelectAgent={setSelectedAgentId}
+            onSwitchSession={(taskId) => openTask(taskId)}
+            onOpenSettingsTab={openSettingsTab}
+            onOpenCalls={() => navigate('calls')}
+            onOpenWorkspace={() => setWorkspaceOpen(true)}
+          />
+        )}
+        {view === 'tasks' && <OperationsTasks client={client} defaultTaskId={selectedTaskId ?? ''} />}
+        {view === 'dashboard' && <OperationsDashboard client={client} onOpenTasks={openTask} />}
+        {view === 'calls' && <OperationsCalls client={client} />}
+        {view === 'history' && <OperationsHistory client={client} />}
+        {view === 'context' && <OperationsContext client={client} />}
+        {view === 'results' && <OperationsResults client={client} />}
+        {view === 'runtime' && <OperationsRuntime client={client} />}
+        {view === 'api' && <OperationsApi client={client} />}
       </main>
 
       {settingsOpen && (
@@ -159,67 +228,26 @@ export function App({
   )
 }
 
-function SessionList({
-  client,
-  search,
-  selectedTaskId,
-  onSelect
-}: {
-  readonly client: LensApiClient
-  readonly search: string
-  readonly selectedTaskId: string | null
-  readonly onSelect: (taskId: string) => void
-}) {
-  const phase = useStore(connectionStore, (state) => state.phase)
-  const query = useTaskList(client)
-
-  const items = query.data?.data.items ?? []
-  const needle = search.trim().toLowerCase()
-  const visible = needle.length === 0 ? items : items.filter((task) => task.title.toLowerCase().includes(needle))
-
-  if (phase !== 'synced') {
-    return <div className="session-list__empty">Waiting for a synchronized connection.</div>
-  }
-  if (query.isPending) {
-    return <div className="session-list__empty">Loading tasks…</div>
-  }
-  if (query.error) {
-    return <div className="session-list__empty">Could not load tasks.</div>
-  }
-  if (visible.length === 0) {
-    return <div className="session-list__empty">{items.length === 0 ? 'No tasks yet' : 'No tasks match your search'}</div>
-  }
-  return (
-    <ul className="session-list">
-      {visible.map((task) => (
-        <li key={task.task_id}>
-          <button
-            type="button"
-            className={task.task_id === selectedTaskId ? 'session-list__item is-active' : 'session-list__item'}
-            onClick={() => onSelect(task.task_id)}
-          >
-            <span className="session-list__title">{task.title}</span>
-            <code>{compact(task.task_id, 18)}</code>
-          </button>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
 function SessionOverview({
   client,
   taskId,
+  selectedAgentId,
+  onSelectAgent,
   onSwitchSession,
-  onOpenSettingsTab
+  onOpenSettingsTab,
+  onOpenCalls,
+  onOpenWorkspace
 }: {
   readonly client: LensApiClient
   readonly taskId: string
+  readonly selectedAgentId: string | null
+  readonly onSelectAgent: (agentId: string | null) => void
   readonly onSwitchSession: (taskId: string) => void
   readonly onOpenSettingsTab: (tab: SettingsTab) => void
+  readonly onOpenCalls: () => void
+  readonly onOpenWorkspace: () => void
 }) {
   const phase = useStore(connectionStore, (state) => state.phase)
-  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null)
   const taskQuery = useQuery({
     queryKey: queryKeys.route(client.identity.clientId, 'TASK-03', { task_id: taskId }, {}),
     queryFn: async ({ signal }) => {
@@ -232,10 +260,6 @@ function SessionOverview({
   })
   const agentsQuery = useTaskAgents(client, taskId)
 
-  useEffect(() => {
-    setSelectedAgentId(null)
-  }, [taskId])
-
   if (phase !== 'synced') return <div className="session-landing"><p>Waiting for a synchronized connection.</p></div>
   if (taskQuery.isPending || agentsQuery.isPending) return <div className="session-landing"><p>Loading task…</p></div>
   if (taskQuery.error || taskQuery.data === undefined) return <div className="session-landing"><p>Could not load this task.</p></div>
@@ -243,14 +267,45 @@ function SessionOverview({
   const detail = taskQuery.data.data
   const agents = agentsQuery.data?.data.items ?? []
   const rootAgent = findRootAgent(agents)
-  const activeAgentId = selectedAgentId ?? rootAgent?.agent_id ?? null
+  const requestedAgent = selectedAgentId === null ? null : agents.find((agent) => agent.agent_id === selectedAgentId) ?? null
+  const activeAgent = requestedAgent ?? rootAgent
+  const activeAgentId = activeAgent?.agent_id ?? null
+  const rootAgents = agents.filter((agent) => agent.parent_agent_id === null)
+  const sessionIndex = activeAgent === null
+    ? 0
+    : Math.max(0, rootAgents.findIndex((agent) => agent.agent_id === (activeAgent.parent_agent_id ?? activeAgent.agent_id))) + 1
+  const sessionLabel = activeAgent === null ? 'No Session' : `Session ${sessionIndex}`
 
   return (
     <section className="session-overview">
-      <header>
+      <header className="session-overview__header">
         <div>
-          <h2>{detail.task.title}</h2>
-          <code>{detail.task.task_id}</code>
+          <div className="session-breadcrumb" aria-label="Current location">
+            <span>Workspace</span>
+            <ChevronRight size={13} />
+            <span>{detail.task.title}</span>
+            <ChevronRight size={13} />
+            <strong>{sessionLabel}</strong>
+          </div>
+          <div className="session-overview__title-row">
+            <div>
+              <h1>{detail.task.title}</h1>
+              <p className="session-overview__subtitle">
+                {activeAgent === null ? 'No root agent' : `${activeAgent.name} session`}
+                <code title={activeAgentId ?? detail.task.task_id}>{compact(activeAgentId ?? detail.task.task_id, 22)}</code>
+              </p>
+            </div>
+            <span className="task-state task-state--active">{detail.active_run_count > 0 ? 'Running' : 'Ready'}</span>
+          </div>
+        </div>
+        <div className="session-overview__actions">
+          <div className="session-overview__facts">
+            <span>{detail.total_agent_count} Agent{detail.total_agent_count === 1 ? '' : 's'}</span>
+            <span>{detail.active_run_count} active Run{detail.active_run_count === 1 ? '' : 's'}</span>
+          </div>
+          <button className="button button--quiet" onClick={onOpenWorkspace} type="button" title="Open workspace files">
+            <FolderTree size={14} /> Files
+          </button>
         </div>
       </header>
       <div className="session-overview__body">
@@ -263,13 +318,18 @@ function SessionOverview({
                 client={client}
                 agentId={activeAgentId}
                 agents={agents}
-                onSwitchAgent={setSelectedAgentId}
+                onSwitchAgent={onSelectAgent}
                 onSwitchSession={onSwitchSession}
                 onOpenSettingsTab={onOpenSettingsTab}
               />
             )}
         </div>
-        <SessionSidePanel client={client} taskId={taskId} activeAgentId={activeAgentId} />
+        <SessionSidePanel
+          client={client}
+          taskId={taskId}
+          activeAgentId={activeAgentId}
+          onOpenCalls={onOpenCalls}
+        />
       </div>
     </section>
   )
@@ -277,9 +337,13 @@ function SessionOverview({
 
 function SidebarFooter({
   client,
+  controlCenterOpen,
+  onOpenControlCenter,
   onOpenSettings
 }: {
   readonly client: LensApiClient
+  readonly controlCenterOpen: boolean
+  readonly onOpenControlCenter: () => void
   readonly onOpenSettings: () => void
 }) {
   const phase = useStore(connectionStore, (state) => state.phase)
@@ -287,10 +351,61 @@ function SidebarFooter({
     <div className="sidebar-status">
       <div><Cable size={15} /><span>{phaseLabel(phase)}</span></div>
       <code title={client.identity.clientId}>{compact(client.identity.clientId, 24)}</code>
+      <button
+        aria-expanded={controlCenterOpen}
+        type="button"
+        className="sidebar-status__settings"
+        onClick={onOpenControlCenter}
+      >
+        <LayoutDashboard size={16} /> Control center
+      </button>
       <button type="button" className="sidebar-status__settings" onClick={onOpenSettings}>
-        <Settings2 size={17} /> Settings
+        <Settings2 size={16} /> Settings
       </button>
     </div>
+  )
+}
+
+function ControlCenterMenu({
+  activeView,
+  onNavigate
+}: {
+  readonly activeView: AppView
+  readonly onNavigate: (view: AppView) => void
+}) {
+  return (
+    <div className="control-center-menu" role="menu" aria-label="Control center">
+      <div className="control-center-menu__heading">
+        <SlidersHorizontal size={14} />
+        <span>Control center</span>
+      </div>
+      {NAV_ITEMS.map((item) => {
+        const Icon = item.icon
+        return (
+          <button
+            className={activeView === item.id ? 'control-center-menu__item is-active' : 'control-center-menu__item'}
+            key={item.id}
+            onClick={() => onNavigate(item.id)}
+            role="menuitem"
+            type="button"
+          >
+            <Icon size={14} />
+            <span>{item.label}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function ControlCenterHeader({ onBack }: { readonly onBack: () => void }) {
+  return (
+    <header className="control-center-header">
+      <button className="button button--quiet" onClick={onBack} type="button">
+        <ChevronRight size={14} className="control-center-header__back" /> Back to session
+      </button>
+      <span>Control center</span>
+    </header>
   )
 }
 

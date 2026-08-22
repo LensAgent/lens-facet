@@ -223,7 +223,7 @@ Pair 管理不使用 HTTP API。未知客户端由 `lens-core` 写入 `config/pa
 - `operation_id` 只表示 Compaction 的谱系。它不是通用后台任务 ID。客户端不得轮询通用 operation status，也不得调用通用 abort Route。
 - 采用的 compact fork 也必须遵守对应的同步合同。`AbortController.abort()` 只能停止客户端等待，不能表示 Server 已取消操作。
 - Task 和 Agent 只通过既有 Route 创建、归档、恢复和清理。Fork 和 Config 选择可以产生新 Agent。前端不提供 Task/Agent rename 或原地配置更新按钮。
-- `MaintenanceController` 的后台 purge、Recovery、shutdown、Artifact GC 和其他 maintenance 写操作属于 `lens-core` 生命周期边界。`TASK-08` 仍是显式的 Task 清理操作。首批页面只显示健康、Snapshot 和有界诊断摘要，不调用未定义的维护写 API。
+- `MaintenanceController` 的 Recovery、shutdown 和定时器控制属于 `lens-core` 进程生命周期边界。`TASK-08` 仍是显式单 Task 清理操作。手动执行一次 purge/GC 周期必须走 [frontend-api-requirements.md](./frontend-api-requirements.md) 第 9.4 节的 `MAINT-01` 目标合同；后端采用前 UI 显示 required Route 并接受 `ROUTE_NOT_FOUND`。
 - Tauri/TUI 只使用当前定义的本地能力，例如打开 Pair 或 Config 文件。它们不根据内部方法名猜测 HTTP Route 或 shell 维护命令。
 - Executive Snapshot、Agent IR、Prepared Model Attempt、Cache Plan 和 AgentOps 属于内核派生视图、preparation 或诊断。首批页面不为这些对象建立直接业务页面。
 - Result 的 `artifact_ids` 用于定位 Artifact。客户端从 Artifact GET 响应头读取长度、媒体类型、ETag 和 Range 信息，不增加独立 metadata API。
@@ -306,7 +306,7 @@ Tauri 原生 `wgpu` 表面属于后续原型。只有在 WebView 合成路径无
 
 ### 8.3 页面边界
 
-第一批页面按 API 领域划分。首批页面不包含 Executive/AgentOps 内部诊断页，也不包含独立的维护控制页。
+WebUI 使用持久 Workspace -> Task -> Session rail 和 Harness-first 对话工作台。首屏是 New Task 或当前 Session 的对话，Run/Step/Call/审批/错误状态进入对话时间线，Session runtime、Context、Agents/Subagents、Runs 和 Calls 由右侧 Inspector 提供；Files 由 Workspace 入口提供。完整领域页面按 API 边界划分并进入二级 Control Center，模型、能力、集成和日志进入 Settings；Executive Snapshot、Agent IR、Prepared Model Attempt 和 Cache Plan 仍不建立直接业务页面。AgentOps 只使用 CORE-23 的有界记录分页。
 
 - Dashboard：health、ready、Snapshot 摘要和 attention。
 - Tasks：Task 列表、详情、创建、归档、恢复和清理。页面不提供 Task 重命名或原地配置更新。
@@ -314,6 +314,9 @@ Tauri 原生 `wgpu` 表面属于后续原型。只有在 WebView 合成路径无
 - Calls：`WAITING_USER`、`WAITING_REVIEW` 和执行结果。
 - History：Run、Step、ModelAttempt、Partition 和 Call 分页。
 - Context：可见性、重排、Override、Preview、Compaction 和 Fork。
+- Results：Result detail、批量读取、Context include 和 Artifact GET/Range。
+- Runtime：连接事实、CORE-19 至 CORE-23 有界诊断、attention 队列和 MAINT-01 显式维护周期。
+- APIs：80 条已注册 Route reference、MAINT-01 required 标记和按领域的 Route Console。
 - Config：validate、CAS 更新、热加载和 `pending_restart`。
 - Pair：设备白名单状态、`client_id`、人工重新验证和连接诊断。页面不调用 Pair 管理 API。
 

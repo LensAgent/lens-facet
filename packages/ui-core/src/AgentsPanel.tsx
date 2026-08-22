@@ -2,13 +2,14 @@ import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } f
 import type { AgentSummary, CapabilityAssignmentSummary, LoadedCapabilitySummary, Page } from '@lens/contracts-types'
 import { connectionStore, queryKeys } from '@lens/domain'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bot, RefreshCw } from 'lucide-react'
+import { Bot, Plus, RefreshCw } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useStore } from 'zustand'
 import { ErrorDetail } from './RouteRunner.js'
 
 /**
- * Agents & Subagents viewer, with real Capability editing (Phase 6.3).
+ * Session-scoped Agents & Subagents viewer, with real Capability editing.
+ * `taskId` is a compatibility scope until the Session Agent route is available.
  *
  * List: `TASK-04` with no `parent_agent_id` query param returns **all** Agents in
  * the Task (root and sub), not just roots — confirmed in
@@ -62,7 +63,7 @@ export function AgentsPanel({ client, taskId }: { readonly client: LensApiClient
       <div className="context-panel__list">
         {query.isPending && <div className="empty-state">Loading agents…</div>}
         {query.error !== null && <ErrorDetail error={normalizeError(query.error)} />}
-        {!query.isPending && agents.length === 0 && <div className="empty-state">No Agents in this task yet.</div>}
+        {!query.isPending && agents.length === 0 && <div className="empty-state">No Agents in this Session yet.</div>}
         <ul className="context-item-list agent-tree">
           <AgentTreeLevel byParent={byParent} parentId={null} selectedId={selectedId} onSelect={setSelectedId} />
         </ul>
@@ -70,9 +71,71 @@ export function AgentsPanel({ client, taskId }: { readonly client: LensApiClient
       <div className="context-panel__detail">
         {selected === null
           ? <div className="empty-state">Select an Agent to view its details and Capabilities.</div>
-          : <AgentDetailView key={selected.agent_id} client={client} agent={selected} />}
+          : (
+            <div className="session-agent-management">
+              <AgentDetailView key={selected.agent_id} client={client} agent={selected} />
+              <SubagentCreatePanel client={client} parentAgentId={selected.agent_id} />
+            </div>
+          )}
       </div>
     </div>
+  )
+}
+
+function SubagentCreatePanel({ client, parentAgentId }: { readonly client: LensApiClient; readonly parentAgentId: string }) {
+  const queryClient = useQueryClient()
+  const [name, setName] = useState('')
+  const [forkContext, setForkContext] = useState<'none' | 'compact' | 'full'>('none')
+  const [initialMessage, setInitialMessage] = useState('')
+  const create = useMutation({
+    mutationFn: async () => client.request({
+      route: requireRoute('CORE-10'),
+      path: { agent_id: parentAgentId },
+      body: {
+        name: name.trim(),
+        fork_context: forkContext,
+        ...(forkContext === 'none' && initialMessage.trim().length > 0 ? { initial_message: initialMessage.trim() } : {})
+      },
+      idempotencyKey: crypto.randomUUID()
+    }),
+    onSuccess: () => {
+      setName('')
+      setInitialMessage('')
+      void queryClient.invalidateQueries()
+    }
+  })
+
+  return (
+    <section className="session-agent-create">
+      <header>
+        <div>
+          <strong>Create Subagent</strong>
+          <p>Attach a child Agent to the selected Session.</p>
+        </div>
+      </header>
+      <form className="inline-form" onSubmit={(event) => {
+        event.preventDefault()
+        if (name.trim().length === 0 || create.isPending) return
+        create.mutate()
+      }}>
+        <label><span>Name</span><input required value={name} onChange={(event) => setName(event.target.value)} /></label>
+        <label>
+          <span>Fork context</span>
+          <select value={forkContext} onChange={(event) => setForkContext(event.target.value as typeof forkContext)}>
+            <option value="none">None</option>
+            <option value="compact">Compact</option>
+            <option value="full">Full</option>
+          </select>
+        </label>
+        {forkContext === 'none' && <label><span>Initial message</span><textarea rows={2} value={initialMessage} onChange={(event) => setInitialMessage(event.target.value)} /></label>}
+        <div className="action-row">
+          <button className="button button--primary" disabled={create.isPending || name.trim().length === 0} type="submit">
+            <Plus size={14} /> {create.isPending ? 'Creating...' : 'Create Subagent'}
+          </button>
+        </div>
+      </form>
+      {create.error !== null && <ErrorDetail error={normalizeError(create.error)} />}
+    </section>
   )
 }
 

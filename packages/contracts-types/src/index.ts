@@ -1,9 +1,11 @@
 export const CONTRACT_METADATA = Object.freeze({
   source_repository: 'LensAgent/lens-core',
-  source_commit: '0631371df6ed4635a1bd503c04a0ebb56f3e05ea',
-  generated_at: '2026-08-13T00:00:00Z',
+  source_commit: 'c6eb3295ac87cf4c568e611d0f671f9e9a0ba37e',
+  generated_at: '2026-08-22T00:00:00Z',
   contract_version: 'frontend-http-v1',
-  explicit_route_count: 77,
+  explicit_route_count: 80,
+  required_route_count: 1,
+  total_route_count: 81,
   error_code_count: 82
 })
 

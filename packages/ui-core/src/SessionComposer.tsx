@@ -196,10 +196,8 @@ export function SessionComposer({
   return (
     <div className="session-landing">
       <div className="session-landing__mark">LF</div>
-      <h1>
-        Ask Lens Agent <span className="session-landing__badge">Preview</span>
-      </h1>
-      <p>Start a new task below. Type <code>/</code> for commands (model, provider, task).</p>
+      <h1>New task</h1>
+      <p>Start a Session in the selected Workspace.</p>
       <div className="composer-pills-row">
         <button type="button" className="composer-pill" onClick={onOpenWorkspace} title={workspaceScopePath.length > 0 ? `Workspace folder: ${workspaceScopePath}` : 'Browse the workspace'}>
           <FolderTree size={14} /> {workspaceScopePath.length > 0 ? workspaceLabel(workspaceScopePath) : 'Open Workspace'}

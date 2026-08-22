@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest'
+import { CONTRACT_METADATA, ERROR_CODES } from '@lens/contracts-types'
 import { ROUTES } from './routes.js'
 
 describe('Route Catalog', () => {
-  it('contains every explicit frontend Route exactly once', () => {
-    expect(ROUTES).toHaveLength(80)
-    expect(new Set(ROUTES.map((route) => route.id)).size).toBe(80)
-    expect(new Set(ROUTES.map((route) => `${route.method} ${route.path}`)).size).toBe(80)
+  it('contains every registered and required frontend Route exactly once', () => {
+    expect(ROUTES).toHaveLength(CONTRACT_METADATA.total_route_count)
+    expect(new Set(ROUTES.map((route) => route.id)).size).toBe(ROUTES.length)
+    expect(new Set(ROUTES.map((route) => `${route.method} ${route.path}`)).size).toBe(ROUTES.length)
+    expect(ROUTES.filter((route) => route.availability === 'registered')).toHaveLength(80)
+    expect(CONTRACT_METADATA.explicit_route_count).toBe(80)
+    expect(CONTRACT_METADATA.required_route_count).toBe(
+      ROUTES.filter((route) => route.availability === 'required').length
+    )
+    expect(CONTRACT_METADATA.error_code_count).toBe(ERROR_CODES.length)
   })
 
   it('marks only the five server-enforced idempotent mutations', () => {
