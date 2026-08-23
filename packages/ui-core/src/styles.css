@@ -3711,6 +3711,11 @@ pre {
   text-align: center;
 }
 
+.chat-history-top {
+  display: flex;
+  justify-content: center;
+}
+
 .trace-view,
 .session-record-view {
   height: 100%;

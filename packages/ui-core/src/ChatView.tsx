@@ -16,10 +16,12 @@ import {
 } from '@lens/contracts-types'
 import { connectionStore, queryKeys, streamBufferStore, type StreamBufferSnapshot } from '@lens/domain'
 import { ActionIcon, Badge, Button, Code, Loader, Textarea, Tooltip } from '@mantine/core'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowUp, Ban, Check, CircleAlert, RotateCcw, Wrench, X } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type UIEvent } from 'react'
 import { useStore } from 'zustand'
+import { batchMessageIds, CHAT_CONTEXT_PAGE_SIZE, orderContextPagesAscending } from './chat-history.js'
+import { isNearBottom } from './chat-scroll.js'
 import { getDraft, setDraft } from './draft-store.js'
 import { usePreferences, shouldSubmitOnEnter } from './local-preferences.js'
 import { compactId } from './OperationsPrimitives.js'
@@ -42,6 +44,13 @@ export type CallActionRoute = 'CALL-04' | 'CALL-05' | 'CALL-06' | 'CALL-07'
  * only while its own version counter is ahead of zero, and is dropped as soon as the
  * committed Message appears in the Context list. SSE is never treated as a source of
  * truth for the final message (`frontend-api-requirements.md` §6.2-6.3).
+ *
+ * History window (2026-08-24): the Context list is read `direction: 'backward'`
+ * (`CHAT_CONTEXT_PAGE_SIZE` items per page), so the newest messages always load;
+ * "Load earlier messages" follows `next_cursor` further into the past and keeps the
+ * reader's scroll anchor instead of jumping. New incoming messages and live output
+ * stick the view to the bottom only while the reader is already near it
+ * (`chat-scroll.ts`).
  *
  * "/" command menu (2026-08-17): `/agent` switches which Agent/Subagent in this Task
  * the view is showing (there is no "current model" to switch here — `model_reference`
@@ -139,39 +148,55 @@ export function ChatView({
   const liveText = liveBuffer !== null && liveBuffer.version > 0 ? liveBuffer.text : (stepOutput?.text ?? '')
   const showStreamingIndicator = runIsActive
 
-  const contextQuery = useQuery({
-    queryKey: queryKeys.route(identity, 'CTX-01', { agent_id: agentId }, { limit: 100, direction: 'forward' }),
-    queryFn: async ({ signal }) => client.request<Page<ContextItemSummary>>({
+  const contextQuery = useInfiniteQuery({
+    queryKey: queryKeys.route(identity, 'CTX-01', { agent_id: agentId }, { limit: CHAT_CONTEXT_PAGE_SIZE, direction: 'backward' }),
+    queryFn: async ({ pageParam, signal }) => client.request<Page<ContextItemSummary>>({
       route: requireRoute('CTX-01'),
       path: { agent_id: agentId },
-      query: { limit: 100, direction: 'forward' },
+      query: {
+        limit: CHAT_CONTEXT_PAGE_SIZE,
+        direction: 'backward',
+        ...(pageParam === undefined ? {} : { cursor: pageParam })
+      },
       signal
     }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.data.next_cursor ?? undefined,
     enabled: synced,
     meta: { readRoute: `/api/v1/agents/${agentId}/context` }
   })
 
   const messageItems = useMemo(
-    () => (contextQuery.data?.data.items ?? []).filter((item) => item.kind === 'message' && item.visible),
+    () => orderContextPagesAscending((contextQuery.data?.pages ?? []).map((page) => page.data))
+      .filter((item) => item.kind === 'message' && item.visible),
     [contextQuery.data]
   )
-  const messageIds = useMemo(() => messageItems.map((item) => item.source_id), [messageItems])
+  const messageIdBatches = useMemo(() => batchMessageIds(messageItems.map((item) => item.source_id)), [messageItems])
+  const messageIds = useMemo(() => messageIdBatches.flat(), [messageIdBatches])
 
   const messagesQuery = useQuery({
     queryKey: queryKeys.route(identity, 'CORE-06', {}, { message_ids: messageIds }),
-    queryFn: async ({ signal }) => client.request<BatchReadResponse<MessageDocument>>({
-      route: requireRoute('CORE-06'),
-      body: { message_ids: messageIds },
-      signal
-    }),
+    queryFn: async ({ signal }) => {
+      const messages: MessageDocument[] = []
+      for (const batch of messageIdBatches) {
+        const response = await client.request<BatchReadResponse<MessageDocument>>({
+          route: requireRoute('CORE-06'),
+          body: { message_ids: batch },
+          signal
+        })
+        messages.push(...response.data.items)
+      }
+      return messages
+    },
     enabled: synced && messageIds.length > 0
   })
 
   const messageById = useMemo(() => {
     const map = new Map<string, MessageDocument>()
-    for (const message of messagesQuery.data?.data.items ?? []) map.set(message.message_id, message)
+    for (const message of messagesQuery.data ?? []) map.set(message.message_id, message)
     return map
   }, [messagesQuery.data])
+  const messagesPending = messageIds.length > 0 && messagesQuery.isPending
 
   const [text, setTextState] = useState(() => getDraft(agentId))
   const setText = (value: string): void => {
@@ -261,6 +286,49 @@ export function ChatView({
     }
   })
 
+  const messagesRef = useRef<HTMLDivElement | null>(null)
+  const stickToBottomRef = useRef(true)
+  const prependAnchorRef = useRef<{ readonly pageCount: number; readonly scrollHeight: number; readonly scrollTop: number } | null>(null)
+
+  const handleMessagesScroll = (event: UIEvent<HTMLDivElement>): void => {
+    const element = event.currentTarget
+    stickToBottomRef.current = isNearBottom(element.scrollTop, element.clientHeight, element.scrollHeight)
+  }
+
+  const loadEarlierMessages = (): void => {
+    const element = messagesRef.current
+    stickToBottomRef.current = false
+    if (element !== null) {
+      prependAnchorRef.current = {
+        pageCount: contextQuery.data?.pages.length ?? 0,
+        scrollHeight: element.scrollHeight,
+        scrollTop: element.scrollTop
+      }
+    }
+    void contextQuery.fetchNextPage().then((result) => {
+      if (result.isError) prependAnchorRef.current = null
+    })
+  }
+
+  // Scroll management: a prepended older page keeps the reader's viewport anchor
+  // (page-count guard so a concurrent stream tick can't consume the anchor);
+  // otherwise the view sticks to the bottom only while the reader is near it.
+  // Plain `scrollTop` writes are instant, so reduced-motion needs no extra branch.
+  useLayoutEffect(() => {
+    const element = messagesRef.current
+    if (element === null) return
+    const anchor = prependAnchorRef.current
+    if (anchor !== null) {
+      const pageCount = contextQuery.data?.pages.length ?? 0
+      if (pageCount > anchor.pageCount && !messagesPending) {
+        prependAnchorRef.current = null
+        element.scrollTop = Math.max(0, element.scrollHeight - anchor.scrollHeight + anchor.scrollTop)
+      }
+      return
+    }
+    if (stickToBottomRef.current) element.scrollTop = element.scrollHeight
+  }, [messageItems, messageById, messagesPending, liveText, showStreamingIndicator, contextQuery.data])
+
   const loadError = firstError(
     agentQuery.error,
     recentRunsQuery.error,
@@ -291,8 +359,20 @@ export function ChatView({
         }}
         run={trackedRun}
       />
-      <div className="chat-view__messages" aria-live="polite">
+      <div ref={messagesRef} className="chat-view__messages" aria-live="polite" onScroll={handleMessagesScroll}>
         {contextQuery.isPending && <LoadingState>Loading messages…</LoadingState>}
+        {contextQuery.hasNextPage && (
+          <div className="chat-history-top">
+            <Button
+              loading={contextQuery.isFetchingNextPage}
+              onClick={loadEarlierMessages}
+              size="compact-xs"
+              variant="subtle"
+            >
+              Load earlier messages
+            </Button>
+          </div>
+        )}
         {!contextQuery.isPending && messageItems.length === 0 && !showStreamingIndicator && (
           <EmptyState>No messages yet.</EmptyState>
         )}
