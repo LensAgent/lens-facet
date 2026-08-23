@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tan
 import { RefreshCw } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useStore } from 'zustand'
+import { EmptyState, LoadingState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
 
 export function requireRoute(id: string): RouteDefinition {
@@ -80,14 +81,14 @@ export function QueryCard<T>({
           </ActionIcon>
         </Tooltip>
       </header>
-      {query.isPending && <div className="empty-state">Loading…</div>}
+      {query.isPending && <LoadingState>Loading…</LoadingState>}
       {query.error !== null && <ErrorDetail error={normalizeError(query.error)} />}
       {query.data !== undefined && (
         children === undefined
           ? <pre className="operation-data">{JSON.stringify(query.data.data, null, 2)}</pre>
           : children(query.data.data)
       )}
-      {!query.isPending && query.error === null && query.data === undefined && <div className="empty-state">Idle.</div>}
+      {!query.isPending && query.error === null && query.data === undefined && <EmptyState>Idle.</EmptyState>}
     </section>
   )
 }
@@ -111,7 +112,7 @@ export function SelectionList<T>({
 }) {
   return (
     <div className="selection-list" role="listbox" aria-label={title}>
-      {items.length === 0 && <div className="empty-state">{emptyLabel}</div>}
+      {items.length === 0 && <EmptyState>{emptyLabel}</EmptyState>}
       {items.map((item) => {
         const id = getId(item)
         return (

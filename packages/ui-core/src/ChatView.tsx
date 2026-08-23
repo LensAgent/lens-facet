@@ -23,6 +23,7 @@ import { useStore } from 'zustand'
 import { getDraft, setDraft } from './draft-store.js'
 import { usePreferences, shouldSubmitOnEnter } from './local-preferences.js'
 import { compactId } from './OperationsPrimitives.js'
+import { Disclosure, EmptyState, LoadingState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { useSlashCommand, type SlashCategoryConfig, type SlashTopCommandConfig } from './slash-command.js'
 import { SlashMenu } from './SlashMenu.js'
@@ -323,9 +324,9 @@ export function ChatView({
         run={trackedRun}
       />
       <div className="chat-view__messages" aria-live="polite">
-        {contextQuery.isPending && <div className="empty-state">Loading messages…</div>}
+        {contextQuery.isPending && <LoadingState>Loading messages…</LoadingState>}
         {!contextQuery.isPending && messageItems.length === 0 && !showStreamingIndicator && (
-          <div className="empty-state">No messages yet.</div>
+          <EmptyState>No messages yet.</EmptyState>
         )}
         {messageItems.map((item) => {
           const message = messageById.get(item.source_id)
@@ -349,10 +350,9 @@ export function ChatView({
             <span className="chat-message__role"><Loader size="xs" /> Assistant</span>
             <p>{liveText.length === 0 ? 'Thinking…' : liveText}</p>
             {liveBuffer?.thinking !== undefined && liveBuffer.thinking.length > 0 && (
-              <details className="chat-message__thinking">
-                <summary>Thinking</summary>
+              <Disclosure label="Thinking">
                 <p>{liveBuffer.thinking}</p>
-              </details>
+              </Disclosure>
             )}
           </div>
         )}
@@ -365,11 +365,11 @@ export function ChatView({
       {compact.error !== null && <ErrorDetail error={normalizeError(compact.error)} />}
       {runAction.error !== null && <ErrorDetail error={normalizeError(runAction.error)} />}
       {callAction.error !== null && <ErrorDetail error={normalizeError(callAction.error)} />}
-      {compact.isPending && <div className="empty-state">Compacting context…</div>}
+      {compact.isPending && <LoadingState>Compacting context…</LoadingState>}
       {compact.isSuccess && (
-        <div className="empty-state">
+        <EmptyState>
           {compact.data.changed ? 'Context compacted — older messages were summarized.' : 'Nothing to compact — context already fits.'}
-        </div>
+        </EmptyState>
       )}
 
       <div className="composer-wrap composer-wrap--chat">
@@ -513,10 +513,9 @@ export function CallTimelineItem({
       )}
       {terminal && call.error_code !== null && <p className="call-timeline-item__error"><CircleAlert size={14} /> {call.error_code}</p>}
       {terminal && call.outcome_unknown && <p className="call-timeline-item__error"><CircleAlert size={14} /> The final side effect outcome is unknown.</p>}
-      <details className="call-timeline-item__details">
-        <summary>Call facts</summary>
+      <Disclosure label="Call facts">
         <code>step {call.step_id ?? '—'} · attempt {call.attempt_id ?? '—'}</code>
-      </details>
+      </Disclosure>
     </article>
   )
 }

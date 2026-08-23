@@ -1,9 +1,10 @@
 import { connectionStore } from '@lens/domain'
-import { Button, Tabs, UnstyledButton } from '@mantine/core'
+import { Badge, Button, Tabs, UnstyledButton } from '@mantine/core'
 import { RefreshCw, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useStore } from 'zustand'
 import { JsonView } from './JsonView.js'
+import { EmptyState, MethodBadge, StatusBadge, type StatusTone } from './presentation.js'
 
 type LogsTab = 'requests' | 'events'
 
@@ -52,7 +53,7 @@ function RequestLogTab() {
       </div>
       <div className="log-split">
         <div className="log-list">
-          {logs.length === 0 && <div className="empty-state">No requests recorded yet.</div>}
+          {logs.length === 0 && <EmptyState>No requests recorded yet.</EmptyState>}
           {logs.map((log, index) => (
             <UnstyledButton
               key={log.id}
@@ -60,15 +61,15 @@ function RequestLogTab() {
               className={index === selected ? 'log-row is-active' : 'log-row'}
               onClick={() => setSelected(index)}
             >
-              <span className={`method method--${log.method.toLowerCase()}`}>{log.method}</span>
+              <MethodBadge method={log.method} />
               <strong>{log.routeId}</strong>
-              <span className={`request-state request-state--${log.state}`}>{log.status ?? log.state}</span>
+              <StatusBadge tone={requestStateTone(log.state)}>{log.status ?? log.state}</StatusBadge>
               <time>{log.durationMs === null ? '—' : `${log.durationMs.toFixed(1)} ms`}</time>
             </UnstyledButton>
           ))}
         </div>
         <div className="request-inspector">
-          {current === undefined ? <div className="empty-state">Select a request.</div> : (
+          {current === undefined ? <EmptyState>Select a request.</EmptyState> : (
             <>
               <div className="request-inspector__meta"><code>{current.method} {current.path}</code><span>{current.startedAt}</span></div>
               <JsonView value={current.request} label="Request" />
@@ -94,7 +95,7 @@ function EventLogTab() {
       </div>
       <div className="log-split">
         <div className="log-list">
-          {events.length === 0 && <div className="empty-state">No SSE events received yet.</div>}
+          {events.length === 0 && <EmptyState>No SSE events received yet.</EmptyState>}
           {events.map((event, index) => (
             <UnstyledButton
               key={`${event.subscription_id}:${event.sequence}`}
@@ -102,7 +103,7 @@ function EventLogTab() {
               className={index === selected ? 'log-row is-active' : 'log-row'}
               onClick={() => setSelected(index)}
             >
-              <span className={`event-kind event-kind--${event.kind.replace('.', '-')}`}>{event.kind}</span>
+              <Badge color={event.kind === 'attention.required' ? 'yellow' : 'blue'} size="sm" variant="light">{event.kind}</Badge>
               <strong>
                 {event.kind === 'runtime.notice' || event.kind === 'attention.required' ? event.code : `revision ${event.state_revision}`}
               </strong>
@@ -115,4 +116,11 @@ function EventLogTab() {
       </div>
     </>
   )
+}
+
+function requestStateTone(state: string): StatusTone {
+  if (state === 'success') return 'success'
+  if (state === 'pending') return 'warning'
+  if (state === 'error' || state === 'cancelled') return 'danger'
+  return 'neutral'
 }

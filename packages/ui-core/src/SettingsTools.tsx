@@ -2,6 +2,7 @@ import { LensApiError, type LensApiClient } from '@lens/api-client'
 import { Badge, Code, Table, Tabs, Tooltip } from '@mantine/core'
 import { useState } from 'react'
 import { useCapabilityCatalog } from './capability-catalog.js'
+import { EmptyState, LoadingState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
 
 type ToolsTab = 'overview' | 'list'
@@ -44,10 +45,10 @@ export function SettingsTools({ client }: { readonly client: LensApiClient }) {
         </Tabs.List>
       </Tabs>
 
-      {query.isPending && <div className="empty-state">Loading tools…</div>}
+      {query.isPending && <LoadingState>Loading tools…</LoadingState>}
       {query.error !== null && <ErrorDetail error={normalizeError(query.error)} />}
       {!query.isPending && query.error === null && items.length === 0 && (
-        <div className="empty-state">No tools are registered.</div>
+        <EmptyState>No tools are registered.</EmptyState>
       )}
 
       {tab === 'overview' && items.map((item) => (

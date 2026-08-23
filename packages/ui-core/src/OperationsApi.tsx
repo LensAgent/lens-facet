@@ -1,6 +1,5 @@
-import { UiSelect } from './controls.js'
 import type { LensApiClient, RouteArea } from '@lens/api-client'
-import { Tabs } from '@mantine/core'
+import { NativeSelect, Tabs } from '@mantine/core'
 import { BookOpen, TerminalSquare } from 'lucide-react'
 import { useState } from 'react'
 import { ReferencePage } from './ReferencePage.js'
@@ -28,9 +27,9 @@ export function OperationsApi({ client }: { readonly client: LensApiClient }) {
       {tab === 'reference' ? <ReferencePage /> : (
         <>
           <label className="area-selector"><span>Route area</span>
-            <UiSelect onChange={(event) => setArea(event.target.value as RouteArea)} value={area}>
+            <NativeSelect onChange={(event) => setArea(event.target.value as RouteArea)} value={area}>
               {AREAS.map((item) => <option key={item} value={item}>{item}</option>)}
-            </UiSelect>
+            </NativeSelect>
           </label>
           <RouteWorkbench area={area} client={client} />
         </>

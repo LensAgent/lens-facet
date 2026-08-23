@@ -1,11 +1,11 @@
-import { UiButton, UiInput, UiTextarea } from './controls.js'
 import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
 import type { ConfigDocument, ValidateConfigResponse } from '@lens/contracts-types'
-import { ActionIcon, Tooltip } from '@mantine/core'
+import { ActionIcon, Button, Input, Textarea, Tooltip } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { Plus, Trash2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
+import { LoadingState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
 
 const CONFIG_QUERY_KEY = ['lens-settings', 'config']
@@ -76,7 +76,7 @@ export function SettingsIntegrations({ client }: { readonly client: LensApiClien
     meta: { readRoute: '/api/v1/config' }
   })
 
-  if (configQuery.isPending) return <div className="empty-state">Loading configuration…</div>
+  if (configQuery.isPending) return <LoadingState>Loading configuration…</LoadingState>
   if (configQuery.error) return <ErrorDetail error={normalizeError(configQuery.error)} />
 
   const document = configQuery.data.data
@@ -164,24 +164,24 @@ function McpServerCard({
       </header>
       <label>
         <span>Endpoint</span>
-        <UiInput value={endpoint} placeholder="https://mcp.example.com/mcp" onChange={(event) => setEndpoint(event.target.value)} />
+        <Input value={endpoint} placeholder="https://mcp.example.com/mcp" onChange={(event) => setEndpoint(event.target.value)} />
       </label>
       <label>
         <span>Timeout (ms, empty = default)</span>
-        <UiInput type="number" min={1} value={timeoutMs} onChange={(event) => setTimeoutMs(event.target.value)} />
+        <Input type="number" min={1} value={timeoutMs} onChange={(event) => setTimeoutMs(event.target.value)} />
       </label>
       <label>
         <span>Output limit (bytes, empty = default)</span>
-        <UiInput type="number" min={1} value={outputLimitBytes} onChange={(event) => setOutputLimitBytes(event.target.value)} />
+        <Input type="number" min={1} value={outputLimitBytes} onChange={(event) => setOutputLimitBytes(event.target.value)} />
       </label>
       <HeaderListEditor headers={headers} onChange={setHeaders} />
       <div className="action-row">
-        <UiButton type="button" variant="filled" disabled={!changed || invalid || apply.isPending} onClick={() => apply.mutate()}>
+        <Button type="button" variant="filled" disabled={!changed || invalid || apply.isPending} onClick={() => apply.mutate()}>
           {apply.isPending ? 'Applying…' : 'Apply'}
-        </UiButton>
-        <UiButton type="button" variant="default" disabled={remove.isPending} onClick={() => remove.mutate()}>
+        </Button>
+        <Button type="button" variant="default" disabled={remove.isPending} onClick={() => remove.mutate()}>
           <Trash2 size={14} /> Remove server
-        </UiButton>
+        </Button>
       </div>
       {apply.error !== null && <ErrorDetail error={normalizeError(apply.error)} />}
       {remove.error !== null && <ErrorDetail error={normalizeError(remove.error)} />}
@@ -203,12 +203,12 @@ function HeaderListEditor({
       <div className="settings-header-list">
         {headers.map((header, index) => (
           <div key={index} className="settings-header-list__row">
-            <UiInput
+            <Input
               value={header.name}
               placeholder="Header name (e.g. Authorization)"
               onChange={(event) => onChange(headers.map((entry, entryIndex) => (entryIndex === index ? { ...entry, name: event.target.value } : entry)))}
             />
-            <UiInput
+            <Input
               value={header.envName}
               placeholder="Environment variable (e.g. MCP_AUTH_TOKEN)"
               onChange={(event) => onChange(headers.map((entry, entryIndex) => (entryIndex === index ? { ...entry, envName: event.target.value } : entry)))}
@@ -220,9 +220,9 @@ function HeaderListEditor({
             </Tooltip>
           </div>
         ))}
-        <UiButton type="button" variant="default" onClick={() => onChange([...headers, { name: '', envName: '' }])}>
+        <Button type="button" variant="default" onClick={() => onChange([...headers, { name: '', envName: '' }])}>
           <Plus size={14} /> Add header
-        </UiButton>
+        </Button>
       </div>
     </label>
   )
@@ -259,21 +259,21 @@ function AddMcpServerForm({
       <header><strong>Add MCP server</strong></header>
       <label>
         <span>Server ID</span>
-        <UiInput value={id} placeholder="e.g. search-tools" onChange={(event) => setId(event.target.value)} />
+        <Input value={id} placeholder="e.g. search-tools" onChange={(event) => setId(event.target.value)} />
       </label>
       <label>
         <span>Endpoint</span>
-        <UiInput value={endpoint} placeholder="https://mcp.example.com/mcp" onChange={(event) => setEndpoint(event.target.value)} />
+        <Input value={endpoint} placeholder="https://mcp.example.com/mcp" onChange={(event) => setEndpoint(event.target.value)} />
       </label>
       <div className="action-row">
-        <UiButton
+        <Button
           type="button"
           variant="filled"
           disabled={id.trim().length === 0 || endpoint.trim().length === 0 || create.isPending}
           onClick={() => create.mutate()}
         >
           <Plus size={14} /> {create.isPending ? 'Adding…' : 'Add server'}
-        </UiButton>
+        </Button>
       </div>
       {create.error !== null && <ErrorDetail error={normalizeError(create.error)} />}
     </div>
@@ -337,27 +337,27 @@ function LspServerCard({
       </header>
       <label>
         <span>Command</span>
-        <UiInput value={command} placeholder="typescript-language-server" onChange={(event) => setCommand(event.target.value)} />
+        <Input value={command} placeholder="typescript-language-server" onChange={(event) => setCommand(event.target.value)} />
       </label>
       <label>
         <span>Args (one per line)</span>
-        <UiTextarea rows={3} value={args} placeholder={'--stdio'} onChange={(event) => setArgs(event.target.value)} />
+        <Textarea rows={3} value={args} placeholder={'--stdio'} onChange={(event) => setArgs(event.target.value)} />
       </label>
       <label>
         <span>Workspace (empty = default)</span>
-        <UiInput value={workspace} onChange={(event) => setWorkspace(event.target.value)} />
+        <Input value={workspace} onChange={(event) => setWorkspace(event.target.value)} />
       </label>
       <label>
         <span>Max frame bytes (empty = default)</span>
-        <UiInput type="number" min={1024} value={maxFrameBytes} onChange={(event) => setMaxFrameBytes(event.target.value)} />
+        <Input type="number" min={1024} value={maxFrameBytes} onChange={(event) => setMaxFrameBytes(event.target.value)} />
       </label>
       <label>
         <span>Max buffer bytes (empty = default)</span>
-        <UiInput type="number" min={4096} value={maxBufferBytes} onChange={(event) => setMaxBufferBytes(event.target.value)} />
+        <Input type="number" min={4096} value={maxBufferBytes} onChange={(event) => setMaxBufferBytes(event.target.value)} />
       </label>
       <label>
         <span>Initialization options (raw JSON, empty = unset)</span>
-        <UiTextarea
+        <Textarea
           rows={4}
           value={initializationOptions}
           placeholder={'{\n  "key": "value"\n}'}
@@ -365,12 +365,12 @@ function LspServerCard({
         />
       </label>
       <div className="action-row">
-        <UiButton type="button" variant="filled" disabled={!changed || invalid || apply.isPending} onClick={() => apply.mutate()}>
+        <Button type="button" variant="filled" disabled={!changed || invalid || apply.isPending} onClick={() => apply.mutate()}>
           {apply.isPending ? 'Applying…' : 'Apply'}
-        </UiButton>
-        <UiButton type="button" variant="default" disabled={remove.isPending} onClick={() => remove.mutate()}>
+        </Button>
+        <Button type="button" variant="default" disabled={remove.isPending} onClick={() => remove.mutate()}>
           <Trash2 size={14} /> Remove server
-        </UiButton>
+        </Button>
       </div>
       {apply.error !== null && <ErrorDetail error={normalizeError(apply.error)} />}
       {remove.error !== null && <ErrorDetail error={normalizeError(remove.error)} />}
@@ -412,21 +412,21 @@ function AddLspServerForm({
       <header><strong>Add LSP server</strong></header>
       <label>
         <span>Server ID</span>
-        <UiInput value={id} placeholder="e.g. typescript" onChange={(event) => setId(event.target.value)} />
+        <Input value={id} placeholder="e.g. typescript" onChange={(event) => setId(event.target.value)} />
       </label>
       <label>
         <span>Command</span>
-        <UiInput value={command} placeholder="typescript-language-server" onChange={(event) => setCommand(event.target.value)} />
+        <Input value={command} placeholder="typescript-language-server" onChange={(event) => setCommand(event.target.value)} />
       </label>
       <div className="action-row">
-        <UiButton
+        <Button
           type="button"
           variant="filled"
           disabled={id.trim().length === 0 || command.trim().length === 0 || create.isPending}
           onClick={() => create.mutate()}
         >
           <Plus size={14} /> {create.isPending ? 'Adding…' : 'Add server'}
-        </UiButton>
+        </Button>
       </div>
       {create.error !== null && <ErrorDetail error={normalizeError(create.error)} />}
     </div>

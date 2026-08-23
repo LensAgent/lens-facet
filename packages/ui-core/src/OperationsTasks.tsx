@@ -1,8 +1,9 @@
-import { UiButton, UiInput, UiSelect } from './controls.js'
 import type { LensApiClient } from '@lens/api-client'
 import type { AgentSummary, Page, TaskDetail, TaskSummary } from '@lens/contracts-types'
+import { Button, Input, NativeSelect } from '@mantine/core'
 import { Archive, ArchiveRestore, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { EmptyState } from './presentation.js'
 import {
   compactId,
   fieldText,
@@ -85,18 +86,18 @@ export function OperationsTasks({
             { onSuccess: () => setTitle('') }
           )
         }}>
-          <label><span>New Task title</span><UiInput onChange={(event) => setTitle(event.target.value)} value={title} /></label>
-          <UiButton variant="filled" disabled={action.isPending || title.trim().length === 0} type="submit">
+          <label><span>New Task title</span><Input onChange={(event) => setTitle(event.target.value)} value={title} /></label>
+          <Button variant="filled" disabled={action.isPending || title.trim().length === 0} type="submit">
             <Plus size={14} /> Create
-          </UiButton>
+          </Button>
         </form>
         <div className="operation-toolbar">
           <label><span>Lifecycle</span>
-            <UiSelect onChange={(event) => setArchive(event.target.value as ArchiveFilter)} value={archive}>
+            <NativeSelect onChange={(event) => setArchive(event.target.value as ArchiveFilter)} value={archive}>
               <option value="active">Active</option>
               <option value="archived">Archived</option>
               <option value="all">All</option>
-            </UiSelect>
+            </NativeSelect>
           </label>
         </div>
         {tasksQuery.error !== null && <ErrorDetail error={normalizeError(tasksQuery.error)} />}
@@ -123,18 +124,18 @@ export function OperationsTasks({
                 <Fact label="Archived" value={value.task.archived_at === null ? 'No' : new Date(value.task.archived_at).toLocaleString()} />
               </dl>
               <label><span>Purge after (optional RFC3339 UTC)</span>
-                <UiInput onChange={(event) => setPurgeAfter(event.target.value)} placeholder="2026-09-30T00:00:00Z" value={purgeAfter} />
+                <Input onChange={(event) => setPurgeAfter(event.target.value)} placeholder="2026-09-30T00:00:00Z" value={purgeAfter} />
               </label>
               <div className="action-row">
-                <UiButton variant="default" disabled={revision === null || action.isPending || value.task.archived_at !== null} onClick={() => runAction('TASK-06')} type="button">
+                <Button variant="default" disabled={revision === null || action.isPending || value.task.archived_at !== null} onClick={() => runAction('TASK-06')} type="button">
                   <Archive size={14} /> Archive
-                </UiButton>
-                <UiButton variant="default" disabled={revision === null || action.isPending || value.task.archived_at === null} onClick={() => runAction('TASK-07')} type="button">
+                </Button>
+                <Button variant="default" disabled={revision === null || action.isPending || value.task.archived_at === null} onClick={() => runAction('TASK-07')} type="button">
                   <ArchiveRestore size={14} /> Restore
-                </UiButton>
-                <UiButton color="red" variant="light" disabled={revision === null || action.isPending} onClick={() => runAction('TASK-08', true)} type="button">
+                </Button>
+                <Button color="red" variant="light" disabled={revision === null || action.isPending} onClick={() => runAction('TASK-08', true)} type="button">
                   <Trash2 size={14} /> Purge
-                </UiButton>
+                </Button>
               </div>
               {action.error !== null && <ErrorDetail error={normalizeError(action.error)} />}
             </>
@@ -151,7 +152,7 @@ export function OperationsTasks({
                   <code>{compactId(agent.agent_id)}</code>
                 </li>
               ))}
-              {page.items.length === 0 && <li className="empty-state">No Agents in this Task.</li>}
+              {page.items.length === 0 && <li><EmptyState compact>No Agents in this Task.</EmptyState></li>}
             </ul>
           )}
         </QueryCard>

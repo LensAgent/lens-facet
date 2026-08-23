@@ -1,6 +1,6 @@
 import type { LensApiClient } from '@lens/api-client'
 import type { SessionSnapshot } from '@lens/contracts-types'
-import { Badge, Code, Loader, Tabs, Tooltip } from '@mantine/core'
+import { Badge, Code, Tabs, Tooltip } from '@mantine/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Braces, CircleDot, History, ListTree, Users, Wrench } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -8,6 +8,7 @@ import { AgentsPanel } from './AgentsPanel.js'
 import { CallTimelineItem, type CallActionRoute } from './ChatView.js'
 import { ContextPanel } from './ContextPanel.js'
 import { compactId, normalizeError, useOperationQuery, requireRoute } from './OperationsPrimitives.js'
+import { EmptyState, LoadingState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
 
 export type SessionTab = 'chat' | 'trace' | 'context' | 'agents' | 'runs' | 'calls'
@@ -54,7 +55,7 @@ export function SessionTabContent({
   if (tab === 'trace') return <TraceInspector client={client} sessionId={sessionId} />
   if (tab === 'context') {
     return activeAgentId === null
-      ? <div className="empty-state session-view-empty">Select an Agent to inspect Context.</div>
+      ? <EmptyState className="session-view-empty">Select an Agent to inspect Context.</EmptyState>
       : <ContextPanel client={client} agentId={activeAgentId} />
   }
   if (tab === 'agents') return <AgentsPanel client={client} sessionId={sessionId} />
@@ -72,7 +73,7 @@ function TraceInspector({ client, sessionId }: { readonly client: LensApiClient;
   if (query.isPending) return <InspectorLoading label="Trace" />
   if (query.error !== null) return <ErrorDetail error={normalizeError(query.error)} />
   const snapshot = query.data?.data
-  if (snapshot === undefined) return <div className="empty-state session-view-empty">Trace is unavailable.</div>
+  if (snapshot === undefined) return <EmptyState className="session-view-empty">Trace is unavailable.</EmptyState>
 
   const agents = new Map(snapshot.agents.map((agent) => [agent.agent_id, agent.name]))
   const runs = [...snapshot.runs].reverse()
@@ -92,7 +93,7 @@ function TraceInspector({ client, sessionId }: { readonly client: LensApiClient;
         </div>
       </header>
       <div className="trace-view__list">
-        {runs.length === 0 && <div className="empty-state session-view-empty">No Run activity yet.</div>}
+        {runs.length === 0 && <EmptyState className="session-view-empty">No Run activity yet.</EmptyState>}
         {runs.map((run) => {
           const runSteps = stepsByRun.get(run.run_id) ?? []
           return (
@@ -145,7 +146,7 @@ function RunsInspector({ client, sessionId }: { readonly client: LensApiClient; 
   if (query.isPending) return <InspectorLoading label="Runs" />
   if (query.error !== null) return <ErrorDetail error={normalizeError(query.error)} />
   const snapshot = query.data?.data
-  if (snapshot === undefined || snapshot.runs.length === 0) return <div className="empty-state session-view-empty">No Runs recorded for this Session.</div>
+  if (snapshot === undefined || snapshot.runs.length === 0) return <EmptyState className="session-view-empty">No Runs recorded for this Session.</EmptyState>
   const agentNames = new Map(snapshot.agents.map((agent) => [agent.agent_id, agent.name]))
   const runtimeAgents = new Map(snapshot.agent_sessions.map((runtime) => [runtime.session_id, runtime.agent_id]))
   return (
@@ -181,7 +182,7 @@ function CallsInspector({ client, sessionId }: { readonly client: LensApiClient;
         <Badge color="blue" variant="light">{calls.length} records</Badge>
       </header>
       <div className="calls-view__list">
-        {calls.length === 0 && <div className="empty-state session-view-empty">No Calls recorded for this Session.</div>}
+        {calls.length === 0 && <EmptyState className="session-view-empty">No Calls recorded for this Session.</EmptyState>}
         {calls.map((call) => <CallTimelineItem actionPending={action.isPending} call={call} key={call.call_id} onAction={(routeId, body) => action.mutate({ routeId, callId: call.call_id, body })} />)}
       </div>
       {action.error !== null && <ErrorDetail error={normalizeError(action.error)} />}
@@ -217,5 +218,5 @@ function groupBy<T>(items: readonly T[], keyOf: (item: T) => string): Map<string
 }
 
 function InspectorLoading({ label }: { readonly label: string }) {
-  return <div className="empty-state session-view-empty"><Loader size="xs" /> Loading {label}...</div>
+  return <LoadingState className="session-view-empty">Loading {label}...</LoadingState>
 }

@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Lock, RefreshCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useStore } from 'zustand'
+import { EmptyState, LoadingState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
 
 /**
@@ -51,10 +52,10 @@ export function ContextPanel({ client, agentId }: { readonly client: LensApiClie
   return (
     <div className="context-panel">
       <div className="context-panel__list">
-        {listQuery.isPending && <div className="empty-state">Loading context…</div>}
+        {listQuery.isPending && <LoadingState>Loading context…</LoadingState>}
         {listQuery.error !== null && <ErrorDetail error={normalizeError(listQuery.error)} />}
         {!listQuery.isPending && listQuery.error === null && items.length === 0 && (
-          <div className="empty-state">This task has no Context items yet.</div>
+          <EmptyState>This task has no Context items yet.</EmptyState>
         )}
         <ul className="context-item-list">
           {items.map((item) => (
@@ -63,7 +64,7 @@ export function ContextPanel({ client, agentId }: { readonly client: LensApiClie
                 className={item.context_item_id === selectedId ? 'context-item-row is-active' : 'context-item-row'}
                 onClick={() => setSelectedId(item.context_item_id)}
               >
-                <span className={`event-kind event-kind--${item.kind}`}>{item.kind}</span>
+                <Badge color="blue" size="sm" variant="light">{item.kind}</Badge>
                 <span>#{item.ordinal}</span>
                 {!item.visible && <Badge color="yellow" size="xs" variant="light">hidden</Badge>}
               </UnstyledButton>
@@ -76,7 +77,7 @@ export function ContextPanel({ client, agentId }: { readonly client: LensApiClie
       </div>
       <div className="context-panel__detail">
         {selectedId === null
-          ? <div className="empty-state">Select a Context item to view or edit it.</div>
+          ? <EmptyState>Select a Context item to view or edit it.</EmptyState>
           : <ContextItemDetailView key={selectedId} client={client} contextItemId={selectedId} />}
       </div>
     </div>
@@ -136,7 +137,7 @@ function ContextItemDetailView({
     }
   })
 
-  if (detailQuery.isPending) return <div className="empty-state">Loading item…</div>
+  if (detailQuery.isPending) return <LoadingState>Loading item…</LoadingState>
   if (detailQuery.error !== null || detail === null) {
     return <ErrorDetail error={normalizeError(detailQuery.error)} />
   }
@@ -164,7 +165,7 @@ function ContextItemDetailView({
 
       {detail.kind === 'message' && (
         <div className="context-detail__body">
-          {messageQuery.isPending && <div className="empty-state">Loading message…</div>}
+          {messageQuery.isPending && <LoadingState>Loading message…</LoadingState>}
           {messageQuery.error !== null && <ErrorDetail error={normalizeError(messageQuery.error)} />}
           {message !== null && (
             <>

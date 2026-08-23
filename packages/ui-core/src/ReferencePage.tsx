@@ -1,8 +1,9 @@
-import { UiInput, UiSelect } from './controls.js'
 import { ROUTES, type HttpMethod } from '@lens/api-client'
 import { CONTRACT_METADATA } from '@lens/contracts-types'
+import { Input, NativeSelect, Table } from '@mantine/core'
 import { Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { EmptyState, MethodBadge, StatusBadge } from './presentation.js'
 
 /**
  * API reference page — read-only list of all explicit HTTP Routes (`ROUTES` from
@@ -40,7 +41,7 @@ export function ReferencePage() {
       </header>
       <div className="reference-section">
         <div className="reference-toolbar">
-          <UiInput
+          <Input
             aria-label="Search Routes"
             className="reference-search"
             leftSection={<Search size={14} />}
@@ -49,20 +50,20 @@ export function ReferencePage() {
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
-          <UiSelect className="reference-method-filter" value={method} onChange={(event) => setMethod(event.target.value as HttpMethod | 'ALL')}>
+          <NativeSelect className="reference-method-filter" value={method} onChange={(event) => setMethod(event.target.value as HttpMethod | 'ALL')}>
             <option value="ALL">All methods</option>
             <option value="GET">GET</option>
             <option value="POST">POST</option>
             <option value="PUT">PUT</option>
             <option value="PATCH">PATCH</option>
             <option value="DELETE">DELETE</option>
-          </UiSelect>
+          </NativeSelect>
           <span className="reference-toolbar__count">
             {visible.length} / {ROUTES.length} · contract {CONTRACT_METADATA.contract_version}
           </span>
         </div>
-        <div className="reference-table-wrap">
-          <table className="reference-table">
+        <Table.ScrollContainer minWidth={704}>
+          <Table highlightOnHover stickyHeader striped withTableBorder>
             <thead>
             <tr><th>ID</th><th>Method</th><th>Path</th><th>Area</th><th>Availability</th><th>Description</th></tr>
             </thead>
@@ -70,17 +71,17 @@ export function ReferencePage() {
               {visible.map((route) => (
                 <tr key={route.id}>
                   <td><code>{route.id}</code></td>
-                  <td><span className={`method method--${route.method.toLowerCase()}`}>{route.method}</span></td>
+                  <td><MethodBadge method={route.method} /></td>
                   <td><code>{route.path}</code></td>
                   <td>{route.area}</td>
-                  <td><span className={`status-chip ${route.availability === 'registered' ? 'status-chip--ok' : 'status-chip--warning'}`}>{route.availability}</span></td>
+                  <td><StatusBadge tone={route.availability === 'registered' ? 'success' : 'warning'}>{route.availability}</StatusBadge></td>
                   <td>{route.description}</td>
                 </tr>
               ))}
             </tbody>
-          </table>
-          {visible.length === 0 && <div className="empty-state">No Routes match your search.</div>}
-        </div>
+          </Table>
+          {visible.length === 0 && <EmptyState>No Routes match your search.</EmptyState>}
+        </Table.ScrollContainer>
       </div>
     </section>
   )

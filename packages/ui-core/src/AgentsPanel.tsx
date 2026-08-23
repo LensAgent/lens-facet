@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bot, Plus, RefreshCw } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useStore } from 'zustand'
+import { EmptyState, LoadingState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
 
 /**
@@ -60,16 +61,16 @@ export function AgentsPanel({ client, sessionId }: { readonly client: LensApiCli
   return (
     <div className="context-panel">
       <div className="context-panel__list">
-        {query.isPending && <div className="empty-state">Loading agents…</div>}
+        {query.isPending && <LoadingState>Loading agents…</LoadingState>}
         {query.error !== null && <ErrorDetail error={normalizeError(query.error)} />}
-        {!query.isPending && agents.length === 0 && <div className="empty-state">No Agents in this Session yet.</div>}
+        {!query.isPending && agents.length === 0 && <EmptyState>No Agents in this Session yet.</EmptyState>}
         <ul className="context-item-list agent-tree">
           <AgentTreeLevel byParent={byParent} parentId={null} selectedId={selectedId} onSelect={setSelectedId} />
         </ul>
       </div>
       <div className="context-panel__detail">
         {selected === null
-          ? <div className="empty-state">Select an Agent to view its details and Capabilities.</div>
+          ? <EmptyState>Select an Agent to view its details and Capabilities.</EmptyState>
           : (
             <div className="session-agent-management">
               <AgentDetailView key={selected.agent_id} client={client} agent={selected} />
@@ -228,10 +229,10 @@ function AgentDetailView({ client, agent }: { readonly client: LensApiClient; re
           <Button disabled={refresh.isPending} leftSection={<RefreshCw size={14} />} loading={refresh.isPending} onClick={() => refresh.mutate()} variant="light">Refresh assignment</Button>
         </header>
         {refresh.error !== null && <ErrorDetail error={normalizeError(refresh.error)} />}
-        {(assignedQuery.isPending || loadedQuery.isPending) && <div className="empty-state">Loading capabilities…</div>}
+        {(assignedQuery.isPending || loadedQuery.isPending) && <LoadingState>Loading capabilities…</LoadingState>}
         {assignedQuery.error !== null && <ErrorDetail error={normalizeError(assignedQuery.error)} />}
         {!assignedQuery.isPending && assignedQuery.error === null && assigned.length === 0 && (
-          <div className="empty-state">No Capabilities are assigned to this Agent.</div>
+          <EmptyState>No Capabilities are assigned to this Agent.</EmptyState>
         )}
         <ul className="agent-capability-list">
           {assigned.map((item) => {

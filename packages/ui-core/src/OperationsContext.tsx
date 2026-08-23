@@ -1,10 +1,10 @@
-import { UiButton, UiInput, UiSelect, UiTextarea } from './controls.js'
-import { Checkbox } from '@mantine/core'
 import type { LensApiClient } from '@lens/api-client'
 import type { AgentDetail, BatchReadResponse, Page, WireRecord } from '@lens/contracts-types'
+import { Button, Checkbox, Input, NativeSelect, Textarea } from '@mantine/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { EyeOff, GitBranch, RotateCcw, ShieldCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { Disclosure, EmptyState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
 import {
   QueryCard,
@@ -114,13 +114,13 @@ export function OperationsContext({
         </header>
         <form className="operation-toolbar" onSubmit={(event) => event.preventDefault()}>
           <label><span>Agent ID</span>
-            <UiInput onChange={(event) => setAgentId(event.target.value)} placeholder="agent:…" value={agentId} />
+            <Input onChange={(event) => setAgentId(event.target.value)} placeholder="agent:…" value={agentId} />
           </label>
         </form>
-        {!trimmedAgent && <div className="empty-state">Enter an Agent ID.</div>}
+        {!trimmedAgent && <EmptyState>Enter an Agent ID.</EmptyState>}
         {agentQuery.error !== null && trimmedAgent.length > 0 && <ErrorDetail error={normalizeError(agentQuery.error)} />}
         {contextRevision === null && trimmedAgent.length > 0 && !agentQuery.isPending && (
-          <div className="empty-state">Context revision is unavailable until the Agent loads.</div>
+          <EmptyState>Context revision is unavailable until the Agent loads.</EmptyState>
         )}
 
         <h4 className="selection-heading">TurnGroups</h4>
@@ -153,12 +153,12 @@ export function OperationsContext({
         <section className="operation-card operation-card--wide">
           <header><div><h3><ShieldCheck size={15} /> Projection actions</h3><p>CAS revision: <code>{contextRevision ?? '—'}</code></p></div></header>
           <div className="action-row">
-            <UiButton variant="filled" disabled={busy} onClick={() => action.mutate({ routeId: 'CTX-12', body: { expected_context_revision: contextRevision } })}>
+            <Button variant="filled" disabled={busy} onClick={() => action.mutate({ routeId: 'CTX-12', body: { expected_context_revision: contextRevision } })}>
               Preview projection
-            </UiButton>
-            <UiButton color="red" variant="light" disabled={busy} onClick={() => action.mutate({ routeId: 'CTX-11', body: { expected_context_revision: contextRevision } })}>
+            </Button>
+            <Button color="red" variant="light" disabled={busy} onClick={() => action.mutate({ routeId: 'CTX-11', body: { expected_context_revision: contextRevision } })}>
               <RotateCcw size={14} /> Reset all decisions
-            </UiButton>
+            </Button>
           </div>
           <div className="check-grid">
             {PROJECTION_STAGES.map((stage) => (
@@ -173,35 +173,35 @@ export function OperationsContext({
               />
             ))}
           </div>
-          <UiButton
+          <Button
             variant="default"
             disabled={busy || projectionStages.length === 0}
             onClick={() => action.mutate({ routeId: 'CTX-11', body: { expected_context_revision: contextRevision, stages: projectionStages } })}
             type="button"
           >
             Reset selected stages
-          </UiButton>
+          </Button>
         </section>
 
         <section className="operation-card operation-card--wide">
           <header><div><h3><EyeOff size={15} /> Visibility and order</h3><p>Provide complete TurnGroup sets where required.</p></div></header>
           <form className="inline-form" onSubmit={(event) => event.preventDefault()}>
             <label><span>TurnGroup IDs for visibility</span>
-              <UiTextarea onChange={(event) => setVisibilityIds(event.target.value)} rows={3} value={visibilityIds} />
+              <Textarea onChange={(event) => setVisibilityIds(event.target.value)} rows={3} value={visibilityIds} />
             </label>
             <Checkbox checked={visible} className="check-row" label="Visible" onChange={(event) => setVisible(event.target.checked)} />
             <div className="action-row">
-              <UiButton variant="default" disabled={busy || parseIdList(visibilityIds).length === 0} onClick={() => action.mutate({ routeId: 'CTX-09', body: { expected_context_revision: contextRevision, turn_group_ids: parseIdList(visibilityIds), visible } })} type="button">
+              <Button variant="default" disabled={busy || parseIdList(visibilityIds).length === 0} onClick={() => action.mutate({ routeId: 'CTX-09', body: { expected_context_revision: contextRevision, turn_group_ids: parseIdList(visibilityIds), visible } })} type="button">
                 Apply visibility
-              </UiButton>
+              </Button>
             </div>
             <label><span>Complete ordered TurnGroup IDs</span>
-              <UiTextarea onChange={(event) => setOrderedIds(event.target.value)} rows={4} value={orderedIds} />
+              <Textarea onChange={(event) => setOrderedIds(event.target.value)} rows={4} value={orderedIds} />
             </label>
             <div className="action-row">
-              <UiButton variant="default" disabled={busy || parseIdList(orderedIds).length === 0} onClick={() => action.mutate({ routeId: 'CTX-10', body: { expected_context_revision: contextRevision, ordered_turn_group_ids: parseIdList(orderedIds) } })} type="button">
+              <Button variant="default" disabled={busy || parseIdList(orderedIds).length === 0} onClick={() => action.mutate({ routeId: 'CTX-10', body: { expected_context_revision: contextRevision, ordered_turn_group_ids: parseIdList(orderedIds) } })} type="button">
                 Reorder Context
-              </UiButton>
+              </Button>
             </div>
           </form>
         </section>
@@ -209,12 +209,12 @@ export function OperationsContext({
         <section className="operation-card operation-card--wide">
           <header><div><h3><GitBranch size={15} /> Fork Context</h3><p>Creates a new Agent through CTX-14.</p></div></header>
           <form className="inline-form" onSubmit={(event) => event.preventDefault()}>
-            <label><span>Through TurnGroup</span><UiInput onChange={(event) => setForkGroupId(event.target.value)} required value={forkGroupId} /></label>
-            <label><span>Name</span><UiInput onChange={(event) => setForkName(event.target.value)} required value={forkName} /></label>
-            <label><span>Model override (optional)</span><UiInput onChange={(event) => setForkModel(event.target.value)} value={forkModel} /></label>
-            <label><span>Reasoning effort (optional)</span><UiInput onChange={(event) => setForkEffort(event.target.value)} value={forkEffort} /></label>
+            <label><span>Through TurnGroup</span><Input onChange={(event) => setForkGroupId(event.target.value)} required value={forkGroupId} /></label>
+            <label><span>Name</span><Input onChange={(event) => setForkName(event.target.value)} required value={forkName} /></label>
+            <label><span>Model override (optional)</span><Input onChange={(event) => setForkModel(event.target.value)} value={forkModel} /></label>
+            <label><span>Reasoning effort (optional)</span><Input onChange={(event) => setForkEffort(event.target.value)} value={forkEffort} /></label>
             <div className="action-row">
-              <UiButton
+              <Button
                 variant="filled"
                 disabled={busy || forkGroupId.trim().length === 0 || forkName.trim().length === 0}
                 onClick={() => action.mutate({
@@ -230,7 +230,7 @@ export function OperationsContext({
                 type="button"
               >
                 Create fork
-              </UiButton>
+              </Button>
             </div>
           </form>
         </section>
@@ -238,23 +238,23 @@ export function OperationsContext({
         <section className="operation-card operation-card--wide">
           <header><div><h3>Create override</h3><p>Select a valid CTX-03 target to copy its source digest.</p></div></header>
           <form className="inline-form" onSubmit={(event) => event.preventDefault()}>
-            <label><span>TurnGroup ID</span><UiInput onChange={(event) => setTargetGroupId(event.target.value)} required value={targetGroupId} /></label>
+            <label><span>TurnGroup ID</span><Input onChange={(event) => setTargetGroupId(event.target.value)} required value={targetGroupId} /></label>
             <label><span>Target kind</span>
-              <UiSelect onChange={(event) => setTargetKind(event.target.value as typeof targetKind)} value={targetKind}>
+              <NativeSelect onChange={(event) => setTargetKind(event.target.value as typeof targetKind)} value={targetKind}>
                 {['turn_group', 'context_item', 'message_part', 'call'].map((item) => <option key={item} value={item}>{item}</option>)}
-              </UiSelect>
+              </NativeSelect>
             </label>
-            <label><span>Target key</span><UiInput onChange={(event) => setTargetKey(event.target.value)} required value={targetKey} /></label>
-            <label><span>Source digest</span><UiInput onChange={(event) => setSourceDigest(event.target.value)} required value={sourceDigest} /></label>
+            <label><span>Target key</span><Input onChange={(event) => setTargetKey(event.target.value)} required value={targetKey} /></label>
+            <label><span>Source digest</span><Input onChange={(event) => setSourceDigest(event.target.value)} required value={sourceDigest} /></label>
             <label><span>Mode</span>
-              <UiSelect onChange={(event) => setOverrideMode(event.target.value as typeof overrideMode)} value={overrideMode}>
+              <NativeSelect onChange={(event) => setOverrideMode(event.target.value as typeof overrideMode)} value={overrideMode}>
                 <option value="replace">replace</option>
                 <option value="append_note">append_note</option>
-              </UiSelect>
+              </NativeSelect>
             </label>
-            <label><span>Replacement or note text</span><UiTextarea onChange={(event) => setOverrideBody(event.target.value)} required rows={4} value={overrideBody} /></label>
+            <label><span>Replacement or note text</span><Textarea onChange={(event) => setOverrideBody(event.target.value)} required rows={4} value={overrideBody} /></label>
             <div className="action-row">
-              <UiButton
+              <Button
                 variant="filled"
                 disabled={busy || targetKey.trim().length === 0 || sourceDigest.trim().length === 0 || overrideBody.trim().length === 0}
                 onClick={() => action.mutate({
@@ -273,7 +273,7 @@ export function OperationsContext({
                 type="button"
               >
                 Create
-              </UiButton>
+              </Button>
             </div>
           </form>
           {targetsQuery.error !== null && <ErrorDetail error={normalizeError(targetsQuery.error)} />}
@@ -294,30 +294,30 @@ export function OperationsContext({
           <section className="operation-card operation-card--wide">
             <header>
               <div><h3>Update override</h3><p>{compactId(activeOverrideId)} · revision {fieldText(selectedOverride.revision)}</p></div>
-              <UiButton
+              <Button
                 color="red" variant="light"
                 disabled={busy}
                 onClick={() => action.mutate({ routeId: 'CTX-08', path: { context_override_id: activeOverrideId }, query: { expected_revision: fieldText(selectedOverride.revision) } })}
                 type="button"
               >
                 Delete
-              </UiButton>
+              </Button>
             </header>
             <label><span>Mode</span>
-              <UiSelect onChange={(event) => setOverrideMode(event.target.value as typeof overrideMode)} value={overrideMode}>
+              <NativeSelect onChange={(event) => setOverrideMode(event.target.value as typeof overrideMode)} value={overrideMode}>
                 <option value="replace">replace</option>
                 <option value="append_note">append_note</option>
-              </UiSelect>
+              </NativeSelect>
             </label>
-            <label><span>Text</span><UiTextarea onChange={(event) => setOverrideBody(event.target.value)} rows={5} value={overrideBody} /></label>
-            <UiButton
+            <label><span>Text</span><Textarea onChange={(event) => setOverrideBody(event.target.value)} rows={5} value={overrideBody} /></label>
+            <Button
               variant="filled"
               disabled={busy || overrideBody.trim().length === 0}
               onClick={() => action.mutate({ routeId: 'CTX-07', path: { context_override_id: activeOverrideId }, body: { body_text: overrideBody, expected_revision: Number(selectedOverride.revision), mode: overrideMode } })}
               type="button"
             >
               Save override
-            </UiButton>
+            </Button>
           </section>
         )}
 
@@ -328,17 +328,16 @@ export function OperationsContext({
         <section className="operation-card operation-card--wide">
           <header><div><h3>Batch Context read</h3><p>CORE-05 preserves request order and reports missing IDs.</p></div></header>
           <label><span>Context Item IDs (one per line)</span>
-            <UiTextarea onChange={(event) => setBatchText(event.target.value)} rows={4} value={batchText} />
+            <Textarea onChange={(event) => setBatchText(event.target.value)} rows={4} value={batchText} />
           </label>
         </section>
         <QueryCard query={decisionsQuery} subtitle="Structured deterministic decisions" title="Projection decisions" />
 
         {action.error !== null && <ErrorDetail error={normalizeError(action.error)} />}
         {action.isSuccess && action.data !== undefined && (
-          <details className="operation-card operation-card--wide">
-            <summary>Last mutation response</summary>
+          <Disclosure label="Last mutation response">
             <pre className="operation-data">{JSON.stringify(action.data.data, null, 2)}</pre>
-          </details>
+          </Disclosure>
         )}
       </div>
     </div>

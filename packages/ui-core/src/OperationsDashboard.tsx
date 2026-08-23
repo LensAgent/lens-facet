@@ -7,6 +7,7 @@ import { Activity, Boxes, Database, ListChecks } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useCapabilityCatalog } from './capability-catalog.js'
 import { QueryCard, compactId, useOperationQuery } from './OperationsPrimitives.js'
+import { EmptyState, StatusBadge } from './presentation.js'
 import { useTaskList } from './task-list.js'
 
 export function OperationsDashboard({
@@ -32,7 +33,7 @@ export function OperationsDashboard({
     <div className="operations-panel">
       <section className="dashboard-hero">
         <div>
-          <span className={`status-chip ${phase === 'synced' ? 'status-chip--ok' : 'status-chip--warning'}`}>{phase}</span>
+          <StatusBadge tone={phase === 'synced' ? 'success' : 'warning'}>{phase}</StatusBadge>
           <h1>Runtime control surface</h1>
           <p>{snapshot === null ? 'Waiting for the committed Snapshot.' : `Instance ${compactId(snapshot.instance_epoch)} · sequence #${sequence}`}</p>
         </div>
@@ -55,7 +56,7 @@ export function OperationsDashboard({
             </UnstyledButton>
           ))}
         </div>
-        {(tasks.data?.data.items ?? []).length === 0 && <div className="empty-state">No Tasks are loaded yet.</div>}
+        {(tasks.data?.data.items ?? []).length === 0 && <EmptyState>No Tasks are loaded yet.</EmptyState>}
       </section>
 
       <div className="operations-grid">

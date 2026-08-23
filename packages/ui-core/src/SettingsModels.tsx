@@ -1,9 +1,10 @@
-import { UiButton, UiInput, UiSelect } from './controls.js'
 import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
 import type { ConfigDocument, ConfigOptions, ValidateConfigResponse } from '@lens/contracts-types'
+import { Button, Input, NativeSelect } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { useEffect, useState } from 'react'
+import { EmptyState, LoadingState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
 
 const CONFIG_QUERY_KEY = ['lens-settings', 'config']
@@ -54,7 +55,7 @@ export function SettingsModels({ client }: { readonly client: LensApiClient }) {
     meta: { readRoute: '/api/v1/config/options' }
   })
 
-  if (configQuery.isPending) return <div className="empty-state">Loading configuration…</div>
+  if (configQuery.isPending) return <LoadingState>Loading configuration…</LoadingState>
   if (configQuery.error) return <ErrorDetail error={normalizeError(configQuery.error)} />
 
   const document = configQuery.data.data
@@ -72,7 +73,7 @@ export function SettingsModels({ client }: { readonly client: LensApiClient }) {
   const providers = parseProviders(document.content)
   const roles = parseRoles(document.content)
   if (providers.length === 0 && roles.length === 0) {
-    return <div className="empty-state">No providers or roles are configured in <code>config/lens.jsonc</code>.</div>
+    return <EmptyState>No providers or roles are configured in <code>config/lens.jsonc</code>.</EmptyState>
   }
 
   const modelOptions = configOptionsQuery.data?.data.models ?? []
@@ -167,21 +168,21 @@ function ProviderCard({
       </header>
       <label>
         <span>Environment variable name</span>
-        <UiInput
+        <Input
           value={envName}
           placeholder="e.g. OPENAI_API_KEY"
           onChange={(event) => setEnvName(event.target.value)}
         />
       </label>
       <div className="action-row">
-        <UiButton
+        <Button
           type="button"
           variant="filled"
           disabled={!changed || invalid || apply.isPending}
           onClick={() => apply.mutate()}
         >
           {apply.isPending ? 'Applying…' : 'Apply'}
-        </UiButton>
+        </Button>
       </div>
       {apply.error !== null && <ErrorDetail error={normalizeError(apply.error)} />}
       {apply.isSuccess && (
@@ -308,7 +309,7 @@ function RoleCard({
       </header>
       <label>
         <span>Model</span>
-        <UiSelect
+        <NativeSelect
           value={model}
           onChange={(event) => {
             const nextModel = event.target.value
@@ -325,11 +326,11 @@ function RoleCard({
           {modelOptions.map((entry) => (
             <option key={entry.model_reference} value={entry.model_reference}>{entry.model_reference}</option>
           ))}
-        </UiSelect>
+        </NativeSelect>
       </label>
       <label>
         <span>Reasoning effort</span>
-        <UiSelect
+        <NativeSelect
           value={modelReasoningEffort}
           disabled={allowedEfforts.length === 0}
           onChange={(event) => setModelReasoningEffort(event.target.value)}
@@ -340,7 +341,7 @@ function RoleCard({
           {allowedEfforts.map((effort) => (
             <option key={effort} value={effort}>{effort}</option>
           ))}
-        </UiSelect>
+        </NativeSelect>
       </label>
       <label>
         <span>
@@ -349,7 +350,7 @@ function RoleCard({
             ? ` (v1 requires empty for ${role.role})`
             : policyPresetRequired ? ' (required)' : ''}
         </span>
-        <UiSelect
+        <NativeSelect
           value={policyPresetLocked ? '' : policyPreset}
           disabled={policyPresetLocked}
           onChange={(event) => setPolicyPreset(event.target.value)}
@@ -358,14 +359,14 @@ function RoleCard({
           {policyPresetOptions.map((preset) => (
             <option key={preset.name} value={preset.name}>{preset.name}</option>
           ))}
-        </UiSelect>
+        </NativeSelect>
       </label>
       <label>
         <span>
           Default capabilities
           {capabilitiesLocked ? ` (v1 requires empty for ${role.role})` : ''}
         </span>
-        <UiInput
+        <Input
           value={capabilitiesLocked ? '' : capabilities}
           disabled={capabilitiesLocked}
           placeholder="Comma-separated capability IDs"
@@ -374,7 +375,7 @@ function RoleCard({
       </label>
       <label>
         <span>Context strategy{contextStrategyLocked ? ' (v1 requires "default" for this Role)' : ' (empty = null)'}</span>
-        <UiInput
+        <Input
           value={contextStrategy}
           placeholder="default"
           disabled={contextStrategyLocked}
@@ -383,7 +384,7 @@ function RoleCard({
       </label>
       <label>
         <span>Provider retry max attempts</span>
-        <UiInput
+        <Input
           type="number"
           min={1}
           value={retryMaxAttempts}
@@ -392,21 +393,21 @@ function RoleCard({
       </label>
       <label>
         <span>Fallback models (comma-separated provider/model)</span>
-        <UiInput
+        <Input
           value={fallback}
           placeholder="e.g. anthropic/claude-sonnet, openai/gpt-4o"
           onChange={(event) => setFallback(event.target.value)}
         />
       </label>
       <div className="action-row">
-        <UiButton
+        <Button
           type="button"
           variant="filled"
           disabled={!changed || apply.isPending}
           onClick={() => apply.mutate()}
         >
           {apply.isPending ? 'Applying…' : 'Apply'}
-        </UiButton>
+        </Button>
       </div>
       {apply.error !== null && <ErrorDetail error={normalizeError(apply.error)} />}
       {apply.isSuccess && (

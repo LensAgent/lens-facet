@@ -1,8 +1,9 @@
-import { UiButton, UiInput, UiTextarea } from './controls.js'
 import type { LensApiClient } from '@lens/api-client'
 import type { AgentDetail, BatchReadResponse, ResultDocument } from '@lens/contracts-types'
+import { Button, Input, Textarea } from '@mantine/core'
 import { Download, Inbox } from 'lucide-react'
 import { useState } from 'react'
+import { Disclosure, EmptyState } from './presentation.js'
 import {
   compactId,
   downloadArtifact,
@@ -32,7 +33,7 @@ export function OperationsResults({ client }: { readonly client: LensApiClient }
       <section className="operation-card operation-card--wide">
         <header><div><h3><Inbox size={15} /> Results and Artifacts</h3><p>Inspect normalized output, hydrate in batch, include a Result, or download an Artifact.</p></div></header>
         <form className="inline-form" onSubmit={(event) => event.preventDefault()}>
-          <label><span>Result ID</span><UiInput onChange={(event) => setResultId(event.target.value)} placeholder="result:…" value={resultId} /></label>
+          <label><span>Result ID</span><Input onChange={(event) => setResultId(event.target.value)} placeholder="result:…" value={resultId} /></label>
         </form>
         {detailQuery.error !== null && <ErrorDetail error={normalizeError(detailQuery.error)} />}
       </section>
@@ -48,7 +49,7 @@ export function OperationsResults({ client }: { readonly client: LensApiClient }
             </dl>
             {result.text !== null && result.text.length > 0 && <pre className="operation-text">{result.text}</pre>}
             {result.structured !== null && (
-              <details open><summary>Structured content</summary><pre className="operation-data">{JSON.stringify(result.structured, null, 2)}</pre></details>
+              <Disclosure defaultOpen label="Structured content"><pre className="operation-data">{JSON.stringify(result.structured, null, 2)}</pre></Disclosure>
             )}
           </>
         )}
@@ -67,8 +68,8 @@ export function OperationsResults({ client }: { readonly client: LensApiClient }
               body: { agent_id: includeAgentId.trim(), expected_context_revision: contextRevision }
             })
           }}>
-            <label><span>Target Agent ID</span><UiInput onChange={(event) => setIncludeAgentId(event.target.value)} value={includeAgentId} /></label>
-            <UiButton variant="filled" disabled={action.isPending || agentQuery.data === undefined} type="submit">Include</UiButton>
+            <label><span>Target Agent ID</span><Input onChange={(event) => setIncludeAgentId(event.target.value)} value={includeAgentId} /></label>
+            <Button variant="filled" disabled={action.isPending || agentQuery.data === undefined} type="submit">Include</Button>
           </form>
           {agentQuery.error !== null && <ErrorDetail error={normalizeError(agentQuery.error)} />}
           <p className="settings-note">Context revision {agentQuery.data?.data.session.context_revision ?? '—'}</p>
@@ -76,7 +77,7 @@ export function OperationsResults({ client }: { readonly client: LensApiClient }
 
         <section className="operation-card">
           <header><div><h3>Batch Read</h3><p>CORE-07 preserves request order; missing IDs do not fail the request.</p></div></header>
-          <label><span>Result IDs (one per line)</span><UiTextarea onChange={(event) => setBatchText(event.target.value)} rows={5} value={batchText} /></label>
+          <label><span>Result IDs (one per line)</span><Textarea onChange={(event) => setBatchText(event.target.value)} rows={5} value={batchText} /></label>
         </section>
       </div>
 
@@ -87,11 +88,11 @@ export function OperationsResults({ client }: { readonly client: LensApiClient }
           <header><div><h3>Artifacts</h3><p>ART-01 GET supports full bytes or one Range.</p></div></header>
           <div className="action-row">
             {detailQuery.data.data.artifact_ids.map((artifactId) => (
-              <UiButton variant="default" key={artifactId} onClick={() => void downloadArtifact(client, artifactId)} type="button">
+              <Button variant="default" key={artifactId} onClick={() => void downloadArtifact(client, artifactId)} type="button">
                 <Download size={14} /> {compactId(artifactId)}
-              </UiButton>
+              </Button>
             ))}
-            {detailQuery.data.data.artifact_ids.length === 0 && <div className="empty-state">This Result has no Artifact references.</div>}
+            {detailQuery.data.data.artifact_ids.length === 0 && <EmptyState compact>This Result has no Artifact references.</EmptyState>}
           </div>
         </section>
       )}

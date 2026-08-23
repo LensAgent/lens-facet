@@ -5,6 +5,7 @@ import { Check, FileText, Folder, FolderPlus, FolderTree, Home, Search } from 'l
 import { useEffect, useState } from 'react'
 import { useDirectCall } from './direct-call.js'
 import { setPreferences, usePreferences } from './local-preferences.js'
+import { EmptyState, LoadingState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
 
 type WorkspaceTab = 'browse' | 'search'
@@ -229,7 +230,7 @@ function BrowseTab({
       {createFolderCall.error !== null && <ErrorDetail error={normalizeError(createFolderCall.error)} />}
       {listCall.error !== null && <ErrorDetail error={normalizeError(listCall.error)} />}
       {listCall.isSuccess && directories.length === 0 && files.length === 0 && (
-        <div className="empty-state">This folder is empty.</div>
+        <EmptyState>This folder is empty.</EmptyState>
       )}
       <ul className="workspace-modal__file-list">
         {directories.map((name) => (
@@ -309,7 +310,7 @@ function SearchTab({ client, onOpenFile }: { readonly client: LensApiClient; rea
       </div>
       <TextInput className="workspace-modal__glob-filter" value={glob} placeholder="File filter" onChange={(event) => setGlob(event.target.value)} />
       {searchCall.error !== null && <ErrorDetail error={normalizeError(searchCall.error)} />}
-      {searchCall.isSuccess && matches.length === 0 && <div className="empty-state">No matches.</div>}
+      {searchCall.isSuccess && matches.length === 0 && <EmptyState>No matches.</EmptyState>}
       <ul className="workspace-modal__file-list">
         {matches.map((match, index) => (
           <li key={`${match.path}:${match.line}:${index}`}>
@@ -331,13 +332,13 @@ function FileViewer({
   readonly path: string | null
   readonly call: ReturnType<typeof useDirectCall>
 }) {
-  if (path === null) return <div className="empty-state">Select a file to view its contents.</div>
+  if (path === null) return <EmptyState>Select a file to view its contents.</EmptyState>
   return (
     <div className="workspace-modal__file-viewer">
       <header>
         <Code>{path}</Code>
       </header>
-      {call.isPending && <div className="empty-state">Loading…</div>}
+      {call.isPending && <LoadingState>Loading…</LoadingState>}
       {call.error !== null && <ErrorDetail error={normalizeError(call.error)} />}
       {call.isSuccess && <pre className="workspace-modal__file-content">{call.data.text ?? ''}</pre>}
     </div>

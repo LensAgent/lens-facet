@@ -1,8 +1,8 @@
-import { UiInput, UiSelect } from './controls.js'
-import { Checkbox } from '@mantine/core'
 import type { LensApiClient } from '@lens/api-client'
 import type { Page, RunStatus, WireRecord } from '@lens/contracts-types'
+import { Checkbox, Input, NativeSelect } from '@mantine/core'
 import { useState } from 'react'
+import { Disclosure, EmptyState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
 import {
   QueryCard,
@@ -82,19 +82,19 @@ export function OperationsHistory({
         </header>
         <form className="operation-toolbar" onSubmit={(event) => event.preventDefault()}>
           <label><span>Agent ID</span>
-            <UiInput onChange={(event) => setAgentId(event.target.value)} placeholder="agent:…" value={agentId} />
+            <Input onChange={(event) => setAgentId(event.target.value)} placeholder="agent:…" value={agentId} />
           </label>
           <label><span>Status</span>
-            <UiSelect onChange={(event) => setStatus(event.target.value as 'ALL' | RunStatus)} value={status}>
+            <NativeSelect onChange={(event) => setStatus(event.target.value as 'ALL' | RunStatus)} value={status}>
               {RUN_STATUSES.map((item) => <option key={item} value={item}>{item}</option>)}
-            </UiSelect>
+            </NativeSelect>
           </label>
         </form>
 
-        {!validAgent && <div className="empty-state">Enter an Agent ID to load history.</div>}
+        {!validAgent && <EmptyState>Enter an Agent ID to load history.</EmptyState>}
         {validAgent && runsQuery.error !== null && <ErrorDetail error={normalizeError(runsQuery.error)} />}
         {validAgent && !runsQuery.isPending && runs.length === 0 && runsQuery.error === null && (
-          <div className="empty-state">This Agent has no Runs in the current page.</div>
+          <EmptyState>This Agent has no Runs in the current page.</EmptyState>
         )}
 
         <h4 className="selection-heading">Runs</h4>
@@ -153,8 +153,8 @@ export function OperationsHistory({
                 return (
                   <>
                     {text.length > 0 && <pre className="operation-text">{text}</pre>}
-                    {thinking.length > 0 && <details><summary>Thinking</summary><pre className="operation-text">{thinking}</pre></details>}
-                    {text.length === 0 && thinking.length === 0 && <div className="empty-state">No output text retained.</div>}
+                    {thinking.length > 0 && <Disclosure label="Thinking"><pre className="operation-text">{thinking}</pre></Disclosure>}
+                    {text.length === 0 && thinking.length === 0 && <EmptyState>No output text retained.</EmptyState>}
                   </>
                 )
               }}

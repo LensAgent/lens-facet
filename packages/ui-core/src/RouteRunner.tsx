@@ -1,4 +1,3 @@
-import { UiButton, UiInput, UiTextarea } from './controls.js'
 import {
   LensApiError,
   ROUTE_BY_ID,
@@ -8,12 +7,13 @@ import {
   type RouteDefinition
 } from '@lens/api-client'
 import { connectionStore, queryKeys } from '@lens/domain'
-import { ActionIcon, Tooltip, UnstyledButton } from '@mantine/core'
+import { ActionIcon, Alert, Button, Input, Textarea, Tooltip, UnstyledButton } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Ban, ChevronLeft, ChevronRight, Download, Play, RefreshCw, RotateCcw, Square } from 'lucide-react'
+import { Ban, ChevronLeft, ChevronRight, CircleAlert, Download, Play, RefreshCw, RotateCcw, Square } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from 'zustand'
 import { JsonView } from './JsonView.js'
+import { EmptyState, LoadingState, MethodBadge, StatusBadge } from './presentation.js'
 
 interface ExecutionResult {
   readonly data: unknown
@@ -38,7 +38,7 @@ export function RouteWorkbench({
     : routes[0]?.id ?? ''
   const [selectedId, setSelectedId] = useState(firstId)
   const selected = ROUTE_BY_ID.get(selectedId) ?? routes[0]
-  if (selected === undefined) return <div className="empty-state">No registered Routes in this area.</div>
+  if (selected === undefined) return <EmptyState>No registered Routes in this area.</EmptyState>
   return (
     <div className="workbench">
       <aside className="route-list" aria-label={`${area} Routes`}>
@@ -49,7 +49,7 @@ export function RouteWorkbench({
             className={item.id === selected.id ? 'route-list__item is-active' : 'route-list__item'}
             onClick={() => setSelectedId(item.id)}
           >
-            <span className={`method method--${item.method.toLowerCase()}`}>{item.method}</span>
+            <MethodBadge method={item.method} />
             <span className="route-list__copy">
               <strong>{item.title}</strong>
               <code>{item.path}</code>
@@ -165,25 +165,25 @@ export function RouteRunner({ client, route }: { readonly client: LensApiClient;
       <header className="route-runner__header">
         <div>
           <div className="route-heading">
-            <span className={`method method--${route.method.toLowerCase()}`}>{route.method}</span>
+            <MethodBadge method={route.method} />
             <h2>{route.title}</h2>
             <code>{route.id}</code>
           </div>
           <p>{route.description}</p>
         </div>
-        {route.response === 'sse' && <span className="status-chip status-chip--info">managed connection</span>}
+        {route.response === 'sse' && <StatusBadge tone="info">managed connection</StatusBadge>}
       </header>
 
       {route.response === 'sse' ? (
-        <div className="empty-state">
+        <EmptyState>
           <Ban size={20} />
           The event Route is owned by the synchronization controller and cannot be opened as a second ad hoc stream.
-        </div>
+        </EmptyState>
       ) : (
         <>
           <div className="request-editor">
             <div className="request-url">
-              <span className={`method method--${route.method.toLowerCase()}`}>{route.method}</span>
+              <MethodBadge method={route.method} />
               <code>{route.path}</code>
             </div>
             {pathKeys.length > 0 && (
@@ -191,7 +191,7 @@ export function RouteRunner({ client, route }: { readonly client: LensApiClient;
                 {pathKeys.map((key) => (
                   <label key={key}>
                     <span>{key}</span>
-                    <UiInput
+                    <Input
                       value={path[key] ?? ''}
                       required
                       onChange={(event) => setPath((current) => ({ ...current, [key]: event.target.value }))}
@@ -203,26 +203,26 @@ export function RouteRunner({ client, route }: { readonly client: LensApiClient;
             {route.queryTemplate !== undefined && (
               <label className="code-field">
                 <span>Query</span>
-                <UiTextarea value={queryText} spellCheck={false} onChange={(event) => setQueryText(event.target.value)} />
+                <Textarea value={queryText} spellCheck={false} onChange={(event) => setQueryText(event.target.value)} />
               </label>
             )}
             {route.bodyTemplate !== undefined && (
               <label className="code-field">
                 <span>JSON body</span>
-                <UiTextarea value={bodyText} spellCheck={false} onChange={(event) => setBodyText(event.target.value)} />
+                <Textarea value={bodyText} spellCheck={false} onChange={(event) => setBodyText(event.target.value)} />
               </label>
             )}
             {route.response === 'artifact' && (
               <label>
                 <span>Range Header (optional)</span>
-                <UiInput value={rangeText} placeholder="bytes=0-1023" onChange={(event) => setRangeText(event.target.value)} />
+                <Input value={rangeText} placeholder="bytes=0-1023" onChange={(event) => setRangeText(event.target.value)} />
               </label>
             )}
             {route.idempotentMutation && (
               <label>
                 <span>Idempotency-Key</span>
                 <div className="field-with-action">
-                  <UiInput value={idempotencyKey} readOnly />
+                  <Input value={idempotencyKey} readOnly />
                   <Tooltip label="Generate new key">
                     <ActionIcon aria-label="Generate new key" onClick={() => setIdempotencyKey(crypto.randomUUID())} variant="subtle">
                       <RotateCcw size={15} />
@@ -232,7 +232,7 @@ export function RouteRunner({ client, route }: { readonly client: LensApiClient;
               </label>
             )}
             <div className="action-row">
-              <UiButton
+              <Button
                 type="button"
                 variant="filled"
                 disabled={connectionPhase !== 'synced' || mutation.isPending || pathKeys.some((key) => (path[key] ?? '').trim().length === 0)}
@@ -240,15 +240,15 @@ export function RouteRunner({ client, route }: { readonly client: LensApiClient;
               >
                 {mutation.isPending ? <RefreshCw className="spin" size={16} /> : route.response === 'artifact' ? <Download size={16} /> : <Play size={16} />}
                 {mutation.isPending ? 'Running' : route.response === 'artifact' ? 'Download' : 'Send'}
-              </UiButton>
-              <UiButton
+              </Button>
+              <Button
                 type="button"
                 variant="default"
                 disabled={!mutation.isPending}
                 onClick={() => controllerRef.current?.abort()}
               >
                 <Square size={14} /> Cancel
-              </UiButton>
+              </Button>
             </div>
           </div>
 
@@ -257,27 +257,27 @@ export function RouteRunner({ client, route }: { readonly client: LensApiClient;
               <h3>Response</h3>
               {result !== null && (
                 <div className="response-meta">
-                  <span className="status-chip status-chip--ok">HTTP {result.status}</span>
+                  <StatusBadge tone="success">HTTP {result.status}</StatusBadge>
                   <span>{result.durationMs.toFixed(1)} ms</span>
                   {result.correlationId !== null && <code>{result.correlationId}</code>}
                 </div>
               )}
             </header>
             {result?.recoveredPageConflict === true && (
-              <div className="notice notice--warning">The cursor was stale or invalid. The client discarded it and loaded the first page.</div>
+              <Alert color="yellow" mt="sm">The cursor was stale or invalid. The client discarded it and loaded the first page.</Alert>
             )}
             {error !== null && <ErrorDetail error={error} />}
-            {result === null && error === null && <div className="empty-state">No response yet.</div>}
+            {result === null && error === null && <EmptyState>No response yet.</EmptyState>}
             {result !== null && <JsonView value={result.data} label="Response JSON" />}
             {page !== null && (
               <div className="pagination-bar">
                 <span>{page.items.length} items · revision {page.collection_revision}</span>
-                <UiButton type="button" variant="default" disabled={!queryHasCursor(queryText)} onClick={() => setQueryText(withoutCursor(queryText))}>
+                <Button type="button" variant="default" disabled={!queryHasCursor(queryText)} onClick={() => setQueryText(withoutCursor(queryText))}>
                   <ChevronLeft size={15} /> First
-                </UiButton>
-                <UiButton type="button" variant="default" disabled={page.next_cursor === null} onClick={() => setQueryText(withCursor(queryText, page.next_cursor))}>
+                </Button>
+                <Button type="button" variant="default" disabled={page.next_cursor === null} onClick={() => setQueryText(withCursor(queryText, page.next_cursor))}>
                   Next <ChevronRight size={15} />
-                </UiButton>
+                </Button>
               </div>
             )}
           </div>
@@ -331,8 +331,8 @@ export function RouteSummary({
       </header>
       {query.error !== null && <ErrorDetail error={query.error instanceof LensApiError ? query.error : new LensApiError({ message: query.error.message })} />}
       {query.data !== undefined && <JsonView value={query.data.data} label={title} />}
-      {connectionPhase !== 'synced' && <div className="empty-state">Waiting for synchronized connection.</div>}
-      {connectionPhase === 'synced' && query.isPending && <div className="loading-line">Loading</div>}
+      {connectionPhase !== 'synced' && <EmptyState>Waiting for synchronized connection.</EmptyState>}
+      {connectionPhase === 'synced' && query.isPending && <LoadingState>Loading</LoadingState>}
     </section>
   )
 }
@@ -340,17 +340,14 @@ export function RouteSummary({
 export function ErrorDetail({ error }: { readonly error: LensApiError }) {
   const revisionConflict = error.code === 'REVISION_CONFLICT' || error.code === 'CONFIG_CONFLICT'
   return (
-    <div className="error-detail" role="alert">
-      <header>
-        <strong>{error.code}</strong>
-        {error.httpStatus !== null && <span>HTTP {error.httpStatus}</span>}
-        {error.retryable && <span className="status-chip status-chip--warning">retryable</span>}
-      </header>
+    <Alert color="red" icon={<CircleAlert size={16} />} mt="sm" role="alert" title={error.code}>
+      {error.httpStatus !== null && <p>HTTP {error.httpStatus}</p>}
+      {error.retryable && <StatusBadge tone="warning">retryable</StatusBadge>}
       <p>{error.message}</p>
       {revisionConflict && <p>Refresh the source object, review the new revision, and confirm before resubmitting.</p>}
       {error.correlationId !== null && <code>{error.correlationId}</code>}
       {Object.keys(error.details).length > 0 && <JsonView value={error.details} label="Error details" />}
-    </div>
+    </Alert>
   )
 }
 

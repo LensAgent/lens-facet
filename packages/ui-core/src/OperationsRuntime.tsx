@@ -1,11 +1,12 @@
-import { UiButton } from './controls.js'
 import { ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
 import type { Page, RuntimeEvent, WireRecord } from '@lens/contracts-types'
+import { Button } from '@mantine/core'
 import { useStore } from 'zustand'
 import { connectionStore } from '@lens/domain'
 import { AlertTriangle, Cable, Recycle } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { QueryCard, compactId, normalizeError, useOperationQuery } from './OperationsPrimitives.js'
+import { EmptyState, StatusBadge } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
 
 export function OperationsRuntime({ client }: { readonly client: LensApiClient }) {
@@ -42,7 +43,7 @@ export function OperationsRuntime({ client }: { readonly client: LensApiClient }
             <h3><Cable size={15} /> Connection</h3>
             <p>{detail}</p>
           </div>
-          <span className={`status-chip ${phase === 'synced' ? 'status-chip--ok' : 'status-chip--warning'}`}>{phase}</span>
+          <StatusBadge tone={phase === 'synced' ? 'success' : 'warning'}>{phase}</StatusBadge>
         </header>
         <dl className="fact-grid">
           <Fact label="Sequence" value={sequence === null ? '—' : `#${sequence}`} />
@@ -63,14 +64,14 @@ export function OperationsRuntime({ client }: { readonly client: LensApiClient }
       <section className="operation-card operation-card--wide">
         <header>
           <div><h3><Recycle size={15} /> Maintenance cycle</h3><p>Explicit archived Task purge followed by Artifact GC.</p></div>
-          <span className={`status-chip ${ROUTE_BY_ID.get('MAINT-01')?.availability === 'registered' ? 'status-chip--ok' : 'status-chip--warning'}`}>required Route</span>
+          <StatusBadge tone={ROUTE_BY_ID.get('MAINT-01')?.availability === 'registered' ? 'success' : 'warning'}>required Route</StatusBadge>
         </header>
         <p className="settings-note">
           MAINT-01 is a facet target contract. The current lens-core commit registers only the background
           MaintenanceController; this control will surface ROUTE_NOT_FOUND until the backend adopts the Route.
         </p>
         <div className="action-row">
-          <UiButton
+          <Button
             variant="filled"
             disabled={maintenance.isPending}
             onClick={() => {
@@ -79,7 +80,7 @@ export function OperationsRuntime({ client }: { readonly client: LensApiClient }
             type="button"
           >
             <Recycle size={14} /> Run one cycle
-          </UiButton>
+          </Button>
         </div>
         {maintenance.error !== null && <ErrorDetail error={normalizeError(maintenance.error)} />}
         {maintenance.data !== undefined && (
@@ -90,9 +91,9 @@ export function OperationsRuntime({ client }: { readonly client: LensApiClient }
       <section className="operation-card operation-card--wide">
         <header>
           <div><h3><AlertTriangle size={15} /> Attention queue</h3><p>Bounded SSE signals; committed facts are re-read from Routes.</p></div>
-          <span className="status-chip status-chip--info">{attention.length} / 50</span>
+          <StatusBadge tone="info">{attention.length} / 50</StatusBadge>
         </header>
-        {attention.length === 0 && <div className="empty-state">No attention-required events retained.</div>}
+        {attention.length === 0 && <EmptyState>No attention-required events retained.</EmptyState>}
         <ul className="event-list">
           {attention.map((event) => <AttentionRow event={event} key={`${event.subscription_id}:${event.sequence}`} />)}
         </ul>
