@@ -28,8 +28,32 @@ export interface SlashCommandState {
   readonly activeIndex: number
   readonly setActiveIndex: (index: number) => void
   readonly select: (index: number) => void
-  readonly onKeyDown: (event: { readonly key: string; preventDefault: () => void }) => boolean
+  readonly onKeyDown: (event: { readonly key: string; readonly isComposing?: boolean; readonly keyCode?: number; readonly preventDefault: () => void }) => boolean
   readonly close: () => void
+}
+
+/**
+ * Pure key-consumption decision for the slash menu, kept separate so it can be
+ * unit-tested without rendering. The menu only consumes a key it will act on:
+ * IME composition (`isComposing` from the native event) and an Enter with zero
+ * matching items must fall through to the composer's normal handling, so text
+ * that starts with "/" but matches no command can still be sent.
+ */
+export function consumesSlashKey(
+  stage: string | null,
+  key: string,
+  itemCount: number,
+  isComposing: boolean,
+  keyCode?: number
+): boolean {
+  if (isComposing || keyCode === 229 || stage === null) return false
+  if (key === 'ArrowDown' || key === 'ArrowUp' || key === 'Escape') return true
+  if (key === 'Enter') return itemCount > 0
+  return false
+}
+
+export function slashMenuBlocksSubmit(isOpen: boolean, itemCount: number): boolean {
+  return isOpen && itemCount > 0
 }
 
 /**
@@ -123,25 +147,22 @@ export function useSlashCommand({
     }
   }
 
-  const onKeyDown = (event: { readonly key: string; preventDefault: () => void }): boolean => {
-    if (stage === null) return false
+  const onKeyDown = (event: { readonly key: string; readonly isComposing?: boolean; readonly keyCode?: number; readonly preventDefault: () => void }): boolean => {
+    if (!consumesSlashKey(stage, event.key, items.length, event.isComposing === true, event.keyCode)) return false
+    event.preventDefault()
     if (event.key === 'ArrowDown') {
-      event.preventDefault()
       setActiveIndex((current) => (items.length === 0 ? 0 : (current + 1) % items.length))
       return true
     }
     if (event.key === 'ArrowUp') {
-      event.preventDefault()
       setActiveIndex((current) => (items.length === 0 ? 0 : (current - 1 + items.length) % items.length))
       return true
     }
     if (event.key === 'Enter') {
-      event.preventDefault()
       select(activeIndex)
       return true
     }
     if (event.key === 'Escape') {
-      event.preventDefault()
       close()
       return true
     }

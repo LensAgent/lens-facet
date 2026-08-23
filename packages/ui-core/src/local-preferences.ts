@@ -92,8 +92,18 @@ export function resolveAppearance(appearance: Appearance): 'light' | 'dark' {
  * Decides whether a composer `keydown` should submit, given the user's Enter-key
  * preference. `send`: Enter submits, Shift+Enter inserts a newline (the default,
  * matches most chat UIs). `newline`: Enter inserts a newline, Cmd/Ctrl+Enter submits.
+ * An Enter that only confirms an in-progress IME composition (`isComposing`, or the
+ * legacy `keyCode` 229 some engines still report) never submits.
  */
-export function shouldSubmitOnEnter(event: { readonly key: string; readonly shiftKey: boolean; readonly metaKey: boolean; readonly ctrlKey: boolean }, behavior: EnterBehavior): boolean {
+export function shouldSubmitOnEnter(event: {
+  readonly key: string
+  readonly shiftKey: boolean
+  readonly metaKey: boolean
+  readonly ctrlKey: boolean
+  readonly isComposing?: boolean
+  readonly keyCode?: number
+}, behavior: EnterBehavior): boolean {
+  if (event.isComposing === true || event.keyCode === 229) return false
   if (event.key !== 'Enter') return false
   if (behavior === 'send') return !event.shiftKey
   return event.metaKey || event.ctrlKey

@@ -9,7 +9,7 @@ import { useStore } from 'zustand'
 import { getDraft, NEW_SESSION_DRAFT_KEY, setDraft } from './draft-store.js'
 import { shouldSubmitOnEnter, setPreferences, usePreferences, type DefaultPermission } from './local-preferences.js'
 import { ErrorDetail } from './RouteRunner.js'
-import { useSlashCommand, type SlashCategoryConfig, type SlashTopCommandConfig } from './slash-command.js'
+import { slashMenuBlocksSubmit, useSlashCommand, type SlashCategoryConfig, type SlashTopCommandConfig } from './slash-command.js'
 import { SlashMenu } from './SlashMenu.js'
 import { useTaskList } from './task-list.js'
 
@@ -196,7 +196,7 @@ export function SessionComposer({
       : create.error !== null
         ? new LensApiError({ message: create.error.message })
         : null
-  const disabled = phase !== 'synced' || workspaceId === null || create.isPending || trimmed.length === 0 || slash.isOpen
+  const disabled = phase !== 'synced' || workspaceId === null || create.isPending || trimmed.length === 0 || slashMenuBlocksSubmit(slash.isOpen, slash.items.length)
 
   const submit = (): void => {
     if (disabled) return
@@ -251,8 +251,20 @@ export function SessionComposer({
             disabled={phase !== 'synced' || create.isPending}
             onChange={(event) => setMessage(event.target.value)}
             onKeyDown={(event) => {
-              if (slash.onKeyDown(event)) return
-              if (shouldSubmitOnEnter(event, enterBehavior)) {
+              if (slash.onKeyDown({
+                key: event.key,
+                isComposing: event.nativeEvent.isComposing,
+                keyCode: event.nativeEvent.keyCode,
+                preventDefault: () => event.preventDefault()
+              })) return
+              if (shouldSubmitOnEnter({
+                key: event.key,
+                shiftKey: event.shiftKey,
+                metaKey: event.metaKey,
+                ctrlKey: event.ctrlKey,
+                isComposing: event.nativeEvent.isComposing,
+                keyCode: event.nativeEvent.keyCode
+              }, enterBehavior)) {
                 event.preventDefault()
                 submit()
               }
