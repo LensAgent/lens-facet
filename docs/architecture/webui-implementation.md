@@ -12,7 +12,7 @@
 | Workspace | pnpm workspace、TypeScript/ESM、Node `>=24.0.0` |
 | WebUI | React 19、Vite、Mantine 9、Lucide、TanStack Query、Zustand |
 | 信息架构 | Harness-first；首屏是 New Task/Session 对话，左侧只显示 Workspace -> Task -> Session，控制中心为二级入口 |
-| Session 工作台 | Chat、Trace、Context、Agents、Runs、Calls 标签页；对话时间线、流式输出、Run 状态、工具 Call、审批/用户输入、错误和 Composer |
+| Session 工作台 | Chat、Trace、Context、Agents、Runs、Calls 标签页；Chat 显示对话、流式输出、Run 状态、错误和 Composer；工具 Call、审批和用户输入位于 Calls/Trace |
 | Session 归属 | Agent/Subagent 只在 Session 的 `Agents` 标签页管理；Files 保持 Workspace 入口 |
 | 合同类型 | `packages/contracts-types` 保存来源 commit、96 个错误码、97 条已注册 Route 和关键 wire 类型 |
 | HTTP/SSE | `packages/api-client` 是唯一 `fetch` 所有者 |
@@ -43,18 +43,24 @@
 - pending mutation 禁止重复提交；网络错误不自动重试。
 - Task archive/restore/purge、Run cancel/retry、Call 决策、Context projection、Override 和 Capability load/unload 都使用后端返回的 revision CAS。
 - cursor 保持不透明；分页冲突时丢弃 cursor 并读取第一页。
+- Chat 使用 `CTX-01 direction=backward` 读取最新 100 条 Context Item。用户可以继续加载更早页面；页面在 UI 中按时间正序合并。
+- Chat 使用 `CORE-06` 批量恢复 Message 正文。Message ID 先去重，再按每批最多 1000 条读取。
 
 ## 5. SSE 与同步
 
-同步顺序固定为 health live、health ready、SSE 订阅、Snapshot。SSE 不 replay；sequence gap、epoch 变化、digest 变化、`snapshot_required` 或断开都会重新握手。`entity.changed` 通过 `read_route` 失效 Query；`stream.delta` 写入按 step/attempt 分区的有界 buffer，最终事实必须回读 Message 或 CORE-04。
+同步顺序固定为 health live、health ready、SSE 订阅、Snapshot。SSE 不 replay；sequence gap、epoch 变化、digest 变化、`snapshot_required` 或断开都会重新握手。`entity.changed` 通过 `read_route` 失效 Query，并根据归属字段补充 Session Snapshot、Run detail/timeline 和 Step output 的精确失效。`stream.delta` 写入按 step/attempt 分区的有界 buffer，最终事实必须回读 Message 或 CORE-04。
 
 Dashboard、Calls、History、Runtime 和 Context 页消费同一连接状态与 Query 缓存，不为同一实体建立第二事实源。
+
+Chat 始终读取活动或最近 Run 的 `CORE-02`。活动 Step 存在时读取 `CORE-04`，并叠加同一 step/attempt 的临时 SSE buffer。活动 Run 在 Step 快照到来前显示 `Thinking…`。用户位于底部附近时，新消息和流式输出保持底部可见；用户上翻后，页面不强制跳回底部。加载更早消息时，页面保持原有阅读位置。
+
+Composer 在 IME 组合期间不处理提交快捷键。斜杠菜单存在可选项时拦截 Enter；没有匹配项时允许用户把以 `/` 开头的文本作为普通消息发送。
 
 ## 6. 视觉系统
 
 根目录 [design.md](../../design.md) 锁定现代极简运维风格与 Harness-first 工作台。左侧只显示 Workspace -> Task -> Session。对话和高频 Run/Call 状态优先。Session runtime、Context、Agents/Subagents、Runs 和 Calls 位于 Session 顶部标签页。Workspace Files 从 Workspace 入口打开。密集事实网格、有界表格和 JSON inspector 留在控制中心。绿色只用于产品标识和健康状态。主操作沿用 Mantine 默认主题。深色为默认模式，用户可以显式选择浅色。动画只用于小范围反馈，并遵守 reduced motion。移动宽度必须使用单列布局，元素不得重叠。
 
-Mantine 9 是 WebUI/GUI React 组件基线，并使用组件库默认主题。`packages/ui-core/src/theme.tsx` 只根据用户偏好选择深浅色，不覆盖 Mantine token 或组件默认值。`tokens.css` 只负责工作台布局和领域视图，不得重定义 Mantine 的按钮、输入、选择、Modal 或 Tabs 主题。正常工作流只展示对象、状态、错误和动作。Prompt、Schema 与实现说明只进入文档或诊断页。组件属性和 Facet CSS 的边界见 [WebUI 组件系统决策](./ui-component-system-decision.md)。统一术语见 [UI 术语表](./ui-terminology.md)。
+Mantine 9 是 WebUI/GUI React 组件基线，并使用组件库默认主题。`packages/ui-core/src/theme.tsx` 只根据用户偏好选择深浅色，不覆盖 Mantine token 或组件默认值。`tokens.css` 只负责工作台布局和领域视图，不得重定义 Mantine 的按钮、输入、选择、Modal 或 Tabs 主题。正常工作流只展示对象、状态、错误和动作。Prompt、Schema 与实现说明只进入文档或诊断页。移动端 Session header 使用单列 Grid，并为固定 Burger 预留空间；长标题可以换行，状态 Badge 不参与收缩。组件属性和 Facet CSS 的边界见 [WebUI 组件系统决策](./ui-component-system-decision.md)。统一术语见 [UI 术语表](./ui-terminology.md)。
 
 ## 7. 运行
 
@@ -74,8 +80,9 @@ pnpm run dev
 - `pnpm run lint`
 - `pnpm test`
 - `pnpm run build`
-- Playwright Chromium：桌面 `1440x900`、移动 `390x844`，深色/浅色的 New Task、Settings 和 Workspace；无可见元素越界或页面异常
+- Playwright Chromium：桌面 `1440x900`、移动 `390x844`，深色/浅色的 New Task、Settings、Workspace 和 Session 失败路径；无可见元素越界或页面异常
+- 真实 Session Chat：发出 `CORE-02`，不发无用的 `CORE-09`；零匹配 `/...` 文本保持可发送
 
-本轮 Harness-first 静态实现已通过上述门禁；真实服务已启动并验证 health、Task/Agent/Message 创建、失败 Run、Run timeline 和 Context 读取。Provider 本次返回 `MODEL_STREAM_FAILED`，因此成功 Assistant 回复和工具审批流仍待可用 Provider 的浏览器验证。
+本轮 Harness-first 实现已通过上述门禁；真实服务已启动并验证 health、Task/Agent/Message 创建、失败 Run、Run timeline、Context 读取和 Session Chat。默认 OpenAI Provider 缺少 API key 时，`lens-core` 在异步执行路径抛出 `MODEL_STREAM_FAILED` 并退出；重启后的 Recovery 保留失败 Run。该环境没有活动 Step，因此 `CORE-04`、成功 Assistant 回复和工具审批流仍待可用 Provider 的浏览器验证。
 
-真实 `lens-core@9bcbbfc9c33a36eaab05269c09304c001a201c09` 的 HTTP/SSE、Pair、Config CAS、Provider 调用、Artifact Range、长时间重连和高频流式负载仍待完整运行验证。本轮浏览器回归覆盖 PairGate、New Task、Settings 和 Workspace；配对后的 Session/Run/Call 成功路径仍待可用 Provider 验证。`MAINT-01` 后端采用、请求确认、并发跳过、审计日志和无敏感路径响应也待运行验证。
+真实 `lens-core@9bcbbfc9c33a36eaab05269c09304c001a201c09` 的 HTTP/SSE、Pair、Config CAS、Provider 调用、Artifact Range、长时间重连和高频流式负载仍待完整运行验证。本轮浏览器回归覆盖 PairGate、New Task、Settings、Workspace 和失败 Session；Session/Run/Call 成功路径仍待可用 Provider 验证。测试清理中的 `TASK-08` 返回 `500 INTERNAL_ERROR`，测试 Task 已归档但未物理清理。`MAINT-01` 后端采用、请求确认、并发跳过、审计日志和无敏感路径响应也待运行验证。

@@ -2,7 +2,7 @@
 
 > 状态：当前 API 适配基线；97 条显式 Route 已在 `lens-core@ 9bcbbfc9c33a36eaab05269c09304c001a201c09` 注册，另有 1 条前端目标 Route 待后端采用
 >
-> 日期：2026-08-23
+> 日期：2026-08-24
 >
 > 范围：`lens-facet` 的 WebUI、GUI 和 TUI 对 `lens-core` HTTP、SSE、Artifact 和本地能力的使用边界。
 >
@@ -43,7 +43,7 @@
 
 当前代码基线为 `lens-core` commit `9bcbbfc9c33a36eaab05269c09304c001a201c09`。本文的 Route 结论来自该基线和 `packages/api-client/src/routes.ts` 的合同快照。
 
-facet 已安装依赖并通过 typecheck、lint、test 和生产构建。当前仍未启动真实 `lens-core` Server，也未执行真实 Pair、HTTP mutation、Artifact 或 SSE 交互；这些动态行为必须标记为“待运行验证”。
+facet 已通过 typecheck、lint、test 和生产构建。真实 `lens-core@9bcbbfc9c33a36eaab05269c09304c001a201c09` 已完成 health、Pair、SSE 订阅握手、Task/Agent/Message mutation、失败 Run、Run timeline、Context 读取和 Session Chat 验证。Artifact、Config CAS、Provider 成功响应、`CORE-04` 和 Call 审批仍待运行验证。
 
 ### 1.2 当前 Route 结论
 
@@ -702,7 +702,7 @@ type MessageStructuredData =
 
 interface ChangedEntityRef {
   entity_type:
-    | 'task' | 'agent' | 'session' | 'pending_message' | 'run' | 'step'
+    | 'workspace' | 'task' | 'agent' | 'session' | 'pending_message' | 'run' | 'step'
     | 'model_attempt' | 'partition' | 'call' | 'message' | 'context_item'
     | 'context_override' | 'result' | 'artifact' | 'capability_assignment'
     | 'loaded_capability';
@@ -711,6 +711,10 @@ interface ChangedEntityRef {
   read_route: string;
   revision: Revision | null;
   change: 'created' | 'updated' | 'deleted';
+  workspace_id?: Id;
+  task_id?: Id;
+  session_id?: Id;
+  agent_id?: Id;
 }
 
 interface RuntimeSnapshot {
@@ -1517,13 +1521,16 @@ Workspace、Session 和 Agent 的归属链由 Server 校验。WebUI 左侧只消
 
 ```ts
 type RuntimeEventPublication =
-  | { kind: 'stream.delta'; step_id: Id; attempt_id: Id; stream_sequence: number;
+  | { kind: 'stream.delta'; workspace_id: Id; task_id: Id; session_id: Id;
+      agent_id: Id; run_id: Id; step_id: Id; attempt_id: Id; stream_sequence: number;
       delta_type: 'text'|'thinking'|'tool'|'progress'; text?: string;
       provider_call_id?: string; occurred_at: Rfc3339Utc }
   | { kind: 'entity.changed'; state_revision: string;
       changes: ChangedEntityRef[]; occurred_at: Rfc3339Utc }
   | { kind: 'attention.required'; code: string; entity_type: string;
-      entity_id: Id; occurred_at: Rfc3339Utc }
+      entity_id: Id; workspace_id?: Id; task_id?: Id; session_id?: Id;
+      agent_id?: Id; run_id?: Id; step_id?: Id; attempt_id?: Id;
+      occurred_at: Rfc3339Utc }
   | { kind: 'runtime.notice'; code: string; config_digest?: Digest;
       pair_digest?: Digest; runtime_contract_digest?: Digest;
       details?: Record<string,string|number|boolean|null>; occurred_at: Rfc3339Utc };
@@ -1572,7 +1579,7 @@ sequenceDiagram
 3. Ready 成功后建立 GET `/api/v1/events`。
 4. 收到首个 `runtime.notice` 且 `code='subscription.ready'` 后读取 `/api/v1/snapshot`。
 5. 只有 Snapshot 与当前 `instance_epoch`、digest 和 revision 对账成功后，才把连接状态标记为 synced。
-6. `entity.changed` 使用 `changes[].read_route` 使对象或列表失效。Context detail 使用已注册的 `CORE-01`。
+6. `entity.changed` 先使用 `changes[].read_route` 使对象或列表失效，再根据 `entity_type`、`entity_id`、`owner_id` 和聚合归属字段补充无法通过 URL 前缀命中的 Session Snapshot、Run detail、Run timeline 和 Step output。Context detail 使用已注册的 `CORE-01`。
 7. `stream.delta` 只写入本地流式 buffer，不把增量当作已提交 Message。
 8. 发现 sequence gap、`instance_epoch` 变化、`snapshot_required`、digest 变化或无法解释的 revision 前进时，关闭当前订阅并重新执行握手。
 9. 断线后不能依赖 `Last-Event-ID` replay。当前 Server 只校验该 Header，不恢复历史事件。
@@ -1585,7 +1592,7 @@ sequenceDiagram
 | `runtime.notice`，`subscription.ready` | 建立 subscription 维度。随后读取 Snapshot。 | 不代表业务对象变化。 |
 | `runtime.notice`，`heartbeat` | 更新连接时间和 digest。 | 不触发实体读取。 |
 | `runtime.notice`，`snapshot_required` | 丢弃当前增量队列，关闭连接并重新握手。 | 不能从当前订阅恢复丢失事件。 |
-| `entity.changed` | 根据 `read_route` 使对象或集合失效。使用对象 revision 防止旧响应覆盖新响应。 | Store commit 后发布。 |
+| `entity.changed` | 根据 `read_route` 和归属字段使对象、集合及所属聚合读取失效。使用对象 revision 防止旧响应覆盖新响应。 | Store commit 后发布。 |
 | `stream.delta` | 按 `step_id + attempt_id + stream_sequence` 追加到流式 buffer。 | SSE frame 不持久化。断线后不能从 SSE replay。 |
 | `attention.required` | 更新待处理 Call 或 UI attention。随后读取对应实体。 | 具体对象通过 `entity_id` 读取。 |
 

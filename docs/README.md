@@ -26,6 +26,12 @@
 
 当前已确认 WebUI 实现架构。Tauri GUI 和 Ink TUI 仍只有设计基线。后续实现必须在文件中写明状态，并把入口加入本页；不得因为 `lens-core` 存在同名概念就直接复制其合同。
 
+## 当前设计材料
+
+| 主题 | 文档 | 状态 |
+|---|---|---|
+| WebUI 组件库化与 Kimi 交互优化 | [webui-componentization-and-kimi-optimization-plan.md](./design/webui-componentization-and-kimi-optimization-plan.md) | 已实现并完成提交前核查；非当前规范 |
+
 ## 写作与维护
 
 - 稳定文档保留可长期使用的结论、边界和入口；易变分析放入日期目录。
