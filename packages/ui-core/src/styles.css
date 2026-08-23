@@ -984,7 +984,7 @@ pre {
   padding: var(--space-lg);
 }
 
-.session-overview header {
+.session-overview__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -999,7 +999,7 @@ pre {
   font-size: var(--text-xl);
 }
 
-.session-overview header code {
+.session-overview__header code {
   color: var(--color-rule);
   font-size: var(--text-xs);
 }
@@ -2161,7 +2161,7 @@ pre {
 [data-appearance="light"] .session-list__item,
 [data-appearance="light"] .session-list__empty,
 [data-appearance="light"] .session-landing p,
-[data-appearance="light"] .session-overview header code,
+[data-appearance="light"] .session-overview__header code,
 [data-appearance="light"] .chat-message__role,
 [data-appearance="light"] .session-overview__notice,
 [data-appearance="light"] .settings-placeholder p,
@@ -2819,7 +2819,7 @@ pre {
 }
 
 [data-appearance="light"] .session-overview__facts,
-[data-appearance="light"] .session-overview header code,
+[data-appearance="light"] .session-overview__header code,
 [data-appearance="light"] .eyebrow,
 [data-appearance="light"] .inspector-heading code,
 [data-appearance="light"] .run-status-bar,
@@ -3633,7 +3633,12 @@ pre {
 }
 
 .session-overview__title-row > div {
+  flex: 1 1 auto;
   min-width: 0;
+}
+
+.session-overview__title-row > :last-child {
+  flex: 0 0 auto;
 }
 
 .session-overview h1 {
@@ -4218,6 +4223,15 @@ pre {
     gap: var(--space-sm);
   }
 
+  .session-overview__header {
+    grid-template-columns: minmax(0, 1fr);
+    justify-content: stretch;
+  }
+
+  .session-overview__header > div:first-child {
+    width: 100%;
+  }
+
   .session-overview__actions {
     align-items: center;
     justify-content: space-between;
@@ -4253,6 +4267,10 @@ pre {
   .session-record-view {
     padding-right: var(--space-sm);
     padding-left: var(--space-sm);
+  }
+
+  .session-overview__header {
+    padding-right: 3.75rem;
   }
 
   .trace-run {
