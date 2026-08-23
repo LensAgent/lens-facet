@@ -510,10 +510,10 @@ function ConnectionBanner({ resetIdentity, sync }: { readonly resetIdentity: () 
     return (
       <Alert color="yellow" icon={<ShieldCheck size={20} />} title="Device approval required">
         <Group align="flex-end" justify="space-between" wrap="wrap">
-          <p>Set this browser&apos;s <Code>isVerified</Code> value in <Code>config/pair.json</Code>, then reconnect.</p>
+          <p>Set this browser&apos;s <Code>isVerified</Code> value in <Code>config/pair.json</Code>. Approval is detected automatically.</p>
           <Group gap="xs">
-          <Button leftSection={<RefreshCw size={15} />} onClick={() => sync.reconnect()} variant="light">Retry</Button>
-          <Button leftSection={<Unplug size={15} />} onClick={resetIdentity} variant="subtle">New identity</Button>
+            <Button leftSection={<RefreshCw size={15} />} onClick={() => sync.reconnect()} variant="light">Retry</Button>
+            <Button leftSection={<Unplug size={15} />} onClick={resetIdentity} variant="subtle">New identity</Button>
           </Group>
         </Group>
       </Alert>

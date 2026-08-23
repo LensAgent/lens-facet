@@ -48,23 +48,31 @@ export class SyncController {
   }
 
   stop(): void {
+    this.#halt(true)
+  }
+
+  reconnect(): void {
+    this.#halt(false)
+    this.#manualStop = false
+    this.start()
+  }
+
+  #halt(publishDisconnected: boolean): void {
     this.#manualStop = true
     this.#generation += 1
     this.#controller?.abort()
     this.#controller = null
     this.#running = false
-    this.#store.getState().setConnection({
-      phase: 'disconnected',
-      detail: 'Disconnected by user',
-      reconnectAttempt: 0,
-      nextRetryAt: null
-    })
-  }
-
-  reconnect(): void {
-    this.stop()
-    this.#manualStop = false
-    this.start()
+    if (publishDisconnected) {
+      this.#store.getState().setConnection({
+        phase: 'disconnected',
+        detail: 'Disconnected by user',
+        reconnectAttempt: 0,
+        nextRetryAt: null
+      })
+    } else {
+      this.#store.getState().setConnection({ reconnectAttempt: 0, nextRetryAt: null })
+    }
   }
 
   async #loop(generation: number): Promise<void> {
@@ -104,33 +112,48 @@ export class SyncController {
   }
 
   async #handshake(signal: AbortSignal): Promise<void> {
+    const preservePairGate = this.#store.getState().phase === 'pair-gate'
     this.#lastSequence = null
     this.#lastEventStateRevision = null
     this.#instanceEpoch = null
     this.#digests = null
     this.#streams.clear()
-    this.#store.getState().setConnection({
-      phase: 'health',
-      detail: 'Checking process liveness',
-      nextRetryAt: null,
-      lastError: null
-    })
+    if (!preservePairGate) {
+      this.#store.getState().setConnection({
+        phase: 'health',
+        detail: 'Checking process liveness',
+        nextRetryAt: null,
+        lastError: null
+      })
+    }
     const live = await this.#client.request<WireRecord>({ route: requiredRoute('H-01'), signal })
     const liveEpoch = stringField(live.data, 'instance_epoch')
-    this.#store.getState().setConnection({ phase: 'ready', detail: 'Checking runtime readiness', instanceEpoch: liveEpoch })
+    if (!preservePairGate) {
+      this.#store.getState().setConnection({
+        phase: 'ready',
+        detail: 'Checking runtime readiness',
+        instanceEpoch: liveEpoch,
+        nextRetryAt: null,
+        lastError: null
+      })
+    }
     const ready = await this.#client.request<WireRecord>({ route: requiredRoute('H-02'), signal })
     const readyDigests = digestsFrom(ready.data)
-    this.#store.getState().setConnection({
-      phase: 'subscribing',
-      detail: 'Opening event subscription',
-      stateRevision: stringField(ready.data, 'state_revision'),
-      metadataRevision: stringField(ready.data, 'metadata_revision'),
-      configDigest: readyDigests.config,
-      pairDigest: readyDigests.pair,
-      runtimeContractDigest: readyDigests.contract
-    })
+    if (!preservePairGate) {
+      this.#store.getState().setConnection({
+        phase: 'subscribing',
+        detail: 'Opening event subscription',
+        stateRevision: stringField(ready.data, 'state_revision'),
+        metadataRevision: stringField(ready.data, 'metadata_revision'),
+        configDigest: readyDigests.config,
+        pairDigest: readyDigests.pair,
+        runtimeContractDigest: readyDigests.contract
+      })
+    }
     await this.#client.events(signal, {
-      onOpen: () => this.#store.getState().setConnection({ detail: 'Waiting for subscription.ready' }),
+      onOpen: () => {
+        if (!preservePairGate) this.#store.getState().setConnection({ detail: 'Waiting for subscription.ready' })
+      },
       onEvent: async (event) => this.#onEvent(event, liveEpoch, readyDigests, signal)
     })
   }
@@ -233,7 +256,8 @@ export class SyncController {
       metadataRevision: snapshot.metadata_revision,
       configDigest: snapshot.config_digest,
       pairDigest: snapshot.pair_digest,
-      runtimeContractDigest: snapshot.runtime_contract_digest
+      runtimeContractDigest: snapshot.runtime_contract_digest,
+      lastError: null
     })
   }
 

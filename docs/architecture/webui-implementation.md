@@ -33,7 +33,7 @@
 
 - `apps/`、`packages/domain` 和 `packages/ui-core` 禁止直接调用 `fetch`。
 - 浏览器使用 `X-Lens-Client-Kind: browser` 和 localStorage fingerprint；两者不是 secret。
-- PairGate 只显示等待状态和人工编辑 `config/pair.json` 的提示，不读取 Pair 文件。
+- PairGate 显示稳定的等待状态和人工编辑 `config/pair.json` 的提示，不读取 Pair 文件。有限退避探测在后台执行，确认批准前不得切换成健康检查状态。
 - Config 请求日志遮罩内容；身份 Header 不进入请求日志。
 - Artifact 只能通过 ART-01 GET 下载；可选单 Range 由客户端显式输入。
 

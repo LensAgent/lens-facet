@@ -194,7 +194,7 @@ interface ErrorEnvelope {
 
 `computeClientId()` 按 `lens-core` 的客户端合同计算本地摘要，用于 PairGate 展示。UI 必须使用“设备白名单”措辞，不得把 pair 白名单描述为强身份认证。
 
-Pair 管理不使用 HTTP API。未知客户端由 `lens-core` 写入 `config/pair.json`，返回 `403 CLIENT_UNVERIFIED`。用户必须手工把对应记录的 `isVerified` 改为 `true`。PairGate 只负责显示等待状态、有限退避轮询和打开本地文件的入口。WebUI 不读取 Pair 文件。GUI/TUI 可以使用 Tauri 或系统编辑器打开文件。
+Pair 管理不使用 HTTP API。未知客户端由 `lens-core` 写入 `config/pair.json`，返回 `403 CLIENT_UNVERIFIED`。用户必须手工把对应记录的 `isVerified` 改为 `true`。PairGate 只负责显示等待状态、有限退避轮询和打开本地文件的入口。后台轮询不得离开可见的 PairGate；认证后的事件订阅确认客户端已获批准后，前端才进入后续同步状态。WebUI 不读取 Pair 文件。GUI/TUI 可以使用 Tauri 或系统编辑器打开文件。
 
 ### 6.4 幂等、CAS 和分页
 
