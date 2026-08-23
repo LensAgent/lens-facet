@@ -25,9 +25,22 @@ surface for the Lens runtime, not a marketing site.
 
 ## Theme
 
-The canonical tokens live in `tokens.css`. Dark appearance is the default;
-light appearance is an explicit preference. Signal green is reserved for primary
-actions and healthy state, not decoration.
+Mantine's default theme owns component colors, typography, spacing, focus, and
+radius. `tokens.css` is limited to the workbench shell and domain-specific views.
+Dark appearance is the default; light appearance is an explicit preference.
+Signal green is reserved for product identity and healthy state, not decoration.
+
+## Component Foundation
+
+- `@mantine/core` and `@mantine/hooks` provide the WebUI/GUI React primitives.
+- `packages/ui-core/src/theme.tsx` selects the active color scheme and otherwise
+  uses the Mantine default theme without component or token overrides.
+- Use Mantine controls before adding a local control. Local wrappers may preserve a
+  repeated domain convention, but must not create a second visual system.
+- Use Lucide icons for commands and tooltips for icon-only controls. Use native
+  symbols only when no library icon exists.
+- Cards are reserved for repeated records and framed tools; page sections remain
+  unframed.
 
 ## Typography
 
@@ -52,6 +65,12 @@ Reduced-motion users receive no essential motion.
   replace committed server facts.
 - Every control has hover, focus-visible, active, disabled, pending, empty,
   error, and success treatment where the state is meaningful.
+
+## Interface Copy
+
+Visible copy names the current object, state, error, or action. Do not expose prompt
+text, architecture commentary, schema narration, implementation history, or usage
+instructions in normal workflows. Contract details belong in diagnostics and docs.
 
 ## Coverage Principle
 

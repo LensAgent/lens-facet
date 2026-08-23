@@ -1,6 +1,7 @@
 import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
 import type { ContextItemDetail, ContextItemSummary, MessageDocument, Page } from '@lens/contracts-types'
 import { connectionStore, queryKeys } from '@lens/domain'
+import { Badge, Button, Code, Textarea, UnstyledButton } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Lock, RefreshCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -58,22 +59,19 @@ export function ContextPanel({ client, agentId }: { readonly client: LensApiClie
         <ul className="context-item-list">
           {items.map((item) => (
             <li key={item.context_item_id}>
-              <button
-                type="button"
+              <UnstyledButton
                 className={item.context_item_id === selectedId ? 'context-item-row is-active' : 'context-item-row'}
                 onClick={() => setSelectedId(item.context_item_id)}
               >
                 <span className={`event-kind event-kind--${item.kind}`}>{item.kind}</span>
                 <span>#{item.ordinal}</span>
-                {!item.visible && <span className="status-chip status-chip--warning">hidden</span>}
-              </button>
+                {!item.visible && <Badge color="yellow" size="xs" variant="light">hidden</Badge>}
+              </UnstyledButton>
             </li>
           ))}
         </ul>
         {nextCursor !== null && (
-          <button type="button" className="button" onClick={() => setCursor(nextCursor)}>
-            <RefreshCw size={14} /> Load more
-          </button>
+          <Button leftSection={<RefreshCw size={14} />} onClick={() => setCursor(nextCursor)} variant="light">Load more</Button>
         )}
       </div>
       <div className="context-panel__detail">
@@ -150,13 +148,11 @@ function ContextItemDetailView({
       <header>
         <div>
           <strong>#{detail.ordinal} · {detail.kind}</strong>
-          <code>{detail.context_item_id}</code>
+          <Code>{detail.context_item_id}</Code>
         </div>
         <div className="context-detail__badges">
-          {detail.locked && <span className="status-chip status-chip--warning"><Lock size={12} /> locked</span>}
-          <span className={`status-chip status-chip--${detail.editable ? 'ok' : 'info'}`}>
-            {detail.editable ? 'editable' : 'read-only'}
-          </span>
+          {detail.locked && <Badge color="yellow" leftSection={<Lock size={12} />} variant="light">locked</Badge>}
+          <Badge color={detail.editable ? 'green' : 'blue'} variant="light">{detail.editable ? 'editable' : 'read-only'}</Badge>
         </div>
       </header>
       <dl className="context-detail__facts">
@@ -177,29 +173,27 @@ function ContextItemDetailView({
               </div>
               {detail.editable ? (
                 <>
-                  <textarea
-                    className="composer__input context-detail__editor"
+                  <Textarea
+                    minRows={8}
                     value={draft}
                     disabled={save.isPending}
                     onChange={(event) => setDraft(event.target.value)}
                   />
                   <div className="action-row">
-                    <button
-                      type="button"
-                      className="button button--primary"
+                    <Button
                       disabled={!dirty || save.isPending}
+                      loading={save.isPending}
                       onClick={() => save.mutate()}
                     >
-                      {save.isPending ? 'Saving…' : 'Save'}
-                    </button>
-                    <button
-                      type="button"
-                      className="button"
+                      Save
+                    </Button>
+                    <Button
                       disabled={!dirty || save.isPending}
                       onClick={() => setDraft(message.body_text)}
+                      variant="default"
                     >
                       Reset
-                    </button>
+                    </Button>
                   </div>
                   {save.error !== null && <ErrorDetail error={normalizeError(save.error)} />}
                   {save.isSuccess && !dirty && <p className="settings-note">Saved.</p>}
@@ -212,12 +206,7 @@ function ContextItemDetailView({
         </div>
       )}
 
-      {detail.kind !== 'message' && (
-        <p className="settings-note">
-          This build edits plain message Context items. Result, Artifact and Compaction editing
-          requires the dedicated backend contracts and viewers tracked in the backend requirements.
-        </p>
-      )}
+      {detail.kind !== 'message' && <p className="settings-note">Read-only Context item.</p>}
     </div>
   )
 }

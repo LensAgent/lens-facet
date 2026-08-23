@@ -1,5 +1,6 @@
 import type { LensApiClient } from '@lens/api-client'
 import type { CallSummary, ConfigOptions, Page, WireRecord } from '@lens/contracts-types'
+import { UnstyledButton } from '@mantine/core'
 import { useStore } from 'zustand'
 import { connectionStore } from '@lens/domain'
 import { Activity, Boxes, Database, ListChecks } from 'lucide-react'
@@ -47,11 +48,11 @@ export function OperationsDashboard({
         <header><div><h3>Recent Tasks</h3><p>Select a Task to open its conversation workbench.</p></div></header>
         <div className="record-grid">
           {(tasks.data?.data.items ?? []).slice(0, 12).map((task) => (
-            <button className="record-tile" key={task.task_id} onClick={() => onOpenTasks(task.workspace_id, task.task_id)} type="button">
+            <UnstyledButton className="record-tile" key={task.task_id} onClick={() => onOpenTasks(task.workspace_id, task.task_id)} type="button">
               <strong>{task.title}</strong>
               <span>{task.archived_at === null ? 'Active' : `Archived ${new Date(task.archived_at).toLocaleDateString()}`}</span>
               <code>{compactId(task.task_id)}</code>
-            </button>
+            </UnstyledButton>
           ))}
         </div>
         {(tasks.data?.data.items ?? []).length === 0 && <div className="empty-state">No Tasks are loaded yet.</div>}

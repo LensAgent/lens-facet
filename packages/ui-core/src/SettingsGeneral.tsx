@@ -1,3 +1,4 @@
+import { NativeSelect, SegmentedControl } from '@mantine/core'
 import { Monitor, Moon, Sun } from 'lucide-react'
 import {
   setPreferences,
@@ -28,74 +29,45 @@ export function SettingsGeneral() {
 
   return (
     <div className="settings-section">
-      <p className="settings-intro">
-        These are local browser preferences. None of them are sent to the backend Config API.
-      </p>
-
       <div className="settings-row">
         <div className="settings-row__label">
           <strong>Language</strong>
-          <p>UI text is English-only in this build. Stored here for future localization.</p>
         </div>
-        <select
+        <NativeSelect
+          aria-label="Language"
+          data={LANGUAGE_OPTIONS}
           value={preferences.language}
           onChange={(event) => setPreferences({ language: event.target.value })}
-        >
-          {LANGUAGE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
+        />
       </div>
 
       <div className="settings-row">
         <div className="settings-row__label">
           <strong>Appearance</strong>
-          <p>&quot;System&quot; follows the OS light/dark preference and updates live.</p>
         </div>
-        <div className="settings-appearance-grid">
-          <AppearanceOption value="light" current={preferences.appearance} icon={Sun} label="Light" />
-          <AppearanceOption value="dark" current={preferences.appearance} icon={Moon} label="Dark" />
-          <AppearanceOption value="system" current={preferences.appearance} icon={Monitor} label="System" />
-        </div>
+        <SegmentedControl
+          data={[
+            { value: 'light', label: <span><Sun size={16} /> Light</span> },
+            { value: 'dark', label: <span><Moon size={16} /> Dark</span> },
+            { value: 'system', label: <span><Monitor size={16} /> System</span> }
+          ]}
+          fullWidth
+          onChange={(value) => setPreferences({ appearance: value as Appearance })}
+          value={preferences.appearance}
+        />
       </div>
 
       <div className="settings-row">
         <div className="settings-row__label">
           <strong>Enter key behavior</strong>
-          <p>
-            <code>AG-02</code> currently enqueues a PendingMessage while an Agent is busy. An
-            interrupt-current-Run contract is tracked as a backend candidate. This control selects
-            which key submits the composer.
-          </p>
         </div>
-        <select
+        <NativeSelect
+          aria-label="Enter key behavior"
+          data={ENTER_OPTIONS}
           value={preferences.enterBehavior}
           onChange={(event) => setPreferences({ enterBehavior: event.target.value as EnterBehavior })}
-        >
-          {ENTER_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
+        />
       </div>
     </div>
-  )
-}
-
-function AppearanceOption({
-  value,
-  current,
-  icon: Icon,
-  label
-}: {
-  readonly value: Appearance
-  readonly current: Appearance
-  readonly icon: typeof Sun
-  readonly label: string
-}) {
-  return (
-    <button
-      type="button"
-      className={value === current ? 'settings-appearance-option is-active' : 'settings-appearance-option'}
-      onClick={() => setPreferences({ appearance: value })}
-    >
-      <Icon size={18} />
-      <span>{label}</span>
-    </button>
   )
 }

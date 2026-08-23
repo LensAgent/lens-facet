@@ -8,6 +8,8 @@
     "@lens/api-client": "workspace:*",
     "@lens/contracts-types": "workspace:*",
     "@lens/domain": "workspace:*",
+    "@mantine/core": "^9.5.1",
+    "@mantine/hooks": "^9.5.1",
     "@tanstack/react-query": "^5.90.0",
     "jsonc-parser": "^3.3.1",
     "lucide-react": "^0.577.0",

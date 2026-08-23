@@ -1,3 +1,4 @@
+import { UiButton } from './controls.js'
 import { ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
 import type { Page, RuntimeEvent, WireRecord } from '@lens/contracts-types'
 import { useStore } from 'zustand'
@@ -69,8 +70,8 @@ export function OperationsRuntime({ client }: { readonly client: LensApiClient }
           MaintenanceController; this control will surface ROUTE_NOT_FOUND until the backend adopts the Route.
         </p>
         <div className="action-row">
-          <button
-            className="button button--primary"
+          <UiButton
+            variant="filled"
             disabled={maintenance.isPending}
             onClick={() => {
               if (window.confirm('Run one maintenance purge/GC cycle now?')) maintenance.mutate()
@@ -78,7 +79,7 @@ export function OperationsRuntime({ client }: { readonly client: LensApiClient }
             type="button"
           >
             <Recycle size={14} /> Run one cycle
-          </button>
+          </UiButton>
         </div>
         {maintenance.error !== null && <ErrorDetail error={normalizeError(maintenance.error)} />}
         {maintenance.data !== undefined && (

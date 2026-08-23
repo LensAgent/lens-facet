@@ -1,5 +1,7 @@
 import type { LensApiClient } from '@lens/api-client'
-import { BookOpen, Cpu, Plug, ScrollText, SlidersHorizontal, Wrench, X } from 'lucide-react'
+import { Modal, Tabs } from '@mantine/core'
+import { useMediaQuery } from '@mantine/hooks'
+import { BookOpen, Cpu, Plug, ScrollText, SlidersHorizontal, Wrench } from 'lucide-react'
 import { useState } from 'react'
 import { LogsTabs } from './LogsTabs.js'
 import { ReferencePage } from './ReferencePage.js'
@@ -57,42 +59,40 @@ export function SettingsModal({
   readonly onClose: () => void
 }) {
   const [tab, setTab] = useState<SettingsTab>(initialTab ?? 'general')
+  const compact = useMediaQuery('(max-width: 35rem)', undefined, { getInitialValueInEffect: false })
   return (
-    <div className="settings-overlay" role="presentation" onClick={onClose}>
-      <div className="settings-modal" role="dialog" aria-modal="true" aria-label="Settings" onClick={(event) => event.stopPropagation()}>
-        <header className="settings-modal__header">
-          <h2>Settings</h2>
-          <button className="icon-button" type="button" aria-label="Close settings" title="Close settings" onClick={onClose}>
-            <X size={17} />
-          </button>
-        </header>
-        <div className="settings-modal__body">
-          <nav className="settings-nav" aria-label="Settings sections">
+    <Modal
+      centered
+      classNames={{ content: compact ? 'facet-modal facet-modal--compact' : 'facet-modal', body: 'facet-modal__body' }}
+      closeButtonProps={{ 'aria-label': 'Close settings' }}
+      fullScreen={compact}
+      onClose={onClose}
+      opened
+      size="min(92vw, 80rem)"
+      title="Settings"
+    >
+      <Tabs className={compact ? 'facet-settings-tabs facet-settings-tabs--compact' : 'facet-settings-tabs'} keepMounted={false} onChange={(value) => value !== null && setTab(value as SettingsTab)} orientation={compact ? 'horizontal' : 'vertical'} value={tab}>
+          <Tabs.List className="facet-settings-nav" aria-label="Settings sections">
             {TABS.map((item) => {
               const Icon = item.icon
               return (
-                <button
+                <Tabs.Tab
                   key={item.id}
-                  type="button"
-                  className={tab === item.id ? 'settings-nav__item is-active' : 'settings-nav__item'}
-                  onClick={() => setTab(item.id)}
+                  leftSection={<Icon size={16} />}
+                  value={item.id}
                 >
-                  <Icon size={16} />
-                  <span>{item.label}</span>
-                </button>
+                  {item.label}
+                </Tabs.Tab>
               )
             })}
-          </nav>
-          <div className="settings-content">
-            {tab === 'general' && <SettingsGeneral />}
-            {tab === 'models' && <SettingsModels client={client} />}
-            {tab === 'tools' && <SettingsTools client={client} />}
-            {tab === 'integrations' && <SettingsIntegrations client={client} />}
-            {tab === 'apis' && <ReferencePage />}
-            {tab === 'logs' && <LogsTabs />}
-          </div>
-        </div>
-      </div>
-    </div>
+          </Tabs.List>
+          <Tabs.Panel className="facet-settings-content" value="general"><SettingsGeneral /></Tabs.Panel>
+          <Tabs.Panel className="facet-settings-content" value="models"><SettingsModels client={client} /></Tabs.Panel>
+          <Tabs.Panel className="facet-settings-content" value="tools"><SettingsTools client={client} /></Tabs.Panel>
+          <Tabs.Panel className="facet-settings-content" value="integrations"><SettingsIntegrations client={client} /></Tabs.Panel>
+          <Tabs.Panel className="facet-settings-content" value="apis"><ReferencePage /></Tabs.Panel>
+          <Tabs.Panel className="facet-settings-content" value="logs"><LogsTabs /></Tabs.Panel>
+      </Tabs>
+    </Modal>
   )
 }

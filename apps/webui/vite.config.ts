@@ -14,5 +14,20 @@ export default defineConfig({
     }
   },
   preview: { port: 4173 },
-  build: { target: 'es2023', sourcemap: true }
+  build: {
+    target: 'es2023',
+    sourcemap: true,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'mantine',
+              test: /node_modules[\\/]@mantine[\\/]/
+            }
+          ]
+        }
+      }
+    }
+  }
 })

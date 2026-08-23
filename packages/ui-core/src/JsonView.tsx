@@ -1,3 +1,4 @@
+import { ActionIcon, Tooltip } from '@mantine/core'
 import { Check, Copy } from 'lucide-react'
 import { useState } from 'react'
 
@@ -8,21 +9,21 @@ export function JsonView({ value, label = 'JSON' }: { readonly value: unknown; r
     <section className="json-view" aria-label={label}>
       <header className="json-view__header">
         <span>{label}</span>
-        <button
-          className="icon-button"
-          type="button"
-          title="Copy JSON"
-          aria-label="Copy JSON"
-          disabled={value === undefined}
-          onClick={() => {
-            void navigator.clipboard.writeText(text).then(() => {
-              setCopied(true)
-              window.setTimeout(() => setCopied(false), 1_200)
-            })
-          }}
-        >
-          {copied ? <Check size={15} /> : <Copy size={15} />}
-        </button>
+        <Tooltip label="Copy JSON">
+          <ActionIcon
+            aria-label="Copy JSON"
+            disabled={value === undefined}
+            onClick={() => {
+              void navigator.clipboard.writeText(text).then(() => {
+                setCopied(true)
+                window.setTimeout(() => setCopied(false), 1_200)
+              })
+            }}
+            variant="subtle"
+          >
+            {copied ? <Check size={15} /> : <Copy size={15} />}
+          </ActionIcon>
+        </Tooltip>
       </header>
       <pre>{text}</pre>
     </section>

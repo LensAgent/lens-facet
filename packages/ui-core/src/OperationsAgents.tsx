@@ -1,3 +1,4 @@
+import { UiButton, UiInput, UiSelect, UiTextarea } from './controls.js'
 import type { LensApiClient } from '@lens/api-client'
 import type {
   AgentDetail,
@@ -64,7 +65,7 @@ export function OperationsAgents({
       <section className="operation-card operation-card--wide">
         <header><div><h3>Agents and Subagents</h3><p>Operate Runs, Capabilities, Subagents and pending Messages.</p></div></header>
         <form className="operation-toolbar" onSubmit={(event) => event.preventDefault()}>
-          <label><span>Task ID</span><input onChange={(event) => setTaskId(event.target.value)} placeholder="task:…" value={taskId} /></label>
+          <label><span>Task ID</span><UiInput onChange={(event) => setTaskId(event.target.value)} placeholder="task:…" value={taskId} /></label>
         </form>
         {!validTask && <div className="empty-state">Enter a Task ID.</div>}
         {agentsQuery.error !== null && <ErrorDetail error={normalizeError(agentsQuery.error)} />}
@@ -90,8 +91,8 @@ export function OperationsAgents({
                 <Fact label="Active Run" value={compactId(value.active_run?.run_id ?? '—')} />
               </dl>
               <div className="action-row">
-                <button
-                  className="button"
+                <UiButton
+                  variant="default"
                   disabled={action.isPending || value.active_run === null || !['READY', 'RUNNING', 'WAITING'].includes(value.active_run.status)}
                   onClick={() => value.active_run !== null && action.mutate({
                     routeId: 'AG-03',
@@ -101,9 +102,9 @@ export function OperationsAgents({
                   type="button"
                 >
                   <Ban size={14} /> Cancel active Run
-                </button>
-                <button
-                  className="button button--primary"
+                </UiButton>
+                <UiButton
+                  variant="filled"
                   disabled={action.isPending || selectedRun?.status !== 'FAILED'}
                   onClick={() => selectedRun !== null && action.mutate({
                     routeId: 'AG-04',
@@ -113,7 +114,7 @@ export function OperationsAgents({
                   type="button"
                 >
                   <RotateCcw size={14} /> Retry failed Run
-                </button>
+                </UiButton>
               </div>
               {action.error !== null && <ErrorDetail error={normalizeError(action.error)} />}
             </>
@@ -174,14 +175,14 @@ function SubagentForms({ client, agentId }: { readonly client: LensApiClient; re
           }
         })
       }}>
-        <label><span>Name</span><input onChange={(event) => setName(event.target.value)} required value={name} /></label>
+        <label><span>Name</span><UiInput onChange={(event) => setName(event.target.value)} required value={name} /></label>
         <label><span>Fork Context</span>
-          <select onChange={(event) => setForkContext(event.target.value as typeof forkContext)} value={forkContext}>
+          <UiSelect onChange={(event) => setForkContext(event.target.value as typeof forkContext)} value={forkContext}>
             <option value="none">none</option><option value="compact">compact</option><option value="full">full</option>
-          </select>
+          </UiSelect>
         </label>
-        <label><span>Initial message for none</span><textarea onChange={(event) => setInitialMessage(event.target.value)} rows={2} value={initialMessage} /></label>
-        <div className="action-row"><button className="button button--primary" disabled={mutation.isPending || agentId.length === 0} type="submit"><Plus size={14} /> Create</button></div>
+        <label><span>Initial message for none</span><UiTextarea onChange={(event) => setInitialMessage(event.target.value)} rows={2} value={initialMessage} /></label>
+        <div className="action-row"><UiButton variant="filled" disabled={mutation.isPending || agentId.length === 0} type="submit"><Plus size={14} /> Create</UiButton></div>
       </form>
 
       <form className="inline-form" onSubmit={(event) => {
@@ -194,12 +195,12 @@ function SubagentForms({ client, agentId }: { readonly client: LensApiClient; re
           body: { target_agent_id: targetAgentId.trim(), message: message.trim() }
         })
       }}>
-        <label><span>Target Subagent</span><input onChange={(event) => setTargetAgentId(event.target.value)} required value={targetAgentId} /></label>
-        <label><span>Copied Message</span><textarea onChange={(event) => setMessage(event.target.value)} rows={3} value={message} /></label>
+        <label><span>Target Subagent</span><UiInput onChange={(event) => setTargetAgentId(event.target.value)} required value={targetAgentId} /></label>
+        <label><span>Copied Message</span><UiTextarea onChange={(event) => setMessage(event.target.value)} rows={3} value={message} /></label>
         <div className="action-row">
-          <button className="button" disabled={mutation.isPending} type="submit"><Send size={14} /> Send unicast</button>
-          <button
-            className="button"
+          <UiButton variant="default" disabled={mutation.isPending} type="submit"><Send size={14} /> Send unicast</UiButton>
+          <UiButton
+            variant="default"
             disabled={mutation.isPending || message.trim().length === 0}
             onClick={() => mutation.mutate({
               routeId: 'CORE-12',
@@ -210,7 +211,7 @@ function SubagentForms({ client, agentId }: { readonly client: LensApiClient; re
             type="button"
           >
             <Share2 size={14} /> Broadcast
-          </button>
+          </UiButton>
         </div>
       </form>
       {mutation.error !== null && <ErrorDetail error={normalizeError(mutation.error)} />}
@@ -253,15 +254,15 @@ function CapabilityControl({
         title="Assigned capabilities"
       />
       <div className="action-row">
-        <button className="button button--primary" disabled={action.isPending || globalId.length === 0} onClick={() => action.mutate({
+        <UiButton variant="filled" disabled={action.isPending || globalId.length === 0} onClick={() => action.mutate({
           routeId: 'AG-07', path: { agent_id: agentId }, body: { capability_ids: [globalId], expected_agent_revision: agentRevision }
-        })} type="button">Load</button>
-        <button className="button" disabled={action.isPending || globalId.length === 0} onClick={() => action.mutate({
+        })} type="button">Load</UiButton>
+        <UiButton variant="default" disabled={action.isPending || globalId.length === 0} onClick={() => action.mutate({
           routeId: 'AG-08', path: { agent_id: agentId }, body: { capability_ids: [globalId], expected_agent_revision: agentRevision }
-        })} type="button">Unload</button>
-        <button className="button" disabled={action.isPending} onClick={() => action.mutate({
+        })} type="button">Unload</UiButton>
+        <UiButton variant="default" disabled={action.isPending} onClick={() => action.mutate({
           routeId: 'AG-06', path: { agent_id: agentId }, body: { expected_agent_revision: agentRevision }
-        })} type="button">Refresh assignment</button>
+        })} type="button">Refresh assignment</UiButton>
       </div>
       {action.error !== null && <ErrorDetail error={normalizeError(action.error)} />}
     </section>
@@ -279,7 +280,7 @@ function PendingMessageLookup({ client }: { readonly client: LensApiClient }) {
     <section className="operation-card operation-card--wide">
       <header><div><h3>Pending Message</h3><p>Read a still-pending queue reference with MSG-02.</p></div></header>
       <form className="inline-form" onSubmit={(event) => event.preventDefault()}>
-        <label><span>Pending Message ID</span><input onChange={(event) => setId(event.target.value)} placeholder="pending_message:…" value={id} /></label>
+        <label><span>Pending Message ID</span><UiInput onChange={(event) => setId(event.target.value)} placeholder="pending_message:…" value={id} /></label>
       </form>
     </section>
       <QueryCard query={query} subtitle={id.trim().length === 0 ? 'Enter an ID.' : compactId(id.trim())} title="Lookup result">

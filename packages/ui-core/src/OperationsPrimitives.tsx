@@ -1,5 +1,6 @@
 import { ROUTE_BY_ID, LensApiError, type ApiResponse, type LensApiClient, type RouteDefinition } from '@lens/api-client'
 import { connectionStore, queryKeys } from '@lens/domain'
+import { ActionIcon, Tooltip, UnstyledButton } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { RefreshCw } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -73,9 +74,11 @@ export function QueryCard<T>({
           <h3>{title}</h3>
           {subtitle !== undefined && <p>{subtitle}</p>}
         </div>
-        <button className="icon-button" type="button" aria-label={`Refresh ${title}`} title={`Refresh ${title}`} onClick={() => void query.refetch()}>
-          <RefreshCw size={14} />
-        </button>
+        <Tooltip label={`Refresh ${title}`}>
+          <ActionIcon aria-label={`Refresh ${title}`} loading={query.isFetching} onClick={() => void query.refetch()} variant="subtle">
+            <RefreshCw size={14} />
+          </ActionIcon>
+        </Tooltip>
       </header>
       {query.isPending && <div className="empty-state">Loading…</div>}
       {query.error !== null && <ErrorDetail error={normalizeError(query.error)} />}
@@ -112,7 +115,7 @@ export function SelectionList<T>({
       {items.map((item) => {
         const id = getId(item)
         return (
-          <button
+          <UnstyledButton
             aria-selected={id === selectedId}
             className={id === selectedId ? 'selection-list__item is-active' : 'selection-list__item'}
             key={id}
@@ -122,7 +125,7 @@ export function SelectionList<T>({
           >
             <strong>{getTitle(item)}</strong>
             <code>{compactId(id)}</code>
-          </button>
+          </UnstyledButton>
         )
       })}
     </div>

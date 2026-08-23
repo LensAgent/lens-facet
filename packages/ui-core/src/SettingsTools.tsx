@@ -1,4 +1,5 @@
 import { LensApiError, type LensApiClient } from '@lens/api-client'
+import { Badge, Code, Table, Tabs, Tooltip } from '@mantine/core'
 import { useState } from 'react'
 import { useCapabilityCatalog } from './capability-catalog.js'
 import { ErrorDetail } from './RouteRunner.js'
@@ -36,26 +37,12 @@ export function SettingsTools({ client }: { readonly client: LensApiClient }) {
 
   return (
     <div className="settings-section">
-      <p className="settings-intro">
-        Read-only view of the installed Capability (tool) catalog. There is no backend Route for a
-        global toggle, so nothing here is writable.
-      </p>
-      <div className="settings-subtabs">
-        <button
-          type="button"
-          className={tab === 'overview' ? 'settings-subtabs__item is-active' : 'settings-subtabs__item'}
-          onClick={() => setTab('overview')}
-        >
-          Overview
-        </button>
-        <button
-          type="button"
-          className={tab === 'list' ? 'settings-subtabs__item is-active' : 'settings-subtabs__item'}
-          onClick={() => setTab('list')}
-        >
-          List
-        </button>
-      </div>
+      <Tabs value={tab} onChange={(value) => value !== null && setTab(value as ToolsTab)}>
+        <Tabs.List>
+          <Tabs.Tab value="overview">Overview</Tabs.Tab>
+          <Tabs.Tab value="list">List</Tabs.Tab>
+        </Tabs.List>
+      </Tabs>
 
       {query.isPending && <div className="empty-state">Loading tools…</div>}
       {query.error !== null && <ErrorDetail error={normalizeError(query.error)} />}
@@ -68,11 +55,11 @@ export function SettingsTools({ client }: { readonly client: LensApiClient }) {
           <header>
             <strong>{item.name}</strong>
             <span className="settings-plugin-card__badges">
-              <span className={`status-chip status-chip--${item.load_mode === 'eager' ? 'ok' : 'info'}`}>{item.load_mode}</span>
+              <Badge color={item.load_mode === 'eager' ? 'green' : 'gray'} variant="light">{item.load_mode}</Badge>
               {!item.model_surfaces.includes('callable_schema') && (
-                <span className="status-chip status-chip--warning" title="Not directly callable by the model as a Provider tool">
-                  prompt-only
-                </span>
+                <Tooltip label="Available through prompt instructions only">
+                  <Badge color="yellow" variant="light">prompt-only</Badge>
+                </Tooltip>
               )}
             </span>
           </header>
@@ -81,22 +68,24 @@ export function SettingsTools({ client }: { readonly client: LensApiClient }) {
       ))}
 
       {tab === 'list' && items.length > 0 && (
-        <table className="settings-plugin-table">
-          <thead>
+        <Table.ScrollContainer minWidth={720}>
+          <Table highlightOnHover striped>
+          <Table.Thead>
             <tr><th>ID</th><th>Kind</th><th>Version</th><th>Load mode</th><th>Model surfaces</th></tr>
-          </thead>
-          <tbody>
+          </Table.Thead>
+          <Table.Tbody>
             {items.map((item) => (
               <tr key={item.capability_id}>
-                <td><code>{item.capability_id}</code></td>
+                <td><Code>{item.capability_id}</Code></td>
                 <td>{item.kind}</td>
                 <td>{item.definition_version}</td>
                 <td>{item.load_mode}</td>
                 <td>{item.model_surfaces.join(', ')}</td>
               </tr>
             ))}
-          </tbody>
-        </table>
+          </Table.Tbody>
+          </Table>
+        </Table.ScrollContainer>
       )}
     </div>
   )

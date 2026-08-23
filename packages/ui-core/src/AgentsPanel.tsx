@@ -1,6 +1,7 @@
 import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
 import type { AgentSummary, CapabilityAssignmentSummary, LoadedCapabilitySummary, Page } from '@lens/contracts-types'
 import { connectionStore, queryKeys } from '@lens/domain'
+import { Badge, Button, Code, Textarea, TextInput, UnstyledButton } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bot, Plus, RefreshCw } from 'lucide-react'
 import { useMemo, useState } from 'react'
@@ -106,7 +107,6 @@ function SubagentCreatePanel({ client, parentAgentId, sessionId }: { readonly cl
       <header>
         <div>
           <strong>Create Subagent</strong>
-          <p>Attach a child Agent to the selected Session.</p>
         </div>
       </header>
       <form className="inline-form" onSubmit={(event) => {
@@ -114,12 +114,10 @@ function SubagentCreatePanel({ client, parentAgentId, sessionId }: { readonly cl
         if (name.trim().length === 0 || create.isPending) return
         create.mutate()
       }}>
-        <label><span>Name</span><input required value={name} onChange={(event) => setName(event.target.value)} /></label>
-        <label><span>Initial prompt</span><textarea rows={2} value={initialPrompt} onChange={(event) => setInitialPrompt(event.target.value)} /></label>
+        <TextInput label="Name" required value={name} onChange={(event) => setName(event.target.value)} />
+        <Textarea label="Initial prompt" minRows={2} value={initialPrompt} onChange={(event) => setInitialPrompt(event.target.value)} />
         <div className="action-row">
-          <button className="button button--primary" disabled={create.isPending || name.trim().length === 0} type="submit">
-            <Plus size={14} /> {create.isPending ? 'Creating...' : 'Create Subagent'}
-          </button>
+          <Button disabled={create.isPending || name.trim().length === 0} leftSection={<Plus size={14} />} loading={create.isPending} type="submit">Create Subagent</Button>
         </div>
       </form>
       {create.error !== null && <ErrorDetail error={normalizeError(create.error)} />}
@@ -144,15 +142,14 @@ function AgentTreeLevel({
     <>
       {children.map((agent) => (
         <li key={agent.agent_id}>
-          <button
-            type="button"
+          <UnstyledButton
             className={agent.agent_id === selectedId ? 'context-item-row is-active' : 'context-item-row'}
             onClick={() => onSelect(agent.agent_id)}
           >
             <Bot size={13} />
             <span className="agent-tree__name">{agent.name}</span>
-            {agent.is_subagent && <span className="status-chip status-chip--info">subagent</span>}
-          </button>
+            {agent.is_subagent && <Badge color="blue" size="xs" variant="light">subagent</Badge>}
+          </UnstyledButton>
           {agent.subagent_list.length > 0 && (
             <ul className="context-item-list agent-tree__children">
               <AgentTreeLevel byParent={byParent} parentId={agent.agent_id} selectedId={selectedId} onSelect={onSelect} />
@@ -215,11 +212,9 @@ function AgentDetailView({ client, agent }: { readonly client: LensApiClient; re
       <header>
         <div>
           <strong>{agent.name}</strong>
-          <code>{agent.agent_id}</code>
+          <Code>{agent.agent_id}</Code>
         </div>
-        <span className={`status-chip status-chip--${agent.is_subagent ? 'info' : 'ok'}`}>
-          {agent.is_subagent ? 'Subagent' : 'Root Agent'}
-        </span>
+        <Badge color={agent.is_subagent ? 'blue' : 'green'} variant="light">{agent.is_subagent ? 'Subagent' : 'Root Agent'}</Badge>
       </header>
       <dl className="context-detail__facts">
         <div><dt>Model</dt><dd><code>{agent.model_reference}</code></dd></div>
@@ -227,18 +222,10 @@ function AgentDetailView({ client, agent }: { readonly client: LensApiClient; re
         <div><dt>Policy preset</dt><dd>{agent.policy_preset}</dd></div>
         <div><dt>Revision</dt><dd>{agent.revision}</dd></div>
       </dl>
-      <p className="settings-note">
-        Model, reasoning effort and Policy preset are currently set when the Agent is created.
-        Agent metadata editing can be added through a revision-aware backend contract. Context
-        strategy and Provider routing are global Role config, editable in Settings → Models.
-      </p>
-
       <div className="agent-capabilities">
         <header>
           <h3>Capabilities</h3>
-          <button type="button" className="button" disabled={refresh.isPending} onClick={() => refresh.mutate()}>
-            <RefreshCw size={14} className={refresh.isPending ? 'spin' : ''} /> Refresh assignment
-          </button>
+          <Button disabled={refresh.isPending} leftSection={<RefreshCw size={14} />} loading={refresh.isPending} onClick={() => refresh.mutate()} variant="light">Refresh assignment</Button>
         </header>
         {refresh.error !== null && <ErrorDetail error={normalizeError(refresh.error)} />}
         {(assignedQuery.isPending || loadedQuery.isPending) && <div className="empty-state">Loading capabilities…</div>}
@@ -255,14 +242,13 @@ function AgentDetailView({ client, agent }: { readonly client: LensApiClient; re
                   <strong>{item.capability_id}</strong>
                   <span>{item.load_mode}</span>
                 </div>
-                <button
-                  type="button"
-                  className={loaded ? 'button button--primary' : 'button'}
+                <Button
                   disabled={toggle.isPending}
                   onClick={() => toggle.mutate({ capabilityId: item.capability_id, load: !loaded })}
+                  variant={loaded ? 'filled' : 'default'}
                 >
                   {loaded ? 'Loaded · Unload' : 'Not loaded · Load'}
-                </button>
+                </Button>
               </li>
             )
           })}

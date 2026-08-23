@@ -1,7 +1,8 @@
 import type { LensApiClient } from '@lens/api-client'
 import type { SessionSnapshot } from '@lens/contracts-types'
+import { Badge, Code, Loader, Tabs, Tooltip } from '@mantine/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Braces, CircleDot, History, ListTree, RefreshCw, Users, Wrench } from 'lucide-react'
+import { Braces, CircleDot, History, ListTree, Users, Wrench } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { AgentsPanel } from './AgentsPanel.js'
 import { CallTimelineItem, type CallActionRoute } from './ChatView.js'
@@ -22,24 +23,17 @@ const SESSION_TABS: ReadonlyArray<{ readonly id: SessionTab; readonly icon: Luci
 
 export function SessionTabBar({ activeTab, onChange }: { readonly activeTab: SessionTab; readonly onChange: (tab: SessionTab) => void }) {
   return (
-    <nav className="session-tabs" aria-label="Session views" role="tablist">
-      {SESSION_TABS.map(({ id, icon: Icon, label, hint }) => (
-        <button
-          aria-selected={activeTab === id}
-          aria-controls="session-tabpanel"
-          className={activeTab === id ? 'session-tabs__item is-active' : 'session-tabs__item'}
-          key={id}
-          id={`session-tab-${id}`}
-          onClick={() => onChange(id)}
-          role="tab"
-          title={hint}
-          type="button"
-        >
-          <Icon size={15} />
-          <span>{label}</span>
-        </button>
-      ))}
-    </nav>
+    <div className="session-tabs">
+      <Tabs className="session-tabs-root" onChange={(value) => value !== null && onChange(value as SessionTab)} value={activeTab}>
+        <Tabs.List aria-label="Session views">
+          {SESSION_TABS.map(({ id, icon: Icon, label, hint }) => (
+            <Tooltip key={id} label={hint}>
+              <Tabs.Tab leftSection={<Icon size={15} />} value={id}>{label}</Tabs.Tab>
+            </Tooltip>
+          ))}
+        </Tabs.List>
+      </Tabs>
+    </div>
   )
 }
 
@@ -90,7 +84,6 @@ function TraceInspector({ client, sessionId }: { readonly client: LensApiClient;
         <div>
           <span className="eyebrow">Execution trace</span>
           <h2>Session activity</h2>
-          <p>Committed steps and Calls from the current Session Snapshot.</p>
         </div>
         <div className="trace-view__metrics">
           <TraceMetric label="Runs" value={snapshot.runs.length} />
@@ -108,7 +101,7 @@ function TraceInspector({ client, sessionId }: { readonly client: LensApiClient;
                 <div className="trace-run__title">
                   <span className={`run-status run-status--${run.status.toLowerCase()}`} />
                   <strong>{run.status}</strong>
-                  <code title={run.run_id}>{compactId(run.run_id)}</code>
+                  <Code title={run.run_id}>{compactId(run.run_id)}</Code>
                 </div>
                 <div className="trace-run__meta">
                   <span>{run.initial_step_pending ? 'Initial step pending' : `${runSteps.length} step${runSteps.length === 1 ? '' : 's'}`}</span>
@@ -125,7 +118,7 @@ function TraceInspector({ client, sessionId }: { readonly client: LensApiClient;
                         <strong>{step.status.replaceAll('_', ' ')}</strong>
                         <span>{agents.get(snapshot.agent_sessions.find((session) => session.session_id === run.session_id)?.agent_id ?? '') ?? 'Agent'}</span>
                       </div>
-                      <code title={step.step_id}>{compactId(step.step_id)}</code>
+                      <Code title={step.step_id}>{compactId(step.step_id)}</Code>
                     </header>
                     <div className="trace-step__facts">
                       <span>{step.stream_closed ? 'Stream closed' : 'Streaming'}</span>
@@ -158,14 +151,14 @@ function RunsInspector({ client, sessionId }: { readonly client: LensApiClient; 
   return (
     <section className="session-record-view">
       <header className="session-record-view__header">
-        <div><span className="eyebrow">Session history</span><h2>Runs</h2><p>Every Agent Run retained in this Session.</p></div>
-        <span className="status-chip status-chip--info">{snapshot.runs.length} records</span>
+        <div><span className="eyebrow">Session history</span><h2>Runs</h2></div>
+        <Badge color="blue" variant="light">{snapshot.runs.length} records</Badge>
       </header>
       <div className="session-record-list">
         {[...snapshot.runs].reverse().map((run) => (
           <article className="session-record" key={run.run_id}>
             <div className="session-record__leading"><span className={`run-status run-status--${run.status.toLowerCase()}`} /><div><strong>{run.status}</strong><span>{agentNames.get(runtimeAgents.get(run.session_id) ?? '') ?? 'Agent'}</span></div></div>
-            <code title={run.run_id}>{compactId(run.run_id)}</code>
+            <Code title={run.run_id}>{compactId(run.run_id)}</Code>
             <time>{new Date(run.created_at).toLocaleString()}</time>
             {run.error_code !== null && <em>{run.error_code}</em>}
           </article>
@@ -184,8 +177,8 @@ function CallsInspector({ client, sessionId }: { readonly client: LensApiClient;
   return (
     <section className="session-record-view">
       <header className="session-record-view__header">
-        <div><span className="eyebrow">Session actions</span><h2>Calls</h2><p>Review, answer or cancel capability Calls without leaving the conversation.</p></div>
-        <span className="status-chip status-chip--info">{calls.length} records</span>
+        <div><span className="eyebrow">Session actions</span><h2>Calls</h2></div>
+        <Badge color="blue" variant="light">{calls.length} records</Badge>
       </header>
       <div className="calls-view__list">
         {calls.length === 0 && <div className="empty-state session-view-empty">No Calls recorded for this Session.</div>}
@@ -224,5 +217,5 @@ function groupBy<T>(items: readonly T[], keyOf: (item: T) => string): Map<string
 }
 
 function InspectorLoading({ label }: { readonly label: string }) {
-  return <div className="empty-state session-view-empty"><RefreshCw size={14} className="spin" /> Loading {label}...</div>
+  return <div className="empty-state session-view-empty"><Loader size="xs" /> Loading {label}...</div>
 }

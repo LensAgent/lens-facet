@@ -1,6 +1,7 @@
 import { ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
 import { connectionStore, queryKeys, type SyncController } from '@lens/domain'
 import type { SessionDetail, TaskDetail } from '@lens/contracts-types'
+import { ActionIcon, Alert, AppShell, Badge, Burger, Button, Code, Group, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
 import { useQuery } from '@tanstack/react-query'
 import {
   Activity,
@@ -15,7 +16,6 @@ import {
   Inbox,
   LayoutDashboard,
   ListChecks,
-  Menu,
   MessageSquarePlus,
   RefreshCw,
   Search,
@@ -36,7 +36,7 @@ import { OperationsHistory } from './OperationsHistory.js'
 import { OperationsResults } from './OperationsResults.js'
 import { OperationsRuntime } from './OperationsRuntime.js'
 import { OperationsTasks } from './OperationsTasks.js'
-import { resolveAppearance, getPreferences, subscribePreferences, usePreferences } from './local-preferences.js'
+import { usePreferences } from './local-preferences.js'
 import { SessionComposer } from './SessionComposer.js'
 import { useSessionAgents } from './session-agents.js'
 import { SessionTabBar, SessionTabContent, type SessionTab } from './SessionSidePanel.js'
@@ -44,6 +44,7 @@ import { SettingsModal, type SettingsTab } from './SettingsModal.js'
 import { TaskTree } from './TaskTree.js'
 import { WorkspaceModal } from './WorkspaceModal.js'
 import { useWorkspaceList } from './workspace-list.js'
+import { FacetThemeProvider } from './theme.js'
 
 type AppView =
   | 'new' | 'dashboard' | 'task' | 'tasks' | 'calls' | 'history' | 'context'
@@ -61,6 +62,22 @@ const NAV_ITEMS: ReadonlyArray<{ readonly icon: typeof Activity; readonly id: Ap
 ]
 
 export function App({
+  client,
+  sync,
+  resetIdentity
+}: {
+  readonly client: LensApiClient
+  readonly sync: SyncController
+  readonly resetIdentity: () => void
+}) {
+  return (
+    <FacetThemeProvider>
+      <AppContent client={client} sync={sync} resetIdentity={resetIdentity} />
+    </FacetThemeProvider>
+  )
+}
+
+function AppContent({
   client,
   sync,
   resetIdentity
@@ -113,42 +130,37 @@ export function App({
     return () => sync.stop()
   }, [sync])
 
-  useEffect(() => {
-    const apply = (): void => {
-      document.documentElement.setAttribute('data-appearance', resolveAppearance(getPreferences().appearance))
-    }
-    apply()
-    const unsubscribePreferences = subscribePreferences(apply)
-    const media = window.matchMedia('(prefers-color-scheme: light)')
-    media.addEventListener('change', apply)
-    return () => {
-      unsubscribePreferences()
-      media.removeEventListener('change', apply)
-    }
-  }, [])
-
   return (
-    <div className="app-shell">
-      <button className="mobile-menu" type="button" aria-label="Open navigation" title="Open navigation" onClick={() => setSidebarOpen(true)}>
-        <Menu size={20} />
-      </button>
-      {sidebarOpen && <button className="sidebar-scrim" type="button" aria-label="Close navigation" onClick={() => setSidebarOpen(false)} />}
-      <aside className={sidebarOpen ? 'sidebar is-open' : 'sidebar'}>
+    <AppShell
+      className="app-shell"
+      layout="alt"
+      navbar={{ width: '18rem', breakpoint: '52rem', collapsed: { mobile: !sidebarOpen } }}
+      padding={0}
+    >
+      <Tooltip label="Open navigation">
+        <Burger className="facet-mobile-menu" aria-label="Open navigation" onClick={() => setSidebarOpen(true)} opened={sidebarOpen} />
+      </Tooltip>
+      {sidebarOpen && <UnstyledButton className="sidebar-scrim" type="button" aria-label="Close navigation" onClick={() => setSidebarOpen(false)} />}
+      <AppShell.Navbar className={sidebarOpen ? 'sidebar is-open' : 'sidebar'}>
         <header className="brand">
           <div className="brand__mark">LF</div>
           <div>
             <strong>Lens Facet</strong>
             <span>Preview</span>
           </div>
-          <button className="icon-button sidebar-close" type="button" aria-label="Close navigation" title="Close navigation" onClick={() => setSidebarOpen(false)}>
-            <X size={17} />
-          </button>
+          <Tooltip label="Close navigation">
+            <ActionIcon className="facet-sidebar-close" aria-label="Close navigation" onClick={() => setSidebarOpen(false)}>
+              <X size={17} />
+            </ActionIcon>
+          </Tooltip>
         </header>
 
         <div className="session-rail">
           <div className="sidebar-nav sidebar-nav--primary">
-            <button
-              className={view === 'new' ? 'new-session-button is-active' : 'new-session-button'}
+            <Button
+              fullWidth
+              justify="flex-start"
+              leftSection={<MessageSquarePlus size={16} />}
               onClick={() => {
                 setSelectedTaskId(null)
                 setSelectedSessionId(null)
@@ -156,9 +168,10 @@ export function App({
                 navigate('new')
               }}
               type="button"
+              variant={view === 'new' ? 'filled' : 'default'}
             >
-              <MessageSquarePlus size={16} /> New Task
-            </button>
+              New Task
+            </Button>
           </div>
 
           <SidebarWorkspaceInfo onOpenWorkspace={() => {
@@ -166,12 +179,10 @@ export function App({
             setSidebarOpen(false)
           }} />
 
-          <div className="session-rail__label">
-            <span>Tasks</span>
-            <Search size={14} />
-          </div>
-          <input
-            className="session-search"
+          <div className="session-rail__label"><span>Tasks</span></div>
+          <TextInput
+            aria-label="Search tasks"
+            leftSection={<Search size={14} />}
             type="search"
             placeholder="Search tasks"
             value={search}
@@ -191,12 +202,15 @@ export function App({
           client={client}
           controlCenterOpen={controlCenterOpen}
           onOpenControlCenter={() => setControlCenterOpen((current) => !current)}
-          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSettings={() => {
+            setSettingsOpen(true)
+            setSidebarOpen(false)
+          }}
         />
         {controlCenterOpen && <ControlCenterMenu activeView={view} onNavigate={navigate} />}
-      </aside>
+      </AppShell.Navbar>
 
-      <main className="session-main">
+      <AppShell.Main className="session-main">
         <ConnectionBanner resetIdentity={resetIdentity} sync={sync} />
         {view !== 'new' && view !== 'task' && <ControlCenterHeader onBack={() => navigate(selectedTaskId === null ? 'new' : 'task')} />}
         {view === 'new' && (
@@ -233,7 +247,7 @@ export function App({
         {view === 'results' && <OperationsResults client={client} />}
         {view === 'runtime' && <OperationsRuntime client={client} />}
         {view === 'api' && <OperationsApi client={client} />}
-      </main>
+      </AppShell.Main>
 
       {settingsOpen && (
         <SettingsModal
@@ -245,7 +259,7 @@ export function App({
       {workspaceOpen && (
         <WorkspaceModal client={client} onClose={() => setWorkspaceOpen(false)} />
       )}
-    </div>
+    </AppShell>
   )
 }
 
@@ -309,8 +323,8 @@ function SessionOverview({
         </div>
         <div className="task-empty-view__icon"><ListChecks size={20} /></div>
         <h1>{taskQuery.data.data.task.title}</h1>
-        <p>Choose a Session from the navigation tree or use New Task to start a fresh conversation.</p>
-        <button className="button button--quiet" onClick={onOpenWorkspace} type="button"><FolderTree size={14} /> Browse workspace files</button>
+        <p>No Session is selected.</p>
+        <Button leftSection={<FolderTree size={14} />} onClick={onOpenWorkspace} variant="subtle">Workspace files</Button>
       </section>
     )
   }
@@ -344,7 +358,9 @@ function SessionOverview({
                 <code title={detail.session.session_id}>{compact(detail.session.session_id, 22)}</code>
               </p>
             </div>
-            <span className={`task-state task-state--${detail.session.status}`}>{detail.session.status}</span>
+            <Badge color={detail.session.status === 'failed' ? 'red' : detail.session.status === 'running' ? 'green' : 'gray'} variant="light">
+              {detail.session.status}
+            </Badge>
           </div>
         </div>
         <div className="session-overview__actions">
@@ -352,9 +368,9 @@ function SessionOverview({
             <span>{agents.length} Agent{agents.length === 1 ? '' : 's'}</span>
             <span>{detail.session.active_run_count} active Run{detail.session.active_run_count === 1 ? '' : 's'}</span>
           </div>
-          <button className="button button--quiet" onClick={onOpenWorkspace} type="button" title="Open workspace files">
-            <FolderTree size={14} /> Files
-          </button>
+          <Button leftSection={<FolderTree size={14} />} onClick={onOpenWorkspace} variant="subtle">
+            Files
+          </Button>
         </div>
       </header>
       <SessionTabBar activeTab={sessionTab} onChange={onChangeTab} />
@@ -399,18 +415,20 @@ function SidebarFooter({
   return (
     <div className="sidebar-status">
       <div><Cable size={15} /><span>{phaseLabel(phase)}</span></div>
-      <code title={client.identity.clientId}>{compact(client.identity.clientId, 24)}</code>
-      <button
+      <Code title={client.identity.clientId}>{compact(client.identity.clientId, 24)}</Code>
+      <Button
         aria-expanded={controlCenterOpen}
-        type="button"
-        className="sidebar-status__settings"
+        fullWidth
+        justify="flex-start"
+        leftSection={<LayoutDashboard size={16} />}
         onClick={onOpenControlCenter}
+        variant="subtle"
       >
-        <LayoutDashboard size={16} /> Control center
-      </button>
-      <button type="button" className="sidebar-status__settings" onClick={onOpenSettings}>
-        <Settings2 size={16} /> Settings
-      </button>
+        Control center
+      </Button>
+      <Button fullWidth justify="flex-start" leftSection={<Settings2 size={16} />} onClick={onOpenSettings} variant="subtle">
+        Settings
+      </Button>
     </div>
   )
 }
@@ -431,16 +449,17 @@ function ControlCenterMenu({
       {NAV_ITEMS.map((item) => {
         const Icon = item.icon
         return (
-          <button
-            className={activeView === item.id ? 'control-center-menu__item is-active' : 'control-center-menu__item'}
+          <Button
+            fullWidth
+            justify="flex-start"
             key={item.id}
+            leftSection={<Icon size={14} />}
             onClick={() => onNavigate(item.id)}
             role="menuitem"
-            type="button"
+            variant={activeView === item.id ? 'filled' : 'subtle'}
           >
-            <Icon size={14} />
-            <span>{item.label}</span>
-          </button>
+            {item.label}
+          </Button>
         )
       })}
     </div>
@@ -450,9 +469,7 @@ function ControlCenterMenu({
 function ControlCenterHeader({ onBack }: { readonly onBack: () => void }) {
   return (
     <header className="control-center-header">
-      <button className="button button--quiet" onClick={onBack} type="button">
-        <ChevronRight size={14} className="control-center-header__back" /> Back to session
-      </button>
+      <Button leftSection={<ChevronRight size={14} className="control-center-header__back" />} onClick={onBack} variant="subtle">Back to session</Button>
       <span>Control center</span>
     </header>
   )
@@ -471,15 +488,16 @@ function SidebarWorkspaceInfo({ onOpenWorkspace }: { readonly onOpenWorkspace: (
   const { workspaceScopePath } = usePreferences()
   const label = workspaceScopePath.length === 0 ? 'Workspace root' : workspaceScopePath
   return (
-    <button
-      type="button"
-      className="sidebar-workspace"
+    <Button
+      fullWidth
+      justify="flex-start"
+      leftSection={<FolderTree size={15} />}
       onClick={onOpenWorkspace}
       title={workspaceScopePath.length === 0 ? 'Browse the workspace' : `Workspace folder: ${workspaceScopePath}`}
+      variant="subtle"
     >
-      <FolderTree size={15} />
       <span>{label}</span>
-    </button>
+    </Button>
   )
 }
 
@@ -490,26 +508,28 @@ function ConnectionBanner({ resetIdentity, sync }: { readonly resetIdentity: () 
   if (phase === 'synced') return null
   if (phase === 'pair-gate') {
     return (
-      <section className="connection-banner connection-banner--warning">
-        <ShieldCheck size={20} />
-        <div>
-          <strong>Device whitelist approval required</strong>
-          <p>The backend recorded this browser as unverified. Manually set its <code>isVerified</code> value in <code>config/pair.json</code>, then reconnect. This WebUI does not read the Pair file.</p>
-        </div>
-        <button className="button" type="button" onClick={() => sync.reconnect()}><RefreshCw size={15} /> Retry</button>
-        <button className="button" type="button" onClick={resetIdentity}><Unplug size={15} /> New identity</button>
-      </section>
+      <Alert color="yellow" icon={<ShieldCheck size={20} />} title="Device approval required">
+        <Group align="flex-end" justify="space-between" wrap="wrap">
+          <p>Set this browser&apos;s <Code>isVerified</Code> value in <Code>config/pair.json</Code>, then reconnect.</p>
+          <Group gap="xs">
+          <Button leftSection={<RefreshCw size={15} />} onClick={() => sync.reconnect()} variant="light">Retry</Button>
+          <Button leftSection={<Unplug size={15} />} onClick={resetIdentity} variant="subtle">New identity</Button>
+          </Group>
+        </Group>
+      </Alert>
     )
   }
   return (
-    <section className="connection-banner">
-      {phase === 'error' ? <CircleAlert size={20} /> : <Activity size={20} />}
-      <div>
-        <strong>{phaseLabel(phase)}</strong>
+    <Alert
+      color={phase === 'error' ? 'red' : 'blue'}
+      icon={phase === 'error' ? <CircleAlert size={20} /> : <Activity size={20} />}
+      title={phaseLabel(phase)}
+    >
+      <Group align="flex-end" justify="space-between" wrap="wrap">
         <p>{detail}{retry === null ? '' : ` Next retry ${new Date(retry).toLocaleTimeString()}.`}</p>
-      </div>
-      <button className="button" type="button" onClick={() => sync.reconnect()}><RefreshCw size={15} /> Reconnect</button>
-    </section>
+        <Button leftSection={<RefreshCw size={15} />} onClick={() => sync.reconnect()} size="xs" variant="light">Reconnect</Button>
+      </Group>
+    </Alert>
   )
 }
 

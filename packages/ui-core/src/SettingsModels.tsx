@@ -1,3 +1,4 @@
+import { UiButton, UiInput, UiSelect } from './controls.js'
 import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
 import type { ConfigDocument, ConfigOptions, ValidateConfigResponse } from '@lens/contracts-types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -80,9 +81,7 @@ export function SettingsModels({ client }: { readonly client: LensApiClient }) {
   return (
     <div className="settings-section">
       <p className="settings-intro">
-        API keys are never stored in the config file directly — the schema only accepts{' '}
-        <code>{'{ "env": "VAR_NAME" }'}</code>. Set the actual secret as a real environment
-        variable on the machine running <code>lens-core</code>.
+        Provider secrets are read from environment variables on the <code>lens-core</code> host.
       </p>
       {providers.map((provider) => (
         <ProviderCard key={provider.providerId} client={client} document={document} provider={provider} />
@@ -91,11 +90,7 @@ export function SettingsModels({ client }: { readonly client: LensApiClient }) {
       {roles.length > 0 && (
         <>
           <p className="settings-intro">
-            Model, reasoning effort, Policy preset and default Capability assignment are the
-            per-Role <em>template</em> applied to newly created Agents — not any individual
-            Agent (see the Agents tab in a session for already-created instances, which cannot
-            be re-pointed at a different model or preset once created). Context strategy and
-            Provider routing (retry/fallback) are also global per-Role settings.
+            Role defaults apply to newly created Agents.
           </p>
           {roles.map((role) => (
             <RoleCard
@@ -172,21 +167,21 @@ function ProviderCard({
       </header>
       <label>
         <span>Environment variable name</span>
-        <input
+        <UiInput
           value={envName}
           placeholder="e.g. OPENAI_API_KEY"
           onChange={(event) => setEnvName(event.target.value)}
         />
       </label>
       <div className="action-row">
-        <button
+        <UiButton
           type="button"
-          className="button button--primary"
+          variant="filled"
           disabled={!changed || invalid || apply.isPending}
           onClick={() => apply.mutate()}
         >
           {apply.isPending ? 'Applying…' : 'Apply'}
-        </button>
+        </UiButton>
       </div>
       {apply.error !== null && <ErrorDetail error={normalizeError(apply.error)} />}
       {apply.isSuccess && (
@@ -313,7 +308,7 @@ function RoleCard({
       </header>
       <label>
         <span>Model</span>
-        <select
+        <UiSelect
           value={model}
           onChange={(event) => {
             const nextModel = event.target.value
@@ -330,11 +325,11 @@ function RoleCard({
           {modelOptions.map((entry) => (
             <option key={entry.model_reference} value={entry.model_reference}>{entry.model_reference}</option>
           ))}
-        </select>
+        </UiSelect>
       </label>
       <label>
         <span>Reasoning effort</span>
-        <select
+        <UiSelect
           value={modelReasoningEffort}
           disabled={allowedEfforts.length === 0}
           onChange={(event) => setModelReasoningEffort(event.target.value)}
@@ -345,7 +340,7 @@ function RoleCard({
           {allowedEfforts.map((effort) => (
             <option key={effort} value={effort}>{effort}</option>
           ))}
-        </select>
+        </UiSelect>
       </label>
       <label>
         <span>
@@ -354,7 +349,7 @@ function RoleCard({
             ? ` (v1 requires empty for ${role.role})`
             : policyPresetRequired ? ' (required)' : ''}
         </span>
-        <select
+        <UiSelect
           value={policyPresetLocked ? '' : policyPreset}
           disabled={policyPresetLocked}
           onChange={(event) => setPolicyPreset(event.target.value)}
@@ -363,35 +358,23 @@ function RoleCard({
           {policyPresetOptions.map((preset) => (
             <option key={preset.name} value={preset.name}>{preset.name}</option>
           ))}
-        </select>
+        </UiSelect>
       </label>
       <label>
         <span>
-          Default capabilities (comma-separated capability IDs)
+          Default capabilities
           {capabilitiesLocked ? ` (v1 requires empty for ${role.role})` : ''}
         </span>
-        <input
+        <UiInput
           value={capabilitiesLocked ? '' : capabilities}
           disabled={capabilitiesLocked}
-          placeholder="Only capabilities registered with assignment mode 'configured' are accepted"
+          placeholder="Comma-separated capability IDs"
           onChange={(event) => setCapabilities(event.target.value)}
         />
-        {!capabilitiesLocked && (
-          <p className="settings-note">
-            The Config schema only accepts a Capability ID here if its registration sets{' '}
-            <code>defaultAssignment: &quot;configured&quot;</code> (`registry.ts`{' '}
-            <code>role_capability_assignment_mode</code>). Verified against the real backend
-            (2026-08-21, 20-capability catalog): <code>terminal_command_run</code> and{' '}
-            <code>lsp_request</code> currently use that mode; most others are either always
-            assigned (<code>all_new_agents</code>) or never assignable through Role config at all
-            (<code>none</code>). This is a live backend fact, not a fixed list — check the Tools
-            tab's Capability catalog for the current set.
-          </p>
-        )}
       </label>
       <label>
         <span>Context strategy{contextStrategyLocked ? ' (v1 requires "default" for this Role)' : ' (empty = null)'}</span>
-        <input
+        <UiInput
           value={contextStrategy}
           placeholder="default"
           disabled={contextStrategyLocked}
@@ -400,7 +383,7 @@ function RoleCard({
       </label>
       <label>
         <span>Provider retry max attempts</span>
-        <input
+        <UiInput
           type="number"
           min={1}
           value={retryMaxAttempts}
@@ -409,21 +392,21 @@ function RoleCard({
       </label>
       <label>
         <span>Fallback models (comma-separated provider/model)</span>
-        <input
+        <UiInput
           value={fallback}
           placeholder="e.g. anthropic/claude-sonnet, openai/gpt-4o"
           onChange={(event) => setFallback(event.target.value)}
         />
       </label>
       <div className="action-row">
-        <button
+        <UiButton
           type="button"
-          className="button button--primary"
+          variant="filled"
           disabled={!changed || apply.isPending}
           onClick={() => apply.mutate()}
         >
           {apply.isPending ? 'Applying…' : 'Apply'}
-        </button>
+        </UiButton>
       </div>
       {apply.error !== null && <ErrorDetail error={normalizeError(apply.error)} />}
       {apply.isSuccess && (

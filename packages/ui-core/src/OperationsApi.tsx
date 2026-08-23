@@ -1,4 +1,6 @@
+import { UiSelect } from './controls.js'
 import type { LensApiClient, RouteArea } from '@lens/api-client'
+import { Tabs } from '@mantine/core'
 import { BookOpen, TerminalSquare } from 'lucide-react'
 import { useState } from 'react'
 import { ReferencePage } from './ReferencePage.js'
@@ -17,20 +19,18 @@ export function OperationsApi({ client }: { readonly client: LensApiClient }) {
 
   return (
     <div className="operations-panel">
-      <div className="settings-subtabs">
-        <button className={tab === 'reference' ? 'settings-subtabs__item is-active' : 'settings-subtabs__item'} onClick={() => setTab('reference')} type="button">
-          <BookOpen size={14} /> Reference
-        </button>
-        <button className={tab === 'console' ? 'settings-subtabs__item is-active' : 'settings-subtabs__item'} onClick={() => setTab('console')} type="button">
-          <TerminalSquare size={14} /> Console
-        </button>
-      </div>
+      <Tabs onChange={(value) => value !== null && setTab(value as ApiTab)} value={tab}>
+        <Tabs.List>
+          <Tabs.Tab leftSection={<BookOpen size={14} />} value="reference">Reference</Tabs.Tab>
+          <Tabs.Tab leftSection={<TerminalSquare size={14} />} value="console">Console</Tabs.Tab>
+        </Tabs.List>
+      </Tabs>
       {tab === 'reference' ? <ReferencePage /> : (
         <>
           <label className="area-selector"><span>Route area</span>
-            <select onChange={(event) => setArea(event.target.value as RouteArea)} value={area}>
+            <UiSelect onChange={(event) => setArea(event.target.value as RouteArea)} value={area}>
               {AREAS.map((item) => <option key={item} value={item}>{item}</option>)}
-            </select>
+            </UiSelect>
           </label>
           <RouteWorkbench area={area} client={client} />
         </>

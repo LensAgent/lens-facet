@@ -1,5 +1,7 @@
 import { LensApiError, type LensApiClient } from '@lens/api-client'
-import { Check, FileText, Folder, FolderPlus, FolderTree, Home, RefreshCw, Search, X } from 'lucide-react'
+import { ActionIcon, Button, Code, Loader, Modal, Tabs, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
+import { useMediaQuery } from '@mantine/hooks'
+import { Check, FileText, Folder, FolderPlus, FolderTree, Home, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useDirectCall } from './direct-call.js'
 import { setPreferences, usePreferences } from './local-preferences.js'
@@ -57,6 +59,7 @@ type WorkspaceTab = 'browse' | 'search'
  */
 export function WorkspaceModal({ client, onClose }: { readonly client: LensApiClient; readonly onClose: () => void }) {
   const preferences = usePreferences()
+  const compact = useMediaQuery('(max-width: 35rem)', undefined, { getInitialValueInEffect: false })
   const [tab, setTab] = useState<WorkspaceTab>('browse')
   const [selectedPath, setSelectedPath] = useState<string | null>(null)
   const [currentPath, setCurrentPath] = useState(preferences.workspaceScopePath)
@@ -74,24 +77,24 @@ export function WorkspaceModal({ client, onClose }: { readonly client: LensApiCl
   }
 
   return (
-    <div className="settings-overlay" role="presentation" onClick={onClose}>
-      <div className="settings-modal workspace-modal" role="dialog" aria-modal="true" aria-label="Workspace" onClick={(event) => event.stopPropagation()}>
-        <header className="settings-modal__header">
-          <h2>Workspace</h2>
-          <button className="icon-button" type="button" aria-label="Close workspace" title="Close workspace" onClick={onClose}>
-            <X size={17} />
-          </button>
-        </header>
+    <Modal
+      centered
+      classNames={{ content: compact ? 'facet-modal facet-modal--workspace facet-modal--compact' : 'facet-modal facet-modal--workspace', body: 'facet-modal__body' }}
+      closeButtonProps={{ 'aria-label': 'Close workspace' }}
+      fullScreen={compact}
+      onClose={onClose}
+      opened
+      size="min(94vw, 88rem)"
+      title="Workspace"
+    >
         <div className="workspace-modal__body">
           <div className="workspace-modal__panel">
-            <div className="settings-subtabs">
-              <button type="button" className={tab === 'browse' ? 'settings-subtabs__item is-active' : 'settings-subtabs__item'} onClick={() => setTab('browse')}>
-                <FolderTree size={14} /> Browse
-              </button>
-              <button type="button" className={tab === 'search' ? 'settings-subtabs__item is-active' : 'settings-subtabs__item'} onClick={() => setTab('search')}>
-                <Search size={14} /> Search
-              </button>
-            </div>
+            <Tabs onChange={(value) => value !== null && setTab(value as WorkspaceTab)} value={tab}>
+              <Tabs.List>
+                <Tabs.Tab leftSection={<FolderTree size={14} />} value="browse">Browse</Tabs.Tab>
+                <Tabs.Tab leftSection={<Search size={14} />} value="search">Search</Tabs.Tab>
+              </Tabs.List>
+            </Tabs>
             {tab === 'browse' && (
               <BrowseTab
                 client={client}
@@ -108,8 +111,7 @@ export function WorkspaceModal({ client, onClose }: { readonly client: LensApiCl
             <FileViewer path={selectedPath} call={fileCall} />
           </div>
         </div>
-      </div>
-    </div>
+    </Modal>
   )
 }
 
@@ -187,38 +189,21 @@ function BrowseTab({
   return (
     <div className="workspace-modal__list-pane">
       <div className="workspace-modal__breadcrumbs">
-        <button type="button" className="workspace-modal__crumb" onClick={() => onNavigate('')}>
-          <Home size={13} />
-        </button>
+        <Tooltip label="Workspace root"><ActionIcon aria-label="Workspace root" onClick={() => onNavigate('')} size="sm"><Home size={13} /></ActionIcon></Tooltip>
         {segments.map((segment, index) => (
           <span key={index}>
             <span className="workspace-modal__crumb-sep">/</span>
-            <button type="button" className="workspace-modal__crumb" onClick={() => onNavigate(segments.slice(0, index + 1).join('/'))}>
-              {segment}
-            </button>
+            <Button onClick={() => onNavigate(segments.slice(0, index + 1).join('/'))} size="compact-xs" variant="subtle">{segment}</Button>
           </span>
         ))}
-        {listCall.isPending && <RefreshCw size={13} className="spin workspace-modal__crumb-spinner" />}
-        <button
-          type="button"
-          className="workspace-modal__crumb workspace-modal__new-folder-toggle"
-          onClick={() => setCreatingFolder((current) => !current)}
-          title="New folder"
-        >
-          <FolderPlus size={14} />
-        </button>
-        <button
-          type="button"
-          className="button button--primary workspace-modal__confirm"
-          onClick={onConfirm}
-          title="Remember this folder as the Workspace pill's starting point (client-local only — does not change the backend's workspaceRoot)"
-        >
-          <Check size={14} /> Confirm
-        </button>
+        {listCall.isPending && <Loader className="workspace-modal__crumb-spinner" size="xs" />}
+        <Tooltip label="New folder"><ActionIcon aria-label="New folder" onClick={() => setCreatingFolder((current) => !current)} size="sm"><FolderPlus size={14} /></ActionIcon></Tooltip>
+        <Button leftSection={<Check size={14} />} onClick={onConfirm}>Confirm</Button>
       </div>
       {creatingFolder && (
         <div className="workspace-modal__query-row">
-          <input
+          <TextInput
+            className="workspace-modal__query-input"
             value={newFolderName}
             placeholder="New folder name"
             autoFocus
@@ -231,14 +216,14 @@ function BrowseTab({
               }
             }}
           />
-          <button
-            type="button"
-            className="button button--primary"
+          <Button
             disabled={newFolderName.trim().length === 0 || createFolderCall.isPending}
+            leftSection={<FolderPlus size={14} />}
+            loading={createFolderCall.isPending}
             onClick={submitNewFolder}
           >
-            {createFolderCall.isPending ? <RefreshCw size={14} className="spin" /> : <FolderPlus size={14} />} Create
-          </button>
+            Create
+          </Button>
         </div>
       )}
       {createFolderCall.error !== null && <ErrorDetail error={normalizeError(createFolderCall.error)} />}
@@ -249,22 +234,21 @@ function BrowseTab({
       <ul className="workspace-modal__file-list">
         {directories.map((name) => (
           <li key={`dir:${name}`}>
-            <button
-              type="button"
+            <UnstyledButton
               className="workspace-modal__file workspace-modal__file--dir"
               onClick={() => onNavigate(currentPath.length === 0 ? name : `${currentPath}/${name}`)}
             >
               <Folder size={14} /> <span>{name}</span>
-            </button>
+            </UnstyledButton>
           </li>
         ))}
         {files.map((name) => {
           const fullPath = currentPath.length === 0 ? name : `${currentPath}/${name}`
           return (
             <li key={`file:${name}`}>
-              <button type="button" className={fullPath === selectedPath ? 'workspace-modal__file is-active' : 'workspace-modal__file'} onClick={() => onOpenFile(fullPath)}>
+              <UnstyledButton className={fullPath === selectedPath ? 'workspace-modal__file is-active' : 'workspace-modal__file'} onClick={() => onOpenFile(fullPath)}>
                 <FileText size={14} /> <span>{name}</span>
-              </button>
+              </UnstyledButton>
             </li>
           )
         })}
@@ -318,23 +302,21 @@ function SearchTab({ client, onOpenFile }: { readonly client: LensApiClient; rea
   return (
     <div className="workspace-modal__list-pane">
       <div className="workspace-modal__query-row">
-        <input value={query} placeholder="Search text or regex" onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => {
+        <TextInput className="workspace-modal__query-input" value={query} placeholder="Search text or regex" onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => {
           if (event.key === 'Enter') runSearch()
         }} />
-        <button type="button" className="button button--primary" disabled={query.trim().length === 0 || searchCall.isPending} onClick={runSearch}>
-          {searchCall.isPending ? <RefreshCw size={14} className="spin" /> : <Search size={14} />} Search
-        </button>
+        <Button disabled={query.trim().length === 0 || searchCall.isPending} leftSection={<Search size={14} />} loading={searchCall.isPending} onClick={runSearch}>Search</Button>
       </div>
-      <input className="workspace-modal__glob-filter" value={glob} placeholder="Optional glob filter (e.g. *.ts)" onChange={(event) => setGlob(event.target.value)} />
+      <TextInput className="workspace-modal__glob-filter" value={glob} placeholder="File filter" onChange={(event) => setGlob(event.target.value)} />
       {searchCall.error !== null && <ErrorDetail error={normalizeError(searchCall.error)} />}
       {searchCall.isSuccess && matches.length === 0 && <div className="empty-state">No matches.</div>}
       <ul className="workspace-modal__file-list">
         {matches.map((match, index) => (
           <li key={`${match.path}:${match.line}:${index}`}>
-            <button type="button" className="workspace-modal__file" onClick={() => onOpenFile(match.path)}>
+            <UnstyledButton className="workspace-modal__file" onClick={() => onOpenFile(match.path)}>
               <FileText size={14} /> <span>{match.path}:{match.line}</span>
-              <code className="workspace-modal__match-text">{match.text}</code>
-            </button>
+              <Code className="workspace-modal__match-text">{match.text}</Code>
+            </UnstyledButton>
           </li>
         ))}
       </ul>
@@ -353,7 +335,7 @@ function FileViewer({
   return (
     <div className="workspace-modal__file-viewer">
       <header>
-        <code>{path}</code>
+        <Code>{path}</Code>
       </header>
       {call.isPending && <div className="empty-state">Loading…</div>}
       {call.error !== null && <ErrorDetail error={normalizeError(call.error)} />}

@@ -19,7 +19,8 @@
 | 语言与模块 | TypeScript、ESM、NodeNext | 设计选择 |
 | Node 运行时 | Node `>=24.0.0` | 与 `lens-core` 当前工程基线对齐 |
 | 包管理 | `pnpm@11.16.0`、pnpm workspace | 设计选择 |
-| WebUI | React 19、Vite、PWA | 设计选择 |
+| WebUI | React 19、Vite、PWA | 已实现 |
+| WebUI/GUI 组件层 | Mantine 9、Lucide | WebUI 已实现；GUI 待实现 |
 | GUI | Tauri 2、React、Rust 薄壳 | 设计选择 |
 | TUI | Ink 5、Node | 设计选择 |
 | Server state | TanStack Query | 设计选择 |
@@ -36,6 +37,7 @@
 3. TanStack Query 适合缓存对象和分页结果。Zustand 适合连接状态、UI 状态和高频流式文本。
 4. `fetch` 可以在三个端发送 `X-Lens-*` 请求头。浏览器 `EventSource` 不能满足该要求，因此 SSE 客户端不使用 `EventSource`。
 5. 独立的 `contracts-types` 避免 facet 在运行时导入 `lens-core` 源码。类型快照仍需记录来源 commit 和 digest。
+6. Mantine 提供可访问的 React 基础控件和默认主题。`packages/ui-core/src/theme.tsx` 只选择深浅色，不覆盖 Mantine 的颜色、间距、字体、圆角或组件默认值。Lucide 继续提供命令图标。具体边界见 [WebUI 组件系统决策](./ui-component-system-decision.md)。
 
 ## 2. 证据边界
 

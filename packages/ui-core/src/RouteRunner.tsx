@@ -1,3 +1,4 @@
+import { UiButton, UiInput, UiTextarea } from './controls.js'
 import {
   LensApiError,
   ROUTE_BY_ID,
@@ -7,6 +8,7 @@ import {
   type RouteDefinition
 } from '@lens/api-client'
 import { connectionStore, queryKeys } from '@lens/domain'
+import { ActionIcon, Tooltip, UnstyledButton } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Ban, ChevronLeft, ChevronRight, Download, Play, RefreshCw, RotateCcw, Square } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -41,7 +43,7 @@ export function RouteWorkbench({
     <div className="workbench">
       <aside className="route-list" aria-label={`${area} Routes`}>
         {routes.map((item) => (
-          <button
+          <UnstyledButton
             key={item.id}
             type="button"
             className={item.id === selected.id ? 'route-list__item is-active' : 'route-list__item'}
@@ -52,7 +54,7 @@ export function RouteWorkbench({
               <strong>{item.title}</strong>
               <code>{item.path}</code>
             </span>
-          </button>
+          </UnstyledButton>
         ))}
       </aside>
       <RouteRunner key={selected.id} client={client} route={selected} />
@@ -189,7 +191,7 @@ export function RouteRunner({ client, route }: { readonly client: LensApiClient;
                 {pathKeys.map((key) => (
                   <label key={key}>
                     <span>{key}</span>
-                    <input
+                    <UiInput
                       value={path[key] ?? ''}
                       required
                       onChange={(event) => setPath((current) => ({ ...current, [key]: event.target.value }))}
@@ -201,50 +203,52 @@ export function RouteRunner({ client, route }: { readonly client: LensApiClient;
             {route.queryTemplate !== undefined && (
               <label className="code-field">
                 <span>Query</span>
-                <textarea value={queryText} spellCheck={false} onChange={(event) => setQueryText(event.target.value)} />
+                <UiTextarea value={queryText} spellCheck={false} onChange={(event) => setQueryText(event.target.value)} />
               </label>
             )}
             {route.bodyTemplate !== undefined && (
               <label className="code-field">
                 <span>JSON body</span>
-                <textarea value={bodyText} spellCheck={false} onChange={(event) => setBodyText(event.target.value)} />
+                <UiTextarea value={bodyText} spellCheck={false} onChange={(event) => setBodyText(event.target.value)} />
               </label>
             )}
             {route.response === 'artifact' && (
               <label>
                 <span>Range Header (optional)</span>
-                <input value={rangeText} placeholder="bytes=0-1023" onChange={(event) => setRangeText(event.target.value)} />
+                <UiInput value={rangeText} placeholder="bytes=0-1023" onChange={(event) => setRangeText(event.target.value)} />
               </label>
             )}
             {route.idempotentMutation && (
               <label>
                 <span>Idempotency-Key</span>
                 <div className="field-with-action">
-                  <input value={idempotencyKey} readOnly />
-                  <button type="button" className="icon-button" title="Generate new key" aria-label="Generate new key" onClick={() => setIdempotencyKey(crypto.randomUUID())}>
-                    <RotateCcw size={15} />
-                  </button>
+                  <UiInput value={idempotencyKey} readOnly />
+                  <Tooltip label="Generate new key">
+                    <ActionIcon aria-label="Generate new key" onClick={() => setIdempotencyKey(crypto.randomUUID())} variant="subtle">
+                      <RotateCcw size={15} />
+                    </ActionIcon>
+                  </Tooltip>
                 </div>
               </label>
             )}
             <div className="action-row">
-              <button
+              <UiButton
                 type="button"
-                className="button button--primary"
+                variant="filled"
                 disabled={connectionPhase !== 'synced' || mutation.isPending || pathKeys.some((key) => (path[key] ?? '').trim().length === 0)}
                 onClick={() => mutation.mutate()}
               >
                 {mutation.isPending ? <RefreshCw className="spin" size={16} /> : route.response === 'artifact' ? <Download size={16} /> : <Play size={16} />}
                 {mutation.isPending ? 'Running' : route.response === 'artifact' ? 'Download' : 'Send'}
-              </button>
-              <button
+              </UiButton>
+              <UiButton
                 type="button"
-                className="button"
+                variant="default"
                 disabled={!mutation.isPending}
                 onClick={() => controllerRef.current?.abort()}
               >
                 <Square size={14} /> Cancel
-              </button>
+              </UiButton>
             </div>
           </div>
 
@@ -268,12 +272,12 @@ export function RouteRunner({ client, route }: { readonly client: LensApiClient;
             {page !== null && (
               <div className="pagination-bar">
                 <span>{page.items.length} items · revision {page.collection_revision}</span>
-                <button type="button" className="button" disabled={!queryHasCursor(queryText)} onClick={() => setQueryText(withoutCursor(queryText))}>
+                <UiButton type="button" variant="default" disabled={!queryHasCursor(queryText)} onClick={() => setQueryText(withoutCursor(queryText))}>
                   <ChevronLeft size={15} /> First
-                </button>
-                <button type="button" className="button" disabled={page.next_cursor === null} onClick={() => setQueryText(withCursor(queryText, page.next_cursor))}>
+                </UiButton>
+                <UiButton type="button" variant="default" disabled={page.next_cursor === null} onClick={() => setQueryText(withCursor(queryText, page.next_cursor))}>
                   Next <ChevronRight size={15} />
-                </button>
+                </UiButton>
               </div>
             )}
           </div>
@@ -312,18 +316,18 @@ export function RouteSummary({
     <section className="summary-band">
       <header>
         <h2>{title}</h2>
-        <button
-          className="icon-button"
-          type="button"
-          title={query.isFetching ? 'Cancel' : 'Refresh'}
-          aria-label={query.isFetching ? 'Cancel' : 'Refresh'}
-          disabled={connectionPhase !== 'synced'}
-          onClick={() => query.isFetching
-            ? void queryClient.cancelQueries({ queryKey: queryKeys.route(client.identity.clientId, routeId, {}, route?.queryTemplate ?? {}) })
-            : void query.refetch()}
-        >
-          {query.isFetching ? <Square size={14} /> : <RefreshCw size={16} />}
-        </button>
+        <Tooltip label={query.isFetching ? 'Cancel' : 'Refresh'}>
+          <ActionIcon
+            aria-label={query.isFetching ? 'Cancel' : 'Refresh'}
+            disabled={connectionPhase !== 'synced'}
+            onClick={() => query.isFetching
+              ? void queryClient.cancelQueries({ queryKey: queryKeys.route(client.identity.clientId, routeId, {}, route?.queryTemplate ?? {}) })
+              : void query.refetch()}
+            variant="subtle"
+          >
+            {query.isFetching ? <Square size={14} /> : <RefreshCw size={16} />}
+          </ActionIcon>
+        </Tooltip>
       </header>
       {query.error !== null && <ErrorDetail error={query.error instanceof LensApiError ? query.error : new LensApiError({ message: query.error.message })} />}
       {query.data !== undefined && <JsonView value={query.data.data} label={title} />}

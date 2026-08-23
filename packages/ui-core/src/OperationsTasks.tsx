@@ -1,3 +1,4 @@
+import { UiButton, UiInput, UiSelect } from './controls.js'
 import type { LensApiClient } from '@lens/api-client'
 import type { AgentSummary, Page, TaskDetail, TaskSummary } from '@lens/contracts-types'
 import { Archive, ArchiveRestore, Plus, Trash2 } from 'lucide-react'
@@ -84,18 +85,18 @@ export function OperationsTasks({
             { onSuccess: () => setTitle('') }
           )
         }}>
-          <label><span>New Task title</span><input onChange={(event) => setTitle(event.target.value)} value={title} /></label>
-          <button className="button button--primary" disabled={action.isPending || title.trim().length === 0} type="submit">
+          <label><span>New Task title</span><UiInput onChange={(event) => setTitle(event.target.value)} value={title} /></label>
+          <UiButton variant="filled" disabled={action.isPending || title.trim().length === 0} type="submit">
             <Plus size={14} /> Create
-          </button>
+          </UiButton>
         </form>
         <div className="operation-toolbar">
           <label><span>Lifecycle</span>
-            <select onChange={(event) => setArchive(event.target.value as ArchiveFilter)} value={archive}>
+            <UiSelect onChange={(event) => setArchive(event.target.value as ArchiveFilter)} value={archive}>
               <option value="active">Active</option>
               <option value="archived">Archived</option>
               <option value="all">All</option>
-            </select>
+            </UiSelect>
           </label>
         </div>
         {tasksQuery.error !== null && <ErrorDetail error={normalizeError(tasksQuery.error)} />}
@@ -122,18 +123,18 @@ export function OperationsTasks({
                 <Fact label="Archived" value={value.task.archived_at === null ? 'No' : new Date(value.task.archived_at).toLocaleString()} />
               </dl>
               <label><span>Purge after (optional RFC3339 UTC)</span>
-                <input onChange={(event) => setPurgeAfter(event.target.value)} placeholder="2026-09-30T00:00:00Z" value={purgeAfter} />
+                <UiInput onChange={(event) => setPurgeAfter(event.target.value)} placeholder="2026-09-30T00:00:00Z" value={purgeAfter} />
               </label>
               <div className="action-row">
-                <button className="button" disabled={revision === null || action.isPending || value.task.archived_at !== null} onClick={() => runAction('TASK-06')} type="button">
+                <UiButton variant="default" disabled={revision === null || action.isPending || value.task.archived_at !== null} onClick={() => runAction('TASK-06')} type="button">
                   <Archive size={14} /> Archive
-                </button>
-                <button className="button" disabled={revision === null || action.isPending || value.task.archived_at === null} onClick={() => runAction('TASK-07')} type="button">
+                </UiButton>
+                <UiButton variant="default" disabled={revision === null || action.isPending || value.task.archived_at === null} onClick={() => runAction('TASK-07')} type="button">
                   <ArchiveRestore size={14} /> Restore
-                </button>
-                <button className="button button--danger" disabled={revision === null || action.isPending} onClick={() => runAction('TASK-08', true)} type="button">
+                </UiButton>
+                <UiButton color="red" variant="light" disabled={revision === null || action.isPending} onClick={() => runAction('TASK-08', true)} type="button">
                   <Trash2 size={14} /> Purge
-                </button>
+                </UiButton>
               </div>
               {action.error !== null && <ErrorDetail error={normalizeError(action.error)} />}
             </>

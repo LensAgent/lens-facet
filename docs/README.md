@@ -19,6 +19,8 @@
 | 前端技术栈与三端架构 | [frontend-tech-stack.md](./architecture/frontend-tech-stack.md) | 当前架构；WebUI 已实现，GUI/TUI 待实现 |
 | 前端 HTTP、SSE 和本地能力需求 | [frontend-api-requirements.md](./architecture/frontend-api-requirements.md) | 当前 API 适配基线 |
 | WebUI 当前实现合同 | [webui-implementation.md](./architecture/webui-implementation.md) | 已实现，动态后端交互部分待运行验证 |
+| WebUI 组件系统决策 | [ui-component-system-decision.md](./architecture/ui-component-system-decision.md) | 已采纳。Mantine 9 默认主题和 Facet CSS 边界 |
+| UI 术语表 | [ui-terminology.md](./architecture/ui-terminology.md) | 当前 UI 术语和定义 |
 | Workspace/Task/Session 层级需求 | [session-hierarchy-requirements.md](./architecture/session-hierarchy-requirements.md) | 当前前端资源层级和界面归属合同 |
 | 后端协作与演进需求 | [backend-collaboration-requirements.md](./architecture/backend-collaboration-requirements.md) | 当前后端协作需求总表；包含后续候选需求 |
 

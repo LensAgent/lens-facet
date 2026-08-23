@@ -1,3 +1,5 @@
+import { UiButton, UiInput, UiSelect, UiTextarea } from './controls.js'
+import { Checkbox } from '@mantine/core'
 import type { LensApiClient } from '@lens/api-client'
 import type { AgentDetail, BatchReadResponse, Page, WireRecord } from '@lens/contracts-types'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -112,7 +114,7 @@ export function OperationsContext({
         </header>
         <form className="operation-toolbar" onSubmit={(event) => event.preventDefault()}>
           <label><span>Agent ID</span>
-            <input onChange={(event) => setAgentId(event.target.value)} placeholder="agent:…" value={agentId} />
+            <UiInput onChange={(event) => setAgentId(event.target.value)} placeholder="agent:…" value={agentId} />
           </label>
         </form>
         {!trimmedAgent && <div className="empty-state">Enter an Agent ID.</div>}
@@ -151,56 +153,55 @@ export function OperationsContext({
         <section className="operation-card operation-card--wide">
           <header><div><h3><ShieldCheck size={15} /> Projection actions</h3><p>CAS revision: <code>{contextRevision ?? '—'}</code></p></div></header>
           <div className="action-row">
-            <button className="button button--primary" disabled={busy} onClick={() => action.mutate({ routeId: 'CTX-12', body: { expected_context_revision: contextRevision } })}>
+            <UiButton variant="filled" disabled={busy} onClick={() => action.mutate({ routeId: 'CTX-12', body: { expected_context_revision: contextRevision } })}>
               Preview projection
-            </button>
-            <button className="button button--danger" disabled={busy} onClick={() => action.mutate({ routeId: 'CTX-11', body: { expected_context_revision: contextRevision } })}>
+            </UiButton>
+            <UiButton color="red" variant="light" disabled={busy} onClick={() => action.mutate({ routeId: 'CTX-11', body: { expected_context_revision: contextRevision } })}>
               <RotateCcw size={14} /> Reset all decisions
-            </button>
+            </UiButton>
           </div>
           <div className="check-grid">
             {PROJECTION_STAGES.map((stage) => (
-              <label className="check-row" key={stage}>
-                <input
+              <Checkbox
+                className="check-row"
+                key={stage}
                   checked={projectionStages.includes(stage)}
+                  label={stage}
                   onChange={(event) => setProjectionStages(event.target.checked
                     ? [...projectionStages, stage]
                     : projectionStages.filter((item) => item !== stage))}
-                  type="checkbox"
-                />
-                <span>{stage}</span>
-              </label>
+              />
             ))}
           </div>
-          <button
-            className="button"
+          <UiButton
+            variant="default"
             disabled={busy || projectionStages.length === 0}
             onClick={() => action.mutate({ routeId: 'CTX-11', body: { expected_context_revision: contextRevision, stages: projectionStages } })}
             type="button"
           >
             Reset selected stages
-          </button>
+          </UiButton>
         </section>
 
         <section className="operation-card operation-card--wide">
           <header><div><h3><EyeOff size={15} /> Visibility and order</h3><p>Provide complete TurnGroup sets where required.</p></div></header>
           <form className="inline-form" onSubmit={(event) => event.preventDefault()}>
             <label><span>TurnGroup IDs for visibility</span>
-              <textarea onChange={(event) => setVisibilityIds(event.target.value)} rows={3} value={visibilityIds} />
+              <UiTextarea onChange={(event) => setVisibilityIds(event.target.value)} rows={3} value={visibilityIds} />
             </label>
-            <label className="check-row"><input checked={visible} onChange={(event) => setVisible(event.target.checked)} type="checkbox" /><span>Visible</span></label>
+            <Checkbox checked={visible} className="check-row" label="Visible" onChange={(event) => setVisible(event.target.checked)} />
             <div className="action-row">
-              <button className="button" disabled={busy || parseIdList(visibilityIds).length === 0} onClick={() => action.mutate({ routeId: 'CTX-09', body: { expected_context_revision: contextRevision, turn_group_ids: parseIdList(visibilityIds), visible } })} type="button">
+              <UiButton variant="default" disabled={busy || parseIdList(visibilityIds).length === 0} onClick={() => action.mutate({ routeId: 'CTX-09', body: { expected_context_revision: contextRevision, turn_group_ids: parseIdList(visibilityIds), visible } })} type="button">
                 Apply visibility
-              </button>
+              </UiButton>
             </div>
             <label><span>Complete ordered TurnGroup IDs</span>
-              <textarea onChange={(event) => setOrderedIds(event.target.value)} rows={4} value={orderedIds} />
+              <UiTextarea onChange={(event) => setOrderedIds(event.target.value)} rows={4} value={orderedIds} />
             </label>
             <div className="action-row">
-              <button className="button" disabled={busy || parseIdList(orderedIds).length === 0} onClick={() => action.mutate({ routeId: 'CTX-10', body: { expected_context_revision: contextRevision, ordered_turn_group_ids: parseIdList(orderedIds) } })} type="button">
+              <UiButton variant="default" disabled={busy || parseIdList(orderedIds).length === 0} onClick={() => action.mutate({ routeId: 'CTX-10', body: { expected_context_revision: contextRevision, ordered_turn_group_ids: parseIdList(orderedIds) } })} type="button">
                 Reorder Context
-              </button>
+              </UiButton>
             </div>
           </form>
         </section>
@@ -208,13 +209,13 @@ export function OperationsContext({
         <section className="operation-card operation-card--wide">
           <header><div><h3><GitBranch size={15} /> Fork Context</h3><p>Creates a new Agent through CTX-14.</p></div></header>
           <form className="inline-form" onSubmit={(event) => event.preventDefault()}>
-            <label><span>Through TurnGroup</span><input onChange={(event) => setForkGroupId(event.target.value)} required value={forkGroupId} /></label>
-            <label><span>Name</span><input onChange={(event) => setForkName(event.target.value)} required value={forkName} /></label>
-            <label><span>Model override (optional)</span><input onChange={(event) => setForkModel(event.target.value)} value={forkModel} /></label>
-            <label><span>Reasoning effort (optional)</span><input onChange={(event) => setForkEffort(event.target.value)} value={forkEffort} /></label>
+            <label><span>Through TurnGroup</span><UiInput onChange={(event) => setForkGroupId(event.target.value)} required value={forkGroupId} /></label>
+            <label><span>Name</span><UiInput onChange={(event) => setForkName(event.target.value)} required value={forkName} /></label>
+            <label><span>Model override (optional)</span><UiInput onChange={(event) => setForkModel(event.target.value)} value={forkModel} /></label>
+            <label><span>Reasoning effort (optional)</span><UiInput onChange={(event) => setForkEffort(event.target.value)} value={forkEffort} /></label>
             <div className="action-row">
-              <button
-                className="button button--primary"
+              <UiButton
+                variant="filled"
                 disabled={busy || forkGroupId.trim().length === 0 || forkName.trim().length === 0}
                 onClick={() => action.mutate({
                   routeId: 'CTX-14',
@@ -229,7 +230,7 @@ export function OperationsContext({
                 type="button"
               >
                 Create fork
-              </button>
+              </UiButton>
             </div>
           </form>
         </section>
@@ -237,24 +238,24 @@ export function OperationsContext({
         <section className="operation-card operation-card--wide">
           <header><div><h3>Create override</h3><p>Select a valid CTX-03 target to copy its source digest.</p></div></header>
           <form className="inline-form" onSubmit={(event) => event.preventDefault()}>
-            <label><span>TurnGroup ID</span><input onChange={(event) => setTargetGroupId(event.target.value)} required value={targetGroupId} /></label>
+            <label><span>TurnGroup ID</span><UiInput onChange={(event) => setTargetGroupId(event.target.value)} required value={targetGroupId} /></label>
             <label><span>Target kind</span>
-              <select onChange={(event) => setTargetKind(event.target.value as typeof targetKind)} value={targetKind}>
+              <UiSelect onChange={(event) => setTargetKind(event.target.value as typeof targetKind)} value={targetKind}>
                 {['turn_group', 'context_item', 'message_part', 'call'].map((item) => <option key={item} value={item}>{item}</option>)}
-              </select>
+              </UiSelect>
             </label>
-            <label><span>Target key</span><input onChange={(event) => setTargetKey(event.target.value)} required value={targetKey} /></label>
-            <label><span>Source digest</span><input onChange={(event) => setSourceDigest(event.target.value)} required value={sourceDigest} /></label>
+            <label><span>Target key</span><UiInput onChange={(event) => setTargetKey(event.target.value)} required value={targetKey} /></label>
+            <label><span>Source digest</span><UiInput onChange={(event) => setSourceDigest(event.target.value)} required value={sourceDigest} /></label>
             <label><span>Mode</span>
-              <select onChange={(event) => setOverrideMode(event.target.value as typeof overrideMode)} value={overrideMode}>
+              <UiSelect onChange={(event) => setOverrideMode(event.target.value as typeof overrideMode)} value={overrideMode}>
                 <option value="replace">replace</option>
                 <option value="append_note">append_note</option>
-              </select>
+              </UiSelect>
             </label>
-            <label><span>Replacement or note text</span><textarea onChange={(event) => setOverrideBody(event.target.value)} required rows={4} value={overrideBody} /></label>
+            <label><span>Replacement or note text</span><UiTextarea onChange={(event) => setOverrideBody(event.target.value)} required rows={4} value={overrideBody} /></label>
             <div className="action-row">
-              <button
-                className="button button--primary"
+              <UiButton
+                variant="filled"
                 disabled={busy || targetKey.trim().length === 0 || sourceDigest.trim().length === 0 || overrideBody.trim().length === 0}
                 onClick={() => action.mutate({
                   routeId: 'CTX-05',
@@ -272,7 +273,7 @@ export function OperationsContext({
                 type="button"
               >
                 Create
-              </button>
+              </UiButton>
             </div>
           </form>
           {targetsQuery.error !== null && <ErrorDetail error={normalizeError(targetsQuery.error)} />}
@@ -293,30 +294,30 @@ export function OperationsContext({
           <section className="operation-card operation-card--wide">
             <header>
               <div><h3>Update override</h3><p>{compactId(activeOverrideId)} · revision {fieldText(selectedOverride.revision)}</p></div>
-              <button
-                className="button button--danger"
+              <UiButton
+                color="red" variant="light"
                 disabled={busy}
                 onClick={() => action.mutate({ routeId: 'CTX-08', path: { context_override_id: activeOverrideId }, query: { expected_revision: fieldText(selectedOverride.revision) } })}
                 type="button"
               >
                 Delete
-              </button>
+              </UiButton>
             </header>
             <label><span>Mode</span>
-              <select onChange={(event) => setOverrideMode(event.target.value as typeof overrideMode)} value={overrideMode}>
+              <UiSelect onChange={(event) => setOverrideMode(event.target.value as typeof overrideMode)} value={overrideMode}>
                 <option value="replace">replace</option>
                 <option value="append_note">append_note</option>
-              </select>
+              </UiSelect>
             </label>
-            <label><span>Text</span><textarea onChange={(event) => setOverrideBody(event.target.value)} rows={5} value={overrideBody} /></label>
-            <button
-              className="button button--primary"
+            <label><span>Text</span><UiTextarea onChange={(event) => setOverrideBody(event.target.value)} rows={5} value={overrideBody} /></label>
+            <UiButton
+              variant="filled"
               disabled={busy || overrideBody.trim().length === 0}
               onClick={() => action.mutate({ routeId: 'CTX-07', path: { context_override_id: activeOverrideId }, body: { body_text: overrideBody, expected_revision: Number(selectedOverride.revision), mode: overrideMode } })}
               type="button"
             >
               Save override
-            </button>
+            </UiButton>
           </section>
         )}
 
@@ -327,7 +328,7 @@ export function OperationsContext({
         <section className="operation-card operation-card--wide">
           <header><div><h3>Batch Context read</h3><p>CORE-05 preserves request order and reports missing IDs.</p></div></header>
           <label><span>Context Item IDs (one per line)</span>
-            <textarea onChange={(event) => setBatchText(event.target.value)} rows={4} value={batchText} />
+            <UiTextarea onChange={(event) => setBatchText(event.target.value)} rows={4} value={batchText} />
           </label>
         </section>
         <QueryCard query={decisionsQuery} subtitle="Structured deterministic decisions" title="Projection decisions" />

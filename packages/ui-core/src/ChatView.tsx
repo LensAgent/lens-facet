@@ -15,8 +15,9 @@ import {
   type StepOutputSnapshot
 } from '@lens/contracts-types'
 import { connectionStore, queryKeys, streamBufferStore, type StreamBufferSnapshot } from '@lens/domain'
+import { ActionIcon, Badge, Button, Code, Loader, Textarea, Tooltip } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowUp, Ban, Check, CircleAlert, Loader2, RotateCcw, Wrench, X } from 'lucide-react'
+import { ArrowUp, Ban, Check, CircleAlert, RotateCcw, Wrench, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useStore } from 'zustand'
 import { getDraft, setDraft } from './draft-store.js'
@@ -324,7 +325,7 @@ export function ChatView({
       <div className="chat-view__messages" aria-live="polite">
         {contextQuery.isPending && <div className="empty-state">Loading messages…</div>}
         {!contextQuery.isPending && messageItems.length === 0 && !showStreamingIndicator && (
-          <div className="empty-state">No messages yet. Say something below to start the conversation.</div>
+          <div className="empty-state">No messages yet.</div>
         )}
         {messageItems.map((item) => {
           const message = messageById.get(item.source_id)
@@ -345,7 +346,7 @@ export function ChatView({
         ))}
         {showStreamingIndicator && (
           <div className="chat-message chat-message--assistant chat-message--streaming">
-            <span className="chat-message__role"><Loader2 size={13} className="spin" /> Assistant</span>
+            <span className="chat-message__role"><Loader size="xs" /> Assistant</span>
             <p>{liveText.length === 0 ? 'Thinking…' : liveText}</p>
             {liveBuffer?.thinking !== undefined && liveBuffer.thinking.length > 0 && (
               <details className="chat-message__thinking">
@@ -382,9 +383,10 @@ export function ChatView({
           />
         )}
         <div className="composer composer--chat">
-          <textarea
-            className="composer__input"
-            placeholder={synced ? 'Send a message… (try /)' : 'Waiting for a synchronized connection…'}
+          <Textarea
+            className="composer__field"
+            minRows={2}
+            placeholder={synced ? 'Message Lens' : 'Waiting for connection…'}
             value={text}
             disabled={!synced || send.isPending}
             onChange={(event) => setText(event.target.value)}
@@ -396,16 +398,11 @@ export function ChatView({
               }
             }}
           />
-          <button
-            type="button"
-            className="composer__submit"
-            aria-label="Send message"
-            title="Send message"
-            disabled={disabled}
-            onClick={() => send.mutate()}
-          >
-            <ArrowUp size={18} />
-          </button>
+          <Tooltip label="Send message">
+            <ActionIcon aria-label="Send message" disabled={disabled} loading={send.isPending} onClick={() => send.mutate()}>
+              <ArrowUp size={18} />
+            </ActionIcon>
+          </Tooltip>
         </div>
       </div>
     </div>
@@ -428,8 +425,7 @@ function RunStatusBar({
   if (run === null) {
     return (
       <div className="run-status-bar run-status-bar--idle">
-        <span className="run-status-bar__label">Ready</span>
-        <span>Send a message to start a Run.</span>
+        <Badge color="gray" variant="light">Ready</Badge>
       </div>
     )
   }
@@ -440,7 +436,7 @@ function RunStatusBar({
       <div className="run-status-bar__identity">
         <span className={`run-status ${statusClass}`} aria-hidden="true" />
         <strong>{run.status}</strong>
-        <code title={run.run_id}>{compactId(run.run_id)}</code>
+        <Code title={run.run_id}>{compactId(run.run_id)}</Code>
       </div>
       <div className="run-status-bar__facts">
         <span>Context {contextRevision === null ? '—' : contextRevision}</span>
@@ -449,14 +445,10 @@ function RunStatusBar({
       </div>
       <div className="run-status-bar__actions">
         {active && (
-          <button className="button button--quiet" disabled={isPending} onClick={onCancel} type="button">
-            <Ban size={14} /> Stop
-          </button>
+          <Button color="red" disabled={isPending} leftSection={<Ban size={14} />} onClick={onCancel} variant="subtle">Stop</Button>
         )}
         {run.status === 'FAILED' && (
-          <button className="button button--quiet" disabled={isPending} onClick={onRetry} type="button">
-            <RotateCcw size={14} /> Retry
-          </button>
+          <Button disabled={isPending} leftSection={<RotateCcw size={14} />} onClick={onRetry} variant="subtle">Retry</Button>
         )}
       </div>
     </div>
@@ -485,11 +477,11 @@ export function CallTimelineItem({
         <div className="call-timeline-item__title">
           <Wrench size={15} />
           <strong>{call.requested_capability}</strong>
-          <span className={`status-chip status-chip--${call.state === 'TERMINAL' ? (call.outcome === 'success' ? 'ok' : 'warning') : 'info'}`}>
+          <Badge color={call.state === 'TERMINAL' ? (call.outcome === 'success' ? 'green' : 'yellow') : 'blue'} variant="light">
             {call.state}
-          </span>
+          </Badge>
         </div>
-        <code title={call.call_id}>{compactId(call.call_id)}</code>
+        <Code title={call.call_id}>{compactId(call.call_id)}</Code>
       </header>
       <p className="call-timeline-item__summary">
         {waitingForReview ? 'This action is waiting for your approval.' : waitingForUser ? 'This action is waiting for a structured answer.' : `${call.source === 'llm' ? 'Agent' : 'User'} call · ${outcomeLabel}`}
@@ -501,12 +493,8 @@ export function CallTimelineItem({
       </dl>
       {waitingForReview && (
         <div className="action-row">
-          <button className="button button--primary" disabled={actionPending} onClick={() => onAction('CALL-04', { expected_revision: call.revision })} type="button">
-            <Check size={14} /> Approve
-          </button>
-          <button className="button button--danger" disabled={actionPending} onClick={() => onAction('CALL-05', { expected_revision: call.revision })} type="button">
-            <X size={14} /> Reject
-          </button>
+          <Button disabled={actionPending} leftSection={<Check size={14} />} onClick={() => onAction('CALL-04', { expected_revision: call.revision })}>Approve</Button>
+          <Button color="red" disabled={actionPending} leftSection={<X size={14} />} onClick={() => onAction('CALL-05', { expected_revision: call.revision })} variant="light">Reject</Button>
         </div>
       )}
       {waitingForUser && (
@@ -515,20 +503,13 @@ export function CallTimelineItem({
           if (parsedAnswer === null) return
           onAction('CALL-07', { expected_revision: call.revision, answer: parsedAnswer })
         }}>
-          <label>
-            <span>Structured answer</span>
-            <textarea onChange={(event) => setAnswer(event.target.value)} spellCheck={false} value={answer} />
-          </label>
+          <Textarea label="Structured answer" onChange={(event) => setAnswer(event.target.value)} spellCheck={false} value={answer} />
           {parsedAnswer === null && <p className="settings-note">Enter a JSON object.</p>}
-          <button className="button button--primary" disabled={actionPending || parsedAnswer === null} type="submit">
-            <Check size={14} /> Submit answer
-          </button>
+          <Button disabled={actionPending || parsedAnswer === null} leftSection={<Check size={14} />} type="submit">Submit answer</Button>
         </form>
       )}
       {!terminal && !waitingForReview && !waitingForUser && (
-        <button className="button button--quiet" disabled={actionPending} onClick={() => onAction('CALL-06', { expected_revision: call.revision })} type="button">
-          <Ban size={14} /> Cancel call
-        </button>
+        <Button color="red" disabled={actionPending} leftSection={<Ban size={14} />} onClick={() => onAction('CALL-06', { expected_revision: call.revision })} variant="subtle">Cancel call</Button>
       )}
       {terminal && call.error_code !== null && <p className="call-timeline-item__error"><CircleAlert size={14} /> {call.error_code}</p>}
       {terminal && call.outcome_unknown && <p className="call-timeline-item__error"><CircleAlert size={14} /> The final side effect outcome is unknown.</p>}

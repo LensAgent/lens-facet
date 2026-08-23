@@ -1,3 +1,4 @@
+import { UiButton, UiSelect, UiTextarea } from './controls.js'
 import type { LensApiClient } from '@lens/api-client'
 import type {
   BatchReadResponse,
@@ -92,14 +93,14 @@ export function OperationsCalls({ client }: { readonly client: LensApiClient }) 
         </header>
         <div className="operation-toolbar">
           <label><span>Source</span>
-            <select value={source} onChange={(event) => setSource(event.target.value as SourceFilter)}>
+            <UiSelect value={source} onChange={(event) => setSource(event.target.value as SourceFilter)}>
               {CALL_SOURCES.map((item) => <option key={item} value={item}>{item}</option>)}
-            </select>
+            </UiSelect>
           </label>
           <label><span>State</span>
-            <select value={state} onChange={(event) => setState(event.target.value as CallFilter)}>
+            <UiSelect value={state} onChange={(event) => setState(event.target.value as CallFilter)}>
               {CALL_STATES.map((item) => <option key={item} value={item}>{item}</option>)}
-            </select>
+            </UiSelect>
           </label>
           <span className="settings-note">{calls.length} loaded</span>
         </div>
@@ -139,18 +140,18 @@ export function OperationsCalls({ client }: { readonly client: LensApiClient }) 
               <div className="action-row">
                 {summary?.state === 'WAITING' && summary.wait_reason === 'policy_review' && (
                   <>
-                    <button className="button button--primary" disabled={action.isPending} onClick={() => action.mutate({ routeId: 'CALL-04', body: { expected_revision: summary.revision } })}>
+                    <UiButton variant="filled" disabled={action.isPending} onClick={() => action.mutate({ routeId: 'CALL-04', body: { expected_revision: summary.revision } })}>
                       <Check size={15} /> Approve
-                    </button>
-                    <button className="button button--danger" disabled={action.isPending} onClick={() => action.mutate({ routeId: 'CALL-05', body: { expected_revision: summary.revision } })}>
+                    </UiButton>
+                    <UiButton color="red" variant="light" disabled={action.isPending} onClick={() => action.mutate({ routeId: 'CALL-05', body: { expected_revision: summary.revision } })}>
                       <X size={15} /> Reject
-                    </button>
+                    </UiButton>
                   </>
                 )}
                 {summary !== null && summary.state !== 'TERMINAL' && (
-                  <button className="button" disabled={action.isPending} onClick={() => action.mutate({ routeId: 'CALL-06', body: { expected_revision: summary.revision } })}>
+                  <UiButton variant="default" disabled={action.isPending} onClick={() => action.mutate({ routeId: 'CALL-06', body: { expected_revision: summary.revision } })}>
                     Cancel
-                  </button>
+                  </UiButton>
                 )}
               </div>
 
@@ -162,13 +163,13 @@ export function OperationsCalls({ client }: { readonly client: LensApiClient }) 
                 }}>
                   <label>
                     <span>Structured answer</span>
-                    <textarea onChange={(event) => setAnswerText(event.target.value)} spellCheck={false} value={answerText} />
+                    <UiTextarea onChange={(event) => setAnswerText(event.target.value)} spellCheck={false} value={answerText} />
                   </label>
                   {answerError !== null && <p className="settings-note">{answerError}</p>}
                   <div className="action-row">
-                    <button className="button button--primary" disabled={answerError !== null || action.isPending || parsedAnswer === null} type="submit">
+                    <UiButton variant="filled" disabled={answerError !== null || action.isPending || parsedAnswer === null} type="submit">
                       Submit answer
-                    </button>
+                    </UiButton>
                   </div>
                 </form>
               )}
@@ -191,14 +192,14 @@ export function OperationsCalls({ client }: { readonly client: LensApiClient }) 
                 {result.artifact_ids.length > 0 && (
                   <div className="action-row">
                     {result.artifact_ids.map((artifactId) => (
-                      <button
-                        className="button"
+                      <UiButton
+                        variant="default"
                         key={artifactId}
                         type="button"
                         onClick={() => void downloadArtifact(client, artifactId)}
                       >
                         <Download size={14} /> Download Artifact
-                      </button>
+                      </UiButton>
                     ))}
                   </div>
                 )}
@@ -218,7 +219,7 @@ export function OperationsCalls({ client }: { readonly client: LensApiClient }) 
         <section className="operation-card operation-card--wide">
           <header><div><h3>Batch Call read</h3><p>CORE-08 preserves request order and returns revision-bearing details.</p></div></header>
           <label><span>Call IDs (one per line)</span>
-            <textarea onChange={(event) => setBatchText(event.target.value)} rows={4} value={batchText} />
+            <UiTextarea onChange={(event) => setBatchText(event.target.value)} rows={4} value={batchText} />
           </label>
         </section>
         {parseIdList(batchText).length > 0 && <CallBatch client={client} ids={parseIdList(batchText)} />}
@@ -279,22 +280,22 @@ function DirectCallForm({ client }: { readonly client: LensApiClient }) {
       >
         <label>
           <span>Capability</span>
-          <select onChange={(event) => setCapabilityId(event.target.value)} required value={capabilityId}>
+          <UiSelect onChange={(event) => setCapabilityId(event.target.value)} required value={capabilityId}>
             <option value="">Select a Capability</option>
             {capabilities.map((item: CapabilityCatalogEntry) => (
               <option key={item.capability_id} value={item.capability_id}>{item.name}</option>
             ))}
-          </select>
+          </UiSelect>
         </label>
         <label>
           <span>Arguments</span>
-          <textarea onChange={(event) => setArgumentsText(event.target.value)} rows={5} spellCheck={false} value={argumentsText} />
+          <UiTextarea onChange={(event) => setArgumentsText(event.target.value)} rows={5} spellCheck={false} value={argumentsText} />
         </label>
         {argumentsError !== null && <p className="settings-note">{argumentsError}</p>}
         <div className="action-row">
-          <button className="button button--primary" disabled={directCall.isPending || parsedArguments === null || capabilityId.length === 0} type="submit">
+          <UiButton variant="filled" disabled={directCall.isPending || parsedArguments === null || capabilityId.length === 0} type="submit">
             {directCall.isPending ? 'Calling…' : 'Run direct Call'}
-          </button>
+          </UiButton>
         </div>
       </form>
       {directCall.error !== null && <ErrorDetail error={normalizeError(directCall.error)} />}

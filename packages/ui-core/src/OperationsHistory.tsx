@@ -1,3 +1,5 @@
+import { UiInput, UiSelect } from './controls.js'
+import { Checkbox } from '@mantine/core'
 import type { LensApiClient } from '@lens/api-client'
 import type { Page, RunStatus, WireRecord } from '@lens/contracts-types'
 import { useState } from 'react'
@@ -80,12 +82,12 @@ export function OperationsHistory({
         </header>
         <form className="operation-toolbar" onSubmit={(event) => event.preventDefault()}>
           <label><span>Agent ID</span>
-            <input onChange={(event) => setAgentId(event.target.value)} placeholder="agent:…" value={agentId} />
+            <UiInput onChange={(event) => setAgentId(event.target.value)} placeholder="agent:…" value={agentId} />
           </label>
           <label><span>Status</span>
-            <select onChange={(event) => setStatus(event.target.value as 'ALL' | RunStatus)} value={status}>
+            <UiSelect onChange={(event) => setStatus(event.target.value as 'ALL' | RunStatus)} value={status}>
               {RUN_STATUSES.map((item) => <option key={item} value={item}>{item}</option>)}
-            </select>
+            </UiSelect>
           </label>
         </form>
 
@@ -169,10 +171,7 @@ export function OperationsHistory({
           <QueryCard query={attemptDetailQuery} subtitle={`${compactId(activeAttemptId)} · diagnostics ${attemptDiagnostics ? 'on' : 'off'}`} title="ModelAttempt">
             {(value) => (
               <>
-                <label className="check-row">
-                  <input checked={attemptDiagnostics} onChange={(event) => setAttemptDiagnostics(event.target.checked)} type="checkbox" />
-                  <span>Include full diagnostics</span>
-                </label>
+                <Checkbox checked={attemptDiagnostics} className="check-row" label="Include full diagnostics" onChange={(event) => setAttemptDiagnostics(event.target.checked)} />
                 <pre className="operation-data">{JSON.stringify(value, null, 2)}</pre>
               </>
             )}

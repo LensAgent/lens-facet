@@ -1,8 +1,9 @@
 import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
 import type { ConfigOptions, SessionCreateResponse, TaskSummary } from '@lens/contracts-types'
 import { connectionStore, queryKeys } from '@lens/domain'
+import { ActionIcon, Badge, Button, Group, NativeSelect, Textarea, Tooltip } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowUp, ChevronDown, FolderTree, ShieldCheck, X } from 'lucide-react'
+import { ArrowUp, FolderTree, ShieldCheck, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useStore } from 'zustand'
 import { getDraft, NEW_SESSION_DRAFT_KEY, setDraft } from './draft-store.js'
@@ -47,10 +48,8 @@ const PERMISSION_OPTIONS: ReadonlyArray<{ readonly value: DefaultPermission; rea
  * take effect, it just puts it next to the one workspace-adjacent feature that
  * exists so far (`WorkspaceModal.tsx`, itself read-only and Policy-independent
  * since it goes through `CALL-02` Direct Call, not through a Run). Both are
- * rendered as pill badges above the composer (`.composer-pill`), restyled
- * 2026-08-21 to match a reference screenshot's "Choose workspace ⌄ / Standard
- * mode ⌄" pill row — visual styling only, no functional change from the pill
- * shape itself.
+   * rendered as compact controls above the composer. Their placement does not
+   * change the backend behavior of either preference.
  *
  * Draft persistence (2026-08-21): `message` is seeded from and written through to
  * `draft-store.ts`'s in-memory Map (fixed key `NEW_SESSION_DRAFT_KEY`, since only
@@ -208,32 +207,30 @@ export function SessionComposer({
     <div className="session-landing">
       <div className="session-landing__mark">LF</div>
       <h1>New task</h1>
-      <p>{workspaceName === null ? 'Select a Workspace to start a Session.' : `Start a Session in ${workspaceName}.`}</p>
       <div className="composer-pills-row">
-        <button type="button" className="composer-pill" onClick={onOpenWorkspace} title={workspaceScopePath.length > 0 ? `Workspace folder: ${workspaceScopePath}` : 'Browse workspace files'}>
-          <FolderTree size={14} /> {workspaceName ?? 'Choose Workspace'}
-        </button>
-        <label
-          className="composer-pill composer-pill--select"
-          title="Intended default policy for new tasks. Task Mode and policy preset integration is tracked as a backend requirement."
+        <Button
+          leftSection={<FolderTree size={14} />}
+          onClick={onOpenWorkspace}
+          title={workspaceScopePath.length > 0 ? `Workspace folder: ${workspaceScopePath}` : 'Browse workspace files'}
+          variant="light"
         >
-          <ShieldCheck size={14} />
-          <select
-            value={defaultPermission}
-            onChange={(event) => setPreferences({ defaultPermission: event.target.value as DefaultPermission })}
-          >
-            {PERMISSION_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-          </select>
-          <ChevronDown size={14} className="composer-pill__chevron" />
-        </label>
+          {workspaceName ?? 'Choose workspace'}
+        </Button>
+        <NativeSelect
+          aria-label="Default permission"
+          data={PERMISSION_OPTIONS}
+          leftSection={<ShieldCheck size={14} />}
+          value={defaultPermission}
+          onChange={(event) => setPreferences({ defaultPermission: event.target.value as DefaultPermission })}
+        />
       </div>
       {selectedModel !== null && (
-        <div className="composer-chip">
-          <span>Model: <code>{selectedModel}</code></span>
-          <button type="button" aria-label="Clear selected model" title="Clear selected model" onClick={() => setSelectedModel(null)}>
-            <X size={13} />
-          </button>
-        </div>
+        <Group gap="xs">
+          <Badge color="gray" variant="light">Model: {selectedModel}</Badge>
+          <Tooltip label="Clear selected model">
+            <ActionIcon aria-label="Clear selected model" onClick={() => setSelectedModel(null)} size="xs"><X size={13} /></ActionIcon>
+          </Tooltip>
+        </Group>
       )}
       <div className="composer-wrap">
         {slash.isOpen && (
@@ -246,9 +243,10 @@ export function SessionComposer({
           />
         )}
         <div className="composer">
-          <textarea
-            className="composer__input"
-            placeholder={phase === 'synced' ? 'Send a message to start a task… (try /)' : 'Waiting for a synchronized connection…'}
+          <Textarea
+            className="composer__field"
+            minRows={3}
+            placeholder={phase === 'synced' ? 'What should Lens do?' : 'Waiting for connection…'}
             value={message}
             disabled={phase !== 'synced' || create.isPending}
             onChange={(event) => setMessage(event.target.value)}
@@ -260,16 +258,11 @@ export function SessionComposer({
               }
             }}
           />
-          <button
-            type="button"
-            className="composer__submit"
-            aria-label="Start task"
-            title="Start task"
-            disabled={disabled}
-            onClick={submit}
-          >
-            <ArrowUp size={18} />
-          </button>
+          <Tooltip label="Start task">
+            <ActionIcon aria-label="Start task" disabled={disabled} loading={create.isPending} onClick={submit}>
+              <ArrowUp size={18} />
+            </ActionIcon>
+          </Tooltip>
         </div>
       </div>
       {submitError !== null && <ErrorDetail error={submitError} />}

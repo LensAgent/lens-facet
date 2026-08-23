@@ -1,3 +1,4 @@
+import { UiInput, UiSelect } from './controls.js'
 import { ROUTES, type HttpMethod } from '@lens/api-client'
 import { CONTRACT_METADATA } from '@lens/contracts-types'
 import { Search } from 'lucide-react'
@@ -39,23 +40,23 @@ export function ReferencePage() {
       </header>
       <div className="reference-section">
         <div className="reference-toolbar">
-          <label className="reference-search">
-            <Search size={14} />
-            <input
-              type="search"
-              placeholder="Search by ID, path or description"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-          </label>
-          <select value={method} onChange={(event) => setMethod(event.target.value as HttpMethod | 'ALL')}>
+          <UiInput
+            aria-label="Search Routes"
+            className="reference-search"
+            leftSection={<Search size={14} />}
+            type="search"
+            placeholder="Search by ID, path or description"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+          <UiSelect className="reference-method-filter" value={method} onChange={(event) => setMethod(event.target.value as HttpMethod | 'ALL')}>
             <option value="ALL">All methods</option>
             <option value="GET">GET</option>
             <option value="POST">POST</option>
             <option value="PUT">PUT</option>
             <option value="PATCH">PATCH</option>
             <option value="DELETE">DELETE</option>
-          </select>
+          </UiSelect>
           <span className="reference-toolbar__count">
             {visible.length} / {ROUTES.length} · contract {CONTRACT_METADATA.contract_version}
           </span>

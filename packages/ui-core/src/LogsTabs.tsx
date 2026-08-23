@@ -1,4 +1,5 @@
 import { connectionStore } from '@lens/domain'
+import { Button, Tabs, UnstyledButton } from '@mantine/core'
 import { RefreshCw, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useStore } from 'zustand'
@@ -23,22 +24,12 @@ export function LogsTabs() {
   const [tab, setTab] = useState<LogsTab>('requests')
   return (
     <div className="logs-modal">
-      <div className="logs-modal__tabs settings-subtabs">
-        <button
-          type="button"
-          className={tab === 'requests' ? 'settings-subtabs__item is-active' : 'settings-subtabs__item'}
-          onClick={() => setTab('requests')}
-        >
-          Requests
-        </button>
-        <button
-          type="button"
-          className={tab === 'events' ? 'settings-subtabs__item is-active' : 'settings-subtabs__item'}
-          onClick={() => setTab('events')}
-        >
-          Events
-        </button>
-      </div>
+      <Tabs className="logs-modal__tabs" onChange={(value) => value !== null && setTab(value as LogsTab)} value={tab}>
+        <Tabs.List>
+          <Tabs.Tab value="requests">Requests</Tabs.Tab>
+          <Tabs.Tab value="events">Events</Tabs.Tab>
+        </Tabs.List>
+      </Tabs>
       <div className="logs-modal__body">
         {tab === 'requests' ? <RequestLogTab /> : <EventLogTab />}
       </div>
@@ -55,15 +46,15 @@ function RequestLogTab() {
     <>
       <div className="logs-modal__toolbar">
         <span>{logs.length} / 100</span>
-        <button type="button" className="button" disabled={logs.length === 0} onClick={clear}>
-          <Trash2 size={15} /> Clear
-        </button>
+        <Button disabled={logs.length === 0} leftSection={<Trash2 size={15} />} onClick={clear} variant="default">
+          Clear
+        </Button>
       </div>
       <div className="log-split">
         <div className="log-list">
           {logs.length === 0 && <div className="empty-state">No requests recorded yet.</div>}
           {logs.map((log, index) => (
-            <button
+            <UnstyledButton
               key={log.id}
               type="button"
               className={index === selected ? 'log-row is-active' : 'log-row'}
@@ -73,7 +64,7 @@ function RequestLogTab() {
               <strong>{log.routeId}</strong>
               <span className={`request-state request-state--${log.state}`}>{log.status ?? log.state}</span>
               <time>{log.durationMs === null ? '—' : `${log.durationMs.toFixed(1)} ms`}</time>
-            </button>
+            </UnstyledButton>
           ))}
         </div>
         <div className="request-inspector">
@@ -105,7 +96,7 @@ function EventLogTab() {
         <div className="log-list">
           {events.length === 0 && <div className="empty-state">No SSE events received yet.</div>}
           {events.map((event, index) => (
-            <button
+            <UnstyledButton
               key={`${event.subscription_id}:${event.sequence}`}
               type="button"
               className={index === selected ? 'log-row is-active' : 'log-row'}
@@ -117,7 +108,7 @@ function EventLogTab() {
               </strong>
               <code>#{event.sequence}</code>
               <time>{new Date(event.occurred_at).toLocaleTimeString()}</time>
-            </button>
+            </UnstyledButton>
           ))}
         </div>
         <JsonView value={current} label="Event detail" />

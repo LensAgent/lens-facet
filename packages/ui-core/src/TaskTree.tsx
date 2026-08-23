@@ -1,5 +1,6 @@
 import type { SessionSummary, TaskSummary, WorkspaceSummary } from '@lens/contracts-types'
 import type { LensApiClient } from '@lens/api-client'
+import { Tooltip, UnstyledButton } from '@mantine/core'
 import { ChevronDown, ChevronRight, Folder, MessageCircle, Rows3 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTaskSessions } from './session-list.js'
@@ -85,22 +86,22 @@ function WorkspaceTreeNode({
   return (
     <li className={selected ? 'task-tree__workspace is-active' : 'task-tree__workspace'}>
       <div className="task-tree__workspace-row">
-        <button
+        <Tooltip label={expanded ? 'Collapse workspace' : 'Expand workspace'}>
+        <UnstyledButton
           aria-label={expanded ? `Collapse ${workspace.name}` : `Expand ${workspace.name}`}
           className="task-tree__disclosure"
           onClick={onToggle}
-          title={expanded ? 'Collapse workspace' : 'Expand workspace'}
-          type="button"
         >
           {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-        </button>
-        <button className="task-tree__workspace-button" onClick={onToggle} type="button">
+        </UnstyledButton>
+        </Tooltip>
+        <UnstyledButton className="task-tree__workspace-button" onClick={onToggle}>
           <Folder size={14} />
           <span className="task-tree__workspace-copy">
             <strong>{workspace.name}</strong>
             <small>Workspace</small>
           </span>
-        </button>
+        </UnstyledButton>
       </div>
       {expanded && (
         <div className="task-tree__workspace-children">
@@ -156,22 +157,22 @@ function TaskTreeTask({
   return (
     <div className={selected ? 'task-tree__task is-active' : 'task-tree__task'}>
       <div className="task-tree__task-row">
-        <button
+        <Tooltip label={expanded ? 'Collapse task' : 'Expand task'}>
+        <UnstyledButton
           aria-label={expanded ? `Collapse ${task.title}` : `Expand ${task.title}`}
           className="task-tree__disclosure"
           onClick={() => setExpanded((current) => !current)}
-          title={expanded ? 'Collapse task' : 'Expand task'}
-          type="button"
         >
           {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-        </button>
-        <button className="task-tree__task-button" onClick={() => onSelect(workspaceId, task.task_id, null)} type="button">
+        </UnstyledButton>
+        </Tooltip>
+        <UnstyledButton className="task-tree__task-button" onClick={() => onSelect(workspaceId, task.task_id, null)}>
           <Rows3 size={14} className="task-tree__task-icon" />
           <span className="task-tree__task-copy">
             <strong>{task.title}</strong>
             <small>Task</small>
           </span>
-        </button>
+        </UnstyledButton>
       </div>
       {expanded && (
         <div className="task-tree__task-children">
@@ -216,10 +217,9 @@ function SessionTreeNode({
   const status = session.status === 'running' ? 'Running' : session.status === 'waiting' ? 'Waiting' : session.status === 'failed' ? 'Failed' : 'Ready'
   return (
     <div className="task-tree__session">
-      <button
+      <UnstyledButton
         className={selectedSessionId === session.session_id ? 'task-tree__session-button is-active' : 'task-tree__session-button'}
         onClick={() => onSelect(workspaceId, taskId, session.session_id)}
-        type="button"
       >
         <MessageCircle size={13} />
         <span className="task-tree__session-copy">
@@ -227,7 +227,7 @@ function SessionTreeNode({
           <small>{status}</small>
         </span>
         {session.active_run_count > 0 && <span className="task-tree__session-live" aria-label="Active run" />}
-      </button>
+      </UnstyledButton>
     </div>
   )
 }

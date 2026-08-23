@@ -1,4 +1,5 @@
 import type { SlashMenuItem } from './slash-command.js'
+import { UnstyledButton } from '@mantine/core'
 
 export function SlashMenu({
   items,
@@ -18,16 +19,15 @@ export function SlashMenu({
       {stageLabel !== null && <div className="slash-menu__stage">{stageLabel}</div>}
       {items.length === 0 && <div className="slash-menu__empty">No matches.</div>}
       {items.map((item, index) => (
-        <button
+        <UnstyledButton
           key={item.id}
-          type="button"
           className={index === activeIndex ? 'slash-menu__item is-active' : 'slash-menu__item'}
           onMouseEnter={() => onHover(index)}
           onClick={() => onSelect(index)}
         >
           <strong>{item.label}</strong>
           {item.description !== undefined && <span>{item.description}</span>}
-        </button>
+        </UnstyledButton>
       ))}
     </div>
   )
