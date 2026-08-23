@@ -29,14 +29,6 @@ import { useSlashCommand, type SlashCategoryConfig, type SlashTopCommandConfig }
 import { SlashMenu } from './SlashMenu.js'
 import { useTaskList } from './task-list.js'
 
-interface RunTimelineResponse {
-  readonly run: Readonly<Record<string, unknown>>
-  readonly steps: Page<Readonly<Record<string, unknown>>>
-  readonly current_attempts: readonly Readonly<Record<string, unknown>>[]
-  readonly calls: Page<CallSummary> | null
-  readonly state_revision: string
-}
-
 export type CallActionRoute = 'CALL-04' | 'CALL-05' | 'CALL-06' | 'CALL-07'
 
 /**
@@ -79,8 +71,7 @@ export function ChatView({
   agents,
   onSwitchAgent,
   onSwitchSession,
-  onOpenSettingsTab,
-  showRuntimeDetails = true
+  onOpenSettingsTab
 }: {
   readonly client: LensApiClient
   readonly agentId: string
@@ -88,7 +79,6 @@ export function ChatView({
   readonly onSwitchAgent: (agentId: string) => void
   readonly onSwitchSession: (workspaceId: string, taskId: string) => void
   readonly onOpenSettingsTab: (tab: 'models') => void
-  readonly showRuntimeDetails?: boolean
 }) {
   const phase = useStore(connectionStore, (state) => state.phase)
   const queryClient = useQueryClient()
@@ -125,7 +115,7 @@ export function ChatView({
       if (trackedRunId === null) throw new Error('No tracked Run.')
       return client.request<RunDetail>({ route: requireRoute('CORE-02'), path: { run_id: trackedRunId }, signal })
     },
-    enabled: synced && trackedRunId !== null && showRuntimeDetails,
+    enabled: synced && trackedRunId !== null,
     meta: trackedRunId === null ? {} : { readRoute: `/api/v1/runs/${trackedRunId}` }
   })
 
@@ -141,28 +131,13 @@ export function ChatView({
     meta: activeStepId === null ? {} : { readRoute: `/api/v1/steps/${activeStepId}/output` }
   })
 
-  const timelineQuery = useQuery({
-    queryKey: queryKeys.route(identity, 'CORE-09', { run_id: trackedRunId ?? '' }, { step_limit: 50, call_limit: 100, include_calls: true }),
-    queryFn: async ({ signal }) => {
-      if (trackedRunId === null) throw new Error('No tracked Run.')
-      return client.request<RunTimelineResponse>({
-        route: requireRoute('CORE-09'),
-        path: { run_id: trackedRunId },
-        query: { step_limit: 50, call_limit: 100, include_calls: true },
-        signal
-      })
-    },
-    enabled: synced && trackedRunId !== null,
-    meta: trackedRunId === null ? {} : { readRoute: `/api/v1/runs/${trackedRunId}/timeline` }
-  })
-
   const stepOutput = activeStepId === null ? null : (stepOutputQuery.data?.data ?? null)
   const bufferKey = stepOutput?.attempt_id === null || stepOutput?.attempt_id === undefined
     ? null
     : `${stepOutput.step_id}:${stepOutput.attempt_id}`
   const liveBuffer = useStreamBuffer(bufferKey)
   const liveText = liveBuffer !== null && liveBuffer.version > 0 ? liveBuffer.text : (stepOutput?.text ?? '')
-  const showStreamingIndicator = runIsActive && (stepOutput !== null || liveBuffer !== null)
+  const showStreamingIndicator = runIsActive
 
   const contextQuery = useQuery({
     queryKey: queryKeys.route(identity, 'CTX-01', { agent_id: agentId }, { limit: 100, direction: 'forward' }),
@@ -238,19 +213,6 @@ export function ChatView({
     onSuccess: () => void queryClient.invalidateQueries()
   })
 
-  const callAction = useMutation({
-    mutationFn: async (input: {
-      readonly routeId: CallActionRoute
-      readonly callId: string
-      readonly body: Readonly<Record<string, unknown>>
-    }) => client.request({
-      route: requireRoute(input.routeId),
-      path: { call_id: input.callId },
-      body: input.body
-    }),
-    onSuccess: () => void queryClient.invalidateQueries()
-  })
-
   const topCommands = useMemo<readonly SlashTopCommandConfig[]>(() => [
     { id: 'agent', label: '/agent', description: 'Switch which Agent/Subagent you are talking to' },
     { id: 'provider', label: '/provider', description: 'Open Settings → Models to connect a provider', action: () => onOpenSettingsTab('models') },
@@ -299,9 +261,15 @@ export function ChatView({
     }
   })
 
-  const loadError = firstError(agentQuery.error, contextQuery.error, messagesQuery.error)
+  const loadError = firstError(
+    agentQuery.error,
+    recentRunsQuery.error,
+    runDetailQuery.error,
+    stepOutputQuery.error,
+    contextQuery.error,
+    messagesQuery.error
+  )
   const disabled = !synced || send.isPending || text.trim().length === 0 || slash.isOpen
-  const timelineCalls = timelineQuery.data?.data.calls?.items ?? []
   return (
     <div className="chat-view">
       <RunStatusBar
@@ -337,14 +305,6 @@ export function ChatView({
             </div>
           )
         })}
-        {showRuntimeDetails && timelineCalls.map((call) => (
-          <CallTimelineItem
-            actionPending={callAction.isPending}
-            call={call}
-            key={call.call_id}
-            onAction={(routeId, body) => callAction.mutate({ routeId, callId: call.call_id, body })}
-          />
-        ))}
         {showStreamingIndicator && (
           <div className="chat-message chat-message--assistant chat-message--streaming">
             <span className="chat-message__role"><Loader size="xs" /> Assistant</span>
@@ -360,11 +320,9 @@ export function ChatView({
 
       {loadError !== null && <ErrorDetail error={loadError} />}
       {runDetailQuery.data !== undefined && runDetailQuery.data.data.error !== null && <div className="run-error"><CircleAlert size={14} /><span>{runDetailQuery.data.data.error.message}</span></div>}
-      {showRuntimeDetails && timelineQuery.error !== null && <ErrorDetail error={normalizeError(timelineQuery.error)} />}
       {send.error !== null && <ErrorDetail error={normalizeError(send.error)} />}
       {compact.error !== null && <ErrorDetail error={normalizeError(compact.error)} />}
       {runAction.error !== null && <ErrorDetail error={normalizeError(runAction.error)} />}
-      {callAction.error !== null && <ErrorDetail error={normalizeError(callAction.error)} />}
       {compact.isPending && <LoadingState>Compacting context…</LoadingState>}
       {compact.isSuccess && (
         <EmptyState>

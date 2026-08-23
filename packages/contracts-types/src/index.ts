@@ -453,6 +453,11 @@ export interface RuntimeSnapshot extends WireRecord {
 export type RuntimeEventPublication =
   | {
       readonly kind: 'stream.delta'
+      readonly workspace_id: Id
+      readonly task_id: Id
+      readonly session_id: Id
+      readonly agent_id: Id
+      readonly run_id: Id
       readonly step_id: Id
       readonly attempt_id: Id
       readonly stream_sequence: number
@@ -472,6 +477,13 @@ export type RuntimeEventPublication =
       readonly code: string
       readonly entity_type: string
       readonly entity_id: Id
+      readonly workspace_id?: Id
+      readonly task_id?: Id
+      readonly session_id?: Id
+      readonly agent_id?: Id
+      readonly run_id?: Id
+      readonly step_id?: Id
+      readonly attempt_id?: Id
       readonly occurred_at: Rfc3339Utc
     }
   | {
@@ -495,12 +507,33 @@ export interface RuntimeEventEnvelope {
 export type RuntimeEvent = RuntimeEventPublication & RuntimeEventEnvelope
 
 export interface ChangedEntityRef {
-  readonly entity_type: string
+  readonly entity_type:
+    | 'workspace'
+    | 'task'
+    | 'agent'
+    | 'session'
+    | 'pending_message'
+    | 'run'
+    | 'step'
+    | 'model_attempt'
+    | 'partition'
+    | 'call'
+    | 'message'
+    | 'context_item'
+    | 'context_override'
+    | 'result'
+    | 'artifact'
+    | 'capability_assignment'
+    | 'loaded_capability'
   readonly entity_id: Id
   readonly owner_id: Id | null
   readonly read_route: string
   readonly revision: Revision | null
   readonly change: 'created' | 'updated' | 'deleted'
+  readonly workspace_id?: Id
+  readonly task_id?: Id
+  readonly session_id?: Id
+  readonly agent_id?: Id
 }
 
 /**

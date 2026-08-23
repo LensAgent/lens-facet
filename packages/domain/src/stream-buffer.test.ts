@@ -21,6 +21,11 @@ describe('StreamBufferStore', () => {
 function streamEvent(text: string, streamSequence: number) {
   return {
     kind: 'stream.delta' as const,
+    workspace_id: 'workspace-1',
+    task_id: 'task-1',
+    session_id: 'session-1',
+    agent_id: 'agent-1',
+    run_id: 'run-1',
     step_id: 'step-1',
     attempt_id: 'attempt-1',
     stream_sequence: streamSequence,

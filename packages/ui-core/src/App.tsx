@@ -390,7 +390,6 @@ function SessionOverview({
               onSwitchAgent={onSelectAgent}
               onSwitchSession={onSwitchTask}
               onOpenSettingsTab={onOpenSettingsTab}
-              showRuntimeDetails={false}
             />
           )}
           {sessionTab !== 'chat' && <SessionTabContent client={client} tab={sessionTab} sessionId={sessionId} activeAgentId={activeAgentId} />}

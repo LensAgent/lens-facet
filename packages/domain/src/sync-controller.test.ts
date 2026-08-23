@@ -1,5 +1,5 @@
 import { LensApiError, type ApiResponse, type LensApiClient, type RequestInput, type SseHandlers } from '@lens/api-client'
-import type { RuntimeEvent, RuntimeSnapshot, WireRecord } from '@lens/contracts-types'
+import type { ChangedEntityRef, RuntimeEvent, RuntimeSnapshot, WireRecord } from '@lens/contracts-types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { connectionStore, type ConnectionPhase } from './store.js'
 import { SyncController } from './sync-controller.js'
@@ -116,7 +116,85 @@ describe('SyncController PairGate retries', () => {
   })
 })
 
-function controllerWith(events: (signal: AbortSignal, handlers: SseHandlers) => Promise<void>): SyncController {
+describe('SyncController precise ownership invalidation', () => {
+  it('derives Session snapshot, Run detail/timeline and Step output reads from ownership fields', async () => {
+    const invalidated: string[] = []
+    const subscription = deferred<SseHandlers>()
+    const events = vi.fn(async (signal: AbortSignal, handlers: SseHandlers): Promise<void> => {
+      subscription.resolve(handlers)
+      await untilAborted(signal)
+    })
+    const controller = controllerWith(events, (routes) => invalidated.push(...routes))
+
+    controller.start()
+    await flushMicrotasks()
+    const handlers = await subscription.promise
+    handlers.onOpen?.()
+    await handlers.onEvent(subscriptionReadyEvent())
+    await flushMicrotasks()
+    expect(connectionStore.getState().phase).toBe('synced')
+
+    // Run change: store publishes read_route /api/v1/agents/:agent_id/runs with
+    // entity_id = Run id and session_id/agent_id ownership (lens-core@9bcbbfc).
+    await handlers.onEvent(entityChangedEvent(2, [runChange()]))
+    await vi.advanceTimersByTimeAsync(20)
+    expect(invalidated).toContain('/api/v1/agents/agent:1/runs')
+    expect(invalidated).not.toContain('/api/v1/agents/agent:1/context')
+    expect(invalidated).toContain('/api/v1/runs/run:1')
+    expect(invalidated).toContain('/api/v1/runs/run:1/timeline')
+    expect(invalidated).toContain('/api/v1/sessions/session:1/snapshot')
+
+    // Step change: read_route /api/v1/runs/:run_id/steps with entity_id = Step id,
+    // owner_id = Run id. Must invalidate the Step output and the owning Run reads.
+    invalidated.length = 0
+    await handlers.onEvent(entityChangedEvent(3, [stepChange()]))
+    await vi.advanceTimersByTimeAsync(20)
+    expect(invalidated).toContain('/api/v1/runs/run:1/steps')
+    expect(invalidated).toContain('/api/v1/steps/step:1/output')
+    expect(invalidated).toContain('/api/v1/runs/run:1')
+    expect(invalidated).toContain('/api/v1/runs/run:1/timeline')
+    expect(invalidated).toContain('/api/v1/sessions/session:1/snapshot')
+    expect(invalidated).not.toContain('/api/v1/agents/agent:1/context')
+
+    // Call change: no run/step derivation, but the Session snapshot still follows.
+    invalidated.length = 0
+    await handlers.onEvent(entityChangedEvent(4, [callChange()]))
+    await vi.advanceTimersByTimeAsync(20)
+    expect(invalidated).toContain('/api/v1/calls/call:1')
+    expect(invalidated).not.toContain('/api/v1/agents/agent:1/context')
+    expect(invalidated).toContain('/api/v1/sessions/session:1/snapshot')
+    expect(invalidated).not.toContain('/api/v1/runs/run:1/timeline')
+
+    // attention.required is diagnostics only — it must never drive invalidation.
+    invalidated.length = 0
+    await handlers.onEvent({
+      kind: 'attention.required',
+      code: 'call.waiting',
+      entity_type: 'call',
+      entity_id: 'call:1',
+      session_id: 'session:1',
+      agent_id: 'agent:1',
+      run_id: 'run:1',
+      occurred_at: '2026-08-24T00:00:00.000Z',
+      instance_epoch: 'epoch-1',
+      subscription_id: 'subscription-1',
+      sequence: 5,
+      state_revision: '5',
+      metadata_revision: '1'
+    })
+    await vi.advanceTimersByTimeAsync(20)
+    expect(invalidated).toEqual([])
+    expect(connectionStore.getState().attention).toHaveLength(1)
+
+    controller.stop()
+    await flushMicrotasks()
+  })
+})
+
+function controllerWith(
+  events: (signal: AbortSignal, handlers: SseHandlers) => Promise<void>,
+  invalidate: (readRoutes: readonly string[]) => void = () => undefined
+): SyncController {
   const request = vi.fn((input: RequestInput): Promise<ApiResponse<unknown>> => {
     if (input.route.id === 'H-01') return Promise.resolve(response({ instance_epoch: 'epoch-1' }))
     if (input.route.id === 'H-02') return Promise.resolve(response(readyResponse()))
@@ -124,7 +202,7 @@ function controllerWith(events: (signal: AbortSignal, handlers: SseHandlers) => 
     return Promise.reject(new Error(`Unexpected Route ${input.route.id}`))
   })
   const client = { request, events } as unknown as LensApiClient
-  return new SyncController(client, { invalidate: () => undefined })
+  return new SyncController(client, { invalidate })
 }
 
 function recordPhases(): { readonly values: ConnectionPhase[]; readonly stop: () => void } {
@@ -210,4 +288,65 @@ async function flushMicrotasks(): Promise<void> {
 async function untilAborted(signal: AbortSignal): Promise<void> {
   if (signal.aborted) return
   await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve(), { once: true }))
+}
+
+/**
+ * Sequenced events must follow the sync protocol: `subscription.ready` above is
+ * sequence 1/state_revision '1', so these continue from 2/'2' with +1 steps.
+ * The change payloads mirror the verified lens-core@9bcbbfc ownership contract:
+ * A Run is owned by its Agent Session, a Step by its Run, and a Call by its
+ * Step. Each ref also carries the aggregate Session and Agent ownership ids.
+ */
+function entityChangedEvent(sequence: number, changes: readonly ChangedEntityRef[]): RuntimeEvent {
+  return {
+    kind: 'entity.changed',
+    state_revision: String(sequence),
+    changes,
+    occurred_at: '2026-08-24T00:00:00.000Z',
+    instance_epoch: 'epoch-1',
+    subscription_id: 'subscription-1',
+    sequence,
+    metadata_revision: '1'
+  }
+}
+
+function runChange(): ChangedEntityRef {
+  return {
+    entity_type: 'run',
+    entity_id: 'run:1',
+    owner_id: 'agent-session:1',
+    read_route: '/api/v1/agents/agent:1/runs',
+    revision: 2,
+    change: 'updated',
+    workspace_id: 'workspace:1',
+    task_id: 'task:1',
+    session_id: 'session:1',
+    agent_id: 'agent:1'
+  }
+}
+
+function stepChange(): ChangedEntityRef {
+  return {
+    entity_type: 'step',
+    entity_id: 'step:1',
+    owner_id: 'run:1',
+    read_route: '/api/v1/runs/run:1/steps',
+    revision: 1,
+    change: 'created',
+    session_id: 'session:1',
+    agent_id: 'agent:1'
+  }
+}
+
+function callChange(): ChangedEntityRef {
+  return {
+    entity_type: 'call',
+    entity_id: 'call:1',
+    owner_id: 'step:1',
+    read_route: '/api/v1/calls/call:1',
+    revision: 4,
+    change: 'updated',
+    session_id: 'session:1',
+    agent_id: 'agent:1'
+  }
 }
