@@ -1,6 +1,6 @@
 # lens-facet 前端 API 需求与适配合同
 
-> 状态：当前 API 适配基线；97 条显式 Route 已在 `lens-core@ 9bcbbfc9c33a36eaab05269c09304c001a201c09` 注册，另有 1 条前端目标 Route 待后端采用
+> 状态：当前 API 适配基线；96 条显式 Route 已在 `lens-core@ 9bcbbfc9c33a36eaab05269c09304c001a201c09` 注册，另有 1 条前端目标 Route 待后端采用
 >
 > 日期：2026-08-24
 >
@@ -8,7 +8,7 @@
 >
 > 本文不修改 `lens-core` 的后端合同。本文把当前已注册的接口整理为 facet 的客户端适配合同，并记录后端协作和演进所需的客户端约束。后端协作需求总表见 [backend-collaboration-requirements.md](./backend-collaboration-requirements.md)。
 >
-> 治理说明：本文基于 `lens-core@9bcbbfc9c33a36eaab05269c09304c001a201c09` 重新核对。Workspace/Session Route、96 个错误码和 97 条已注册显式 Route 已同步到当前客户端合同；`docs/2026-8-13-01/` 等日期快照仍按生命周期规则保留，不代表当前规范。
+> 治理说明：本文基于 `lens-core@9bcbbfc9c33a36eaab05269c09304c001a201c09` 重新核对。Workspace/Session Route、96 个错误码和 96 条已注册显式 Route 已同步到当前客户端合同；`docs/2026-8-13-01/` 等日期快照仍按生命周期规则保留，不代表当前规范。
 
 ## 1. 事实来源与结论
 
@@ -47,29 +47,29 @@ facet 已通过 typecheck、lint、test 和生产构建。真实 `lens-core@9bcb
 
 ### 1.2 当前 Route 结论
 
-`createServer()` 显式注册 97 条唯一 `method + path`。其中包含 Workspace 的 `WS-01..WS-08`、Session 的 `SES-01..SES-09`、既有领域 Route 和 `CORE-01..CORE-23`。Fastify 派生的 `HEAD` 不计入业务能力；facet 的目标 Route Catalog 登记 97 条已注册显式 Route 和 1 条需求型 `MAINT-01`。
+`createServer()` 显式注册 96 条唯一 `method + path`。其中包含 Workspace 的 `WS-01..WS-08`、Session 的 `SES-01..SES-09`、既有领域 Route 和 `CORE-01..CORE-23`。Fastify 派生的 `HEAD` 不计入业务能力；facet 的目标 Route Catalog 登记 96 条已注册显式 Route 和 1 条需求型 `MAINT-01`。
 
 Health Route 不需要客户端身份。所有 `/api/v1` Route 都需要有效身份和已验证的 Pair 记录。`HEAD` 是 Fastify 的派生行为，不是 facet 的业务能力。前端只调用 GET、POST、PUT、PATCH 和 DELETE 中实际需要的 Route。
 
 ### 1.3 前端完整性结论
 
-现有 97 条显式 API 已覆盖本合同要求的 Workspace、Task、Session、Agent、Subagent、Message、Run/Step、Capability、Context、Call、Result、Artifact、只读 Runtime diagnostics 和结构化日志。内部 Store 或 Runtime 方法存在仍不等于前端有额外 HTTP 合同。新增能力必须先登记后端资源、Route、Schema、错误、权限、事件和验收合同。
+现有 96 条显式 API 已覆盖本合同要求的 Workspace、Task、Session、Agent、Subagent、Message、Run/Step、Capability、Context、Call、Result、Artifact、只读 Runtime diagnostics 和结构化日志。内部 Store 或 Runtime 方法存在仍不等于前端有额外 HTTP 合同。新增能力必须先登记后端资源、Route、Schema、错误、权限、事件和验收合同。
 
 当前缺少独立 HTTP 合同的能力，以及已经存在但需要继续扩展的能力，统一登记在 [backend-collaboration-requirements.md](./backend-collaboration-requirements.md) 的当前需求和后续候选需求中。包括 Workspace、First-class Session、Session-scoped Runtime、Pair 生命周期、通用操作、Recovery、shutdown、Task/Agent 元数据、派生视图、Artifact metadata、Plugin/Adapter、Policy Runtime 和平台能力。
 
 Pair 当前通过用户编辑 `config/pair.json` 完成人工验证。Artifact 当前通过 `ResultDocument.artifact_ids` 和 ART-01 响应头读取引用与元数据。这些是当前实现合同，不是后续能力的永久边界。
 
-因此，facet 使用全部 97 条已注册显式 Route 实现当前 WebUI。第 9 节记录已被后端采用的增量合同，第 9.4 节记录待后端采用的 `MAINT-01` 目标合同，后续后端协作项由统一需求总表维护。
+因此，facet 使用全部 96 条已注册显式 Route 实现当前 WebUI。第 9 节记录已被后端采用的增量合同，第 9.4 节记录待后端采用的 `MAINT-01` 目标合同，后续后端协作项由统一需求总表维护。
 
 ### 1.4 完整目标 API 集合
 
-本合同的当前前端目标包含 97 条已注册显式 Route 和 1 条需求型维护 Route，共 98 条业务 Route。该数量不包括 Fastify 派生 `HEAD`。Pair 管理、通用 operation 控制、SSE replay 和内部派生对象 API 作为后续候选需求登记；采用后扩展 Route Catalog。
+本合同的当前前端目标包含 96 条已注册显式 Route 和 1 条需求型维护 Route，共 97 条业务 Route。该数量不包括 Fastify 派生 `HEAD`。Pair 管理、通用 operation 控制、SSE replay 和内部派生对象 API 作为后续候选需求登记；采用后扩展 Route Catalog。
 
 | API 领域 | 已注册 Route | 目标 Route | 目标说明 |
 |---|---:|---:|---|
 | Health | 2 | 2 | 进程存活和就绪状态。 |
 | Runtime Snapshot/SSE | 2 | 2 | Snapshot、事件通知和流式增量。 |
-| Config | 4 | 4 | 当前配置读写、校验和结构化选择项。 |
+| Config | 3 | 3 | 当前配置读写、校验和结构化选择项。 |
 | Capability | 3 | 3 | 全局 Catalog、Capability detail 和 Agent assignment detail。 |
 | Workspace | 8 | 8 | Workspace 列表、详情、Task 归属、归档和恢复。 |
 | Task | 8 | 8 | 列表、创建、详情、Agent 列表、归档、恢复和清理。 |
@@ -81,7 +81,7 @@ Pair 当前通过用户编辑 `config/pair.json` 完成人工验证。Artifact �
 | Batch read | 4 | 4 | Context Item、Message、Result 和 Call 的有界批量读取。 |
 | Runtime diagnostics/log | 5 | 5 | 就绪、运行操作、存储摘要、结构化 Server log 和 AgentOps。 |
 | Maintenance cycle | 0 | 1 | 需求型 `MAINT-01`：显式触发一次后台维护等价周期。 |
-| **合计** | **97** | **98** | **97 条已注册 + 1 条需求型 MAINT-01。** |
+| **合计** | **96** | **97** | **96 条已注册 + 1 条需求型 MAINT-01。** |
 
 第 4 节列出每一条 Route 的 ID 和路径。第 5 节列出已注册 Route 的请求、响应、错误和副作用。第 9 节列出已采用增量 Route 的完整合同。第 10 至 12 节定义客户端实现、验收和代码证据边界。
 
@@ -586,7 +586,15 @@ interface ConfigOptions {
     model_reference: string; allowed_reasoning_efforts: string[];
     default_reasoning_effort: string; harness_profile_id: string | null;
     harness_profile_version: number | null; context_window_tokens: number | null;
+    automatic_compaction_threshold_tokens: number | null;
     usage_reliable: boolean | null; cache_supported: boolean | null;
+    programmatic_tool_calling_supported: boolean | null;
+  }>;
+  agent_profiles: Array<{
+    id: string; role: 'agent' | 'subagent'; model_reference: string;
+    model_reasoning_effort: string; policy_preset: string | null;
+    capabilities: string[]; context_strategy: string | null;
+    retry_max_attempts: number; fallback_model_references: string[];
   }>;
   model_profiles: Array<{
     id: string; version: number; allowed_reasoning_efforts: string[];
@@ -1139,22 +1147,13 @@ interface PutConfigRequest {
   expected_file_digest: Digest;
 }
 
-interface ValidateConfigRequest {
-  content: string;
-}
-
-interface ValidateConfigResponse {
-  valid: boolean;
-  normalized_digest: Digest | null;
-  errors: SchemaIssue[];
-}
-
 interface CreateTaskRequest {
   title: ShortText;
 }
 
 interface CreateAgentRequest {
   name: ShortText;
+  agent_profile?: string;
   model_reference?: ModelRef;
   model_reasoning_effort?: Identifier;
   policy_preset?: ShortText;
@@ -1297,7 +1296,6 @@ interface ArtifactDocument {
 | RT-01 | `GET/HEAD /api/v1/snapshot` | Runtime |
 | RT-02 | `GET/HEAD /api/v1/events` | SSE |
 | CFG-01 | `GET/HEAD /api/v1/config` | Config |
-| CFG-02 | `POST /api/v1/config/validate` | Config |
 | CFG-03 | `PUT /api/v1/config` | Config |
 | CAP-01 | `GET/HEAD /api/v1/capabilities` | Capability Catalog |
 | TASK-01 | `GET/HEAD /api/v1/tasks` | Task |
@@ -1390,10 +1388,10 @@ Route 注册证据位于 `apps/server/src/http/server.ts:249-1103`。Fastify 派
 
 | 清单 | ID 范围 | 数量 | 合同位置 |
 |---|---|---:|---|
-| 已注册基础与领域 Route | H-01 至 H-02、RT-01 至 RT-02、CFG-01 至 CFG-03、CAP-01、WS-01 至 WS-08、TASK-01 至 TASK-08、SES-01 至 SES-09、AG-01 至 AG-08、MSG-01 至 MSG-02、HIST-01 至 HIST-07、CTX-01 至 CTX-14、CALL-01 至 CALL-07、RES-01 至 RES-02、ART-01 | 74 | 第 4 节 API 索引和第 5 节 Route 详细需求 |
+| 已注册基础与领域 Route | H-01 至 H-02、RT-01 至 RT-02、CFG-01、CFG-03、CAP-01、WS-01 至 WS-08、TASK-01 至 TASK-08、SES-01 至 SES-09、AG-01 至 AG-08、MSG-01 至 MSG-02、HIST-01 至 HIST-07、CTX-01 至 CTX-14、CALL-01 至 CALL-07、RES-01 至 RES-02、ART-01 | 73 | 第 4 节 API 索引和第 5 节 Route 详细需求 |
 | 已注册增量 Route | CORE-01 至 CORE-23 | 24 | 第 4.1 节和第 9 节 |
 | 需求型目标 Route | MAINT-01 | 1 | 第 9.4 节 |
-| **前端目标 Catalog** | **以上三组的并集** | **98**（97 已注册 + 1 待后端采用） | **第 1.4 节和第 8 节页面映射** |
+| **前端目标 Catalog** | **以上三组的并集** | **97**（96 已注册 + 1 待后端采用） | **第 1.4 节和第 8 节页面映射** |
 
 Pair 管理、通用 operation status/abort、SSE replay、Task/Agent rename、Recovery/shutdown 写操作、内部派生对象直接读写和独立 Artifact metadata Route 当前作为后续候选需求登记在 [backend-collaboration-requirements.md](./backend-collaboration-requirements.md) 中。它们不是永久排除项；增加能力时，必须更新 Level 2、本文清单和对应验收合同。
 
@@ -1410,8 +1408,7 @@ Pair 管理、通用 operation status/abort、SSE replay、Task/Agent rename、R
 | RT-01 | `GET /api/v1/snapshot`。无 Query 或 Body。 | `200 SuccessEnvelope<RuntimeSnapshot>`。返回当前未归档运行时实体和三个 digest。 | `413 SNAPSHOT_TOO_LARGE`。读取不截断。Snapshot 由 Store transaction 和 metadata mutex 保护。 |
 | RT-02 | `GET /api/v1/events`。Query 必须为空。可选 Header `Last-Event-ID`，最多出现一次。 | 建连成功返回 `200 text/event-stream; charset=utf-8`，不使用 Envelope。 | 建连前错误使用 ErrorEnvelope。`Last-Event-ID` 只校验，不参与 replay。前端不得调用派生 HEAD。 |
 | CFG-01 | `GET /api/v1/config`。无 Query 或 Body。 | `200 SuccessEnvelope<ConfigDocument>`。包括 `content`、`content_omitted`、`file_size_bytes`、`file_digest`、`active_config_digest`、`file_valid`、`validation_errors`、`applied_hot` 和 `pending_restart`。 | 只读。大于 2 MiB 的磁盘候选可能返回 `content:null`。 |
-| CFG-02 | `POST /api/v1/config/validate`。Body `{content:string}`，允许空字符串，最多 2 MiB。 | `200 SuccessEnvelope<{valid:boolean; normalized_digest:Digest\|null; errors:SchemaIssue[]}>`。配置无效仍返回 HTTP 200。 | 纯内存校验，不写文件，不改变 revision。Schema 错误返回 `400 SCHEMA_INVALID`。 |
-| CFG-03 | `PUT /api/v1/config`。Body `{content:string; expected_file_digest:Digest}`。 | `200 SuccessEnvelope<ConfigDocument>`。 | `409 CONFIG_CONFLICT` 或 `422 CONFIG_INVALID`。使用文件 digest CAS。成功后更新 metadata revision。部分配置只进入 `pending_restart`。没有 Idempotency-Key。 |
+| CFG-03 | `PUT /api/v1/config`。Body `{content:string; expected_file_digest:Digest}`。 | `200 SuccessEnvelope<ConfigDocument>`。 | 先执行 JSONC、Schema 和语义校验；失败返回 `422 CONFIG_INVALID` 且不得写文件。成功后使用文件 digest CAS 和原子写入，并更新 metadata revision；部分配置只进入 `pending_restart`。没有 Idempotency-Key。 |
 | CAP-01 | `GET /api/v1/capabilities`。Query `limit?`、`cursor?`、`kind?:'skill'\|'lsp'\|'tool'\|'function'\|'mcp'\|'command'`、`query?:string`，query 为 1 至 256 字符。 | `200 SuccessEnvelope<Page<CapabilityCatalogEntry>>`。排序 key 为 rank、kind、capability ID、definition version。集合 revision 是 Registry digest。 | `400 PAGE_CURSOR_INVALID`、`409 PAGE_REVISION_CONFLICT`。查询只读。空白 query 的语义错误可能返回 `422`，具体行为待运行验证。 |
 
 ### 5.2 Workspace 和 Session
@@ -1427,14 +1424,14 @@ Pair 管理、通用 operation status/abort、SSE replay、Task/Agent rename、R
 | WS-07 | `GET /api/v1/workspaces/:workspace_id/tasks`。Query使用通用分页字段和 `archive`。 | `200 SuccessEnvelope<Page<TaskSummary>>`。每个 Task 带 `workspace_id`。 | `404 WORKSPACE_NOT_FOUND`、分页错误。只读。 |
 | WS-08 | `POST /api/v1/workspaces/:workspace_id/tasks`。Body `{title:TaskTitle}`。 | `201 SuccessEnvelope<TaskSummary>`。 | `404 WORKSPACE_NOT_FOUND`、`409 WORKSPACE_ARCHIVED`、`SCHEMA_INVALID`。Task 和 Workspace 归属在同一写边界确认。 |
 | SES-01 | `GET /api/v1/tasks/:task_id/sessions`。Query 使用通用分页字段和 `archive`。 | `200 SuccessEnvelope<Page<SessionSummary>>`。排序稳定，直接用于左侧 Session 节点。 | `404 TASK_NOT_FOUND`、分页错误。只读。 |
-| SES-02 | `POST /api/v1/tasks/:task_id/sessions`。Body `{title; model_reference?; model_reasoning_effort?; policy_preset?; initial_prompt?}`。 | `201 SuccessEnvelope<SessionCreateResponse>`。原子返回 Session、Root Agent、Assignment、Runtime Session 和 Run。 | `404 TASK_NOT_FOUND`、`409 TASK_ARCHIVED`、`409 POLICY_PRESET_MISSING`、模型选择错误或 `SCHEMA_INVALID`。创建后由 Server kick Root Agent。 |
+| SES-02 | `POST /api/v1/tasks/:task_id/sessions`。Body `{title; agent_profile?; model_reference?; model_reasoning_effort?; policy_preset?; initial_prompt?}`。`agent_profile` 选择 `role=agent` 的模板。 | `201 SuccessEnvelope<SessionCreateResponse>`。原子返回 Session、Root Agent、Assignment、Runtime Session 和 Run。 | `404 TASK_NOT_FOUND`、`409 TASK_ARCHIVED`、`409 POLICY_PRESET_MISSING`、模型选择错误或 `SCHEMA_INVALID`。创建后由 Server kick Root Agent。 |
 | SES-03 | `GET /api/v1/sessions/:session_id`。无 Query 或 Body。 | `200 SuccessEnvelope<SessionDetail>`。包括 Session、Root Agent、Runtime、active Run 和 `state_revision`。 | `404 SESSION_NOT_FOUND`。只读。 |
 | SES-04 | `PATCH /api/v1/sessions/:session_id`。Body `{title:ShortText; expected_revision:Revision}`。 | `200 SuccessEnvelope<SessionSummary>`。 | `404 SESSION_NOT_FOUND`、`409 REVISION_CONFLICT`、`409 SESSION_ARCHIVED`。 |
 | SES-05 | `POST /api/v1/sessions/:session_id/archive`。Body `{expected_revision:Revision}`。 | `200 SuccessEnvelope<SessionSummary>`。 | `404 SESSION_NOT_FOUND`、`409 REVISION_CONFLICT`、`409 SESSION_NOT_ARCHIVABLE`、`409 SESSION_ARCHIVED`。 |
 | SES-06 | `POST /api/v1/sessions/:session_id/restore`。Body `{expected_revision:Revision}`。 | `200 SuccessEnvelope<SessionSummary>`。 | `404 SESSION_NOT_FOUND`、`409 REVISION_CONFLICT`。 |
 | SES-07 | `GET /api/v1/sessions/:session_id/snapshot`。无 Query 或 Body。 | `200 SuccessEnvelope<SessionSnapshot>`。返回受 `maxRuntimeEntities` 限制的 Session 实体摘要和 `state_revision`。 | `404 SESSION_NOT_FOUND`、`413 SNAPSHOT_TOO_LARGE` 或存储错误。只读。 |
 | SES-08 | `GET /api/v1/sessions/:session_id/agents`。Query 使用通用分页字段。 | `200 SuccessEnvelope<Page<AgentSummary>>`。按 `parent_agent_id` 直接组装 Agent Tree。 | `404 SESSION_NOT_FOUND`、分页错误。只读。 |
-| SES-09 | `POST /api/v1/sessions/:session_id/agents`。Body `{parent_agent_id; name; model_reference?; model_reasoning_effort?; policy_preset?; initial_prompt?}`。 | `201 SuccessEnvelope<SessionAgentCreateResponse>`。返回 Agent、Session、Assignment 和 Run。 | `404 SESSION_NOT_FOUND`、`404 AGENT_NOT_FOUND`、`422 AGENT_PARENT_INVALID`、`409 POLICY_PRESET_MISSING`、模型选择错误或 `SCHEMA_INVALID`。Parent 必须属于同一 Session。 |
+| SES-09 | `POST /api/v1/sessions/:session_id/agents`。Body `{parent_agent_id; name; agent_profile?; model_reference?; model_reasoning_effort?; policy_preset?; initial_prompt?}`。`agent_profile` 选择 `role=subagent` 的模板。 | `201 SuccessEnvelope<SessionAgentCreateResponse>`。返回 Agent、Session、Assignment 和 Run。 | `404 SESSION_NOT_FOUND`、`404 AGENT_NOT_FOUND`、`422 AGENT_PARENT_INVALID`、`409 POLICY_PRESET_MISSING`、模型选择错误或 `SCHEMA_INVALID`。Parent 必须属于同一 Session。 |
 
 Workspace、Session 和 Agent 的归属链由 Server 校验。WebUI 左侧只消费 `WS-01`、`WS-07` 和 `SES-01`，Session 工作台的运行标签页消费 `SES-03`、`SES-07`、`SES-08` 和现有 Session 关联 Route；客户端不得用 Agent 顺序推导 Session。
 
@@ -1446,7 +1443,7 @@ Workspace、Session 和 Agent 的归属链由 Server 校验。WebUI 左侧只消
 | TASK-02 | `POST /api/v1/tasks`。Body `{title:string}`，非空，最多 256 字符和 1,024 UTF-8 bytes。 | `201 SuccessEnvelope<TaskSummary>`。 | 单事务创建 Task 并递增 state/collection revision。没有 Idempotency-Key，重复提交可以创建多个 Task。 |
 | TASK-03 | `GET /api/v1/tasks/:task_id`。无 Query 或 Body。 | `200 SuccessEnvelope<{task:TaskSummary; root_agent_count:number; total_agent_count:number; active_run_count:number}>`。 | `404 TASK_NOT_FOUND`。count 与 Task 详情不是显式同一 transaction，组合结果可能随并发变化。 |
 | TASK-04 | `GET /api/v1/tasks/:task_id/agents`。Query `limit?`、`cursor?`、`parent_agent_id?:Id`。 | `200 SuccessEnvelope<Page<AgentSummary>>`。排序 key 为 `[created_seq, agent_id]`。 | `404 TASK_NOT_FOUND`。只筛选直接 parent，不单独验证 parent 是否存在。分页错误按通用合同处理。 |
-| TASK-05 | `POST /api/v1/tasks/:task_id/agents`。Body `{name:ShortText; model_reference?:ModelRef; model_reasoning_effort?:Identifier; policy_preset?:ShortText; initial_prompt?:Text}`。 | `201 SuccessEnvelope<AgentSummary>`。省略模型、reasoning effort 或 policy 时使用当前 `roles.agent` 默认值。 | `404 TASK_NOT_FOUND`、`409 TASK_ARCHIVED`、`409 POLICY_PRESET_MISSING`、模型选择导致的 `400 SCHEMA_INVALID`。单事务创建 Agent、Session、Assignment 和可选 system Context。没有幂等键。 |
+| TASK-05 | `POST /api/v1/tasks/:task_id/agents`。Body `{name:ShortText; agent_profile?:string; model_reference?:ModelRef; model_reasoning_effort?:Identifier; policy_preset?:ShortText; initial_prompt?:Text}`。 | `201 SuccessEnvelope<AgentSummary>`。省略 Profile、模型、reasoning effort 或 policy 时使用当前 `roles.agent` 默认值。 | `404 TASK_NOT_FOUND`、`409 TASK_ARCHIVED`、`409 POLICY_PRESET_MISSING`、模型选择导致的 `400 SCHEMA_INVALID`。单事务创建 Agent、Session、Assignment 和可选 system Context。没有幂等键。 |
 | TASK-06 | `POST /api/v1/tasks/:task_id/archive`。Body `{expected_revision:Revision; purge_after?:Rfc3339Utc\|null}`。 | `200 SuccessEnvelope<TaskSummary>`。 | `404 TASK_NOT_FOUND`、`409 REVISION_CONFLICT`、`409 TASK_NOT_ARCHIVABLE`。所有 Run、Step、Attempt 和 Call 终态后才允许归档。单事务提交。 |
 | TASK-07 | `POST /api/v1/tasks/:task_id/restore`。Body `{expected_revision:Revision}`。 | `200 SuccessEnvelope<TaskSummary>`。 | `404 TASK_NOT_FOUND`、`409 REVISION_CONFLICT`。未归档 Task 也可能返回 revision conflict。单事务清空归档字段。 |
 | TASK-08 | `DELETE /api/v1/tasks/:task_id?expected_revision=<decimal>`。Query 必填，无 Body。 | `200 SuccessEnvelope<{ok:true}>`。 | `404 TASK_NOT_FOUND`、`409 REVISION_CONFLICT`、`409 TASK_NOT_ARCHIVABLE`、`409 PURGE_REFERENCE_CONFLICT`。数据库删除先提交，随后删除 Artifact 文件。文件删除失败是部分成功，数据库不会恢复。 |
@@ -1637,7 +1634,7 @@ Server 没有 `Content-Disposition`、下载文件名、multipart Range、`If-Ra
 | Direct Call | Command Palette | `call` | CALL-02、CALL-03 | 使用 Idempotency-Key。 |
 | 批量历史读取 | Virtualized History | 不适用 | CORE-05 至 CORE-09 | Batch Route 只读，不使用 Idempotency-Key。 |
 | Result 和 Artifact | Result Viewer、Artifact Viewer | `result`、`artifact` | RES-01、RES-02、ART-01 | Artifact 使用 GET 和 Range。 |
-| Config | Config Editor | `config` | CFG-01 至 CFG-03 | Pair 文件不由 CFG API 管理。 |
+| Config | Config Editor | `config` | CFG-01、CFG-03 | Pair 文件不由 CFG API 管理。 |
 | Runtime 诊断 | Dashboard、Connection Diagnostics | `status` | H-01、H-02、RT-01、CORE-19 至 CORE-21 | 只读诊断不返回日志、Prompt、路径或 secret。 |
 | 系统通知 | Tauri notification | 不适用 | 无 | 由 Tauri 原生能力完成。 |
 | 更新器 | Tauri updater | 不适用 | 无 | 由 Tauri 原生能力完成。 |
@@ -1651,7 +1648,7 @@ Server 没有 `Content-Disposition`、下载文件名、multipart Range、`If-Ra
 | A1 Access | loopback/LAN、HTTP/HTTPS、原生标识、浏览器指纹、未知客户端写入、手动验证和 Pair 文件热加载 | `ConnectionGate`、`PairGate`、身份 Header、health/SSE 握手 | H-01、H-02、RT-01、RT-02 | 当前 Pair 验证和撤销由用户手工编辑 `config/pair.json`。Pair 生命周期 API 作为后续后端协作需求登记。 |
 | A2 Runtime | Node.js 默认入口，以及 Node.js/Bun 对共享合同、数据库和 Worker 协议的行为一致性 | Dashboard 和连接诊断只显示安全摘要 | H-01、H-02、RT-01、RT-02、CORE-19 | Node.js/Bun 一致性是 Server 验收项。Runtime 替换、shutdown 和 Worker 管理需求登记在后端协作总表。 |
 | A3 Port 与 Adapter | Port version、AdapterManifest、Conformance Test、依赖方向、Policy 边界、Strategy 纯计算和 Capability 分配/加载 | Capability Browser、Assignment/Loaded 状态和 Config Options | CAP-01、AG-05 至 AG-08、CORE-13 至 CORE-15 | 当前 Adapter、Strategy 和 Conformance Test 由内核执行。插件、Adapter 和 Registry 生命周期需求登记在后端协作总表。 |
-| A4 Policy | Policy 读取竞态、五个 policy、Auto Review、Call 判定、取消、Recovery、热加载和已判定 Call 不重检 | Agent Create、Calls、Config 和 Call 详情 | TASK-05、AG-02 至 AG-04、CALL-01 至 CALL-06、CFG-01 至 CFG-03、CORE-15 | 前端展示 Call 状态和 revision。Policy Runtime 控制、模拟、回放和人工覆盖需求登记在后端协作总表。 |
+| A4 Policy | Policy 读取竞态、五个 policy、Auto Review、Call 判定、取消、Recovery、热加载和已判定 Call 不重检 | Agent Create、Calls、Config 和 Call 详情 | TASK-05、AG-02 至 AG-04、CALL-01 至 CALL-06、CFG-01、CFG-03、CORE-15 | 前端展示 Call 状态和 revision。Policy Runtime 控制、模拟、回放和人工覆盖需求登记在后端协作总表。 |
 | A5 Agent | 多 Root、Parent/Child、无环约束、Subagent Tool、消息复制、Task 归档/恢复和受控清理 | Task Explorer、Agent Tree、Chat 和 Subagent Panel | TASK-03 至 TASK-08、AG-01 至 AG-04、CORE-10 至 CORE-12 | 当前 Task/Agent 使用创建、归档、恢复、清理和 Fork/Config 流程。Rename、元数据和原地配置编辑需求登记在后端协作总表。 |
 | A6 Fork | `full`、`compact`、`none`、Preserved Segment、连续 compact 复用、Override 映射和跨 Agent Message 映射 | Context Fork、Agent Tree 和新 Agent 详情 | CTX-05 至 CTX-08、CTX-14、CORE-10 | 当前 Compaction 和 compact fork 使用同步响应。`operation_id` 当前用于谱系关联。通用操作查询、取消和后台任务需求登记在后端协作总表。 |
 | A7 Context | Source View、Preview、target-specific Projection/Budget、Processed Context、四层 Projection、Compaction、Fork 和新 Context revision | Context Inspector、Editor、Preview 和 Compaction Panel | CTX-01 至 CTX-14、CORE-01、CORE-04、CORE-16 至 CORE-18 | Projection Decision、Processed Context 和 Budget/Cache 派生数据不能替代 SQLite Canonical State。UI 只能显示明确允许的摘要。 |
@@ -1659,7 +1656,7 @@ Server 没有 `Content-Disposition`、下载文件名、multipart Range、`If-Ra
 | A9 Result | 单一规范化 Result、普通失败、整批 Yield、截断、Artifact、跨 Agent 引用和终态后输出丢弃 | Result Viewer、Artifact Viewer 和 Context Include | RES-01、RES-02、ART-01、CORE-07 | `ResultDocument.artifact_ids` 当前定位 Artifact。Artifact 元数据来自 ART-01 响应头。独立 metadata Route 和下载会话需求登记在后端协作总表。 |
 | A10 Recovery | ModelAttempt、Worker、Server 中断、迟到事件、`outcome_unknown`、无自动重试和新对象重试 | Dashboard、Run History、Call Inspector 和连接重同步 | AG-03、AG-04、CALL-06、HIST-01 至 HIST-07、RT-01、RT-02、CORE-19、CORE-20 | facet 当前调用已有的 cancel/retry 合同。Recovery status、abort、retry、shutdown 和 Worker 控制需求登记在后端协作总表。 |
 | A11 Events | revisions、订阅 sequence、先订阅后 Snapshot、缓冲事件、心跳、epoch 变化、可丢失事件和集合分页 | 所有页面的 Query 失效、SSE buffer 和完整重同步 | RT-01、RT-02、所有集合 Route、CORE-09 | 当前 SSE 合同不提供 replay。后续 replay、事件历史和可靠投递需求登记在后端协作总表。实体事实必须重新读取 Snapshot 或对象/分页 Route。 |
-| A12 Config | 原子热加载、非法配置回退、`provider/model`、Runtime Role、Model Profile、AdapterManifest、Secret 引用、Tokenizer 占位和并发修改提示 | Config Editor、Agent Create、Fork Dialog 和配置诊断 | CFG-01 至 CFG-03、TASK-05、CTX-14、CORE-15 | UI 使用结构化 options，不解析 Config JSONC 猜测选项。Pair 文件当前通过独立人工流程管理，Pair API 需求登记在后端协作总表。 |
+| A12 Config | 原子热加载、非法配置回退、`provider/model`、Runtime Role、Model Profile、AdapterManifest、Secret 引用、Tokenizer 占位和并发修改提示 | Config Editor、Agent Create、Fork Dialog 和配置诊断 | CFG-01、CFG-03、TASK-05、CTX-14、CORE-15 | UI 使用结构化 options，不解析 Config JSONC 猜测选项。Pair 文件当前通过独立人工流程管理，Pair API 需求登记在后端协作总表。 |
 
 ## 9. 已采用的增量后端 API
 
@@ -1678,7 +1675,7 @@ Server 没有 `Content-Disposition`、下载文件名、multipart Range、`If-Ra
 | CORE-12 | `POST /api/v1/agents/:agent_id/subagent-broadcasts` | Header `Idempotency-Key` 必填。Body `SubagentBroadcastRequest`。返回 `202 SuccessEnvelope<SubagentBroadcastResponse>`。 | Root Agent 广播到直接 Children。Subagent 广播到 Parent 和同 Parent 的其他 Siblings，排除调用者且不递归到更深后代。没有目标时返回 `delivered:0`，不是错误。Server 计算目标集合，客户端不得提交跨 Task 目标。错误包括 `400 IDEMPOTENCY_KEY_INVALID`、`404 AGENT_NOT_FOUND`、`409 TASK_ARCHIVED` 和 `409 MESSAGE_REQUEST_KEY_CONFLICT`。一次广播必须在一个写事务中保持目标顺序和结果对应关系，每个目标创建独立 Message 和 PendingMessage。 |
 | CORE-13 | `GET /api/v1/capabilities/:capability_id` | 无 Query 或 Body。返回 `200 SuccessEnvelope<CapabilityDetail>`。未分配给 Agent 的 Capability 也允许读取全局安全 detail。 | 返回 input/output Schema、effect scope、load mode、model surfaces、definition version/digest、timeout、output limit 和安全 Adapter metadata。不得返回 secret、Provider key、本地绝对路径或原始 Provider wire 请求。未知 Definition 返回 `422 CAPABILITY_UNAVAILABLE`，沿用当前 ErrorCode 映射。 |
 | CORE-14 | `GET /api/v1/agents/:agent_id/capabilities/:capability_id` | 无 Query 或 Body。返回 `200 SuccessEnvelope<AgentCapabilityDetail>`。 | `404 AGENT_NOT_FOUND`、`422 CAPABILITY_UNAVAILABLE` 或 `422 CAPABILITY_NOT_ASSIGNED`。Capability 存在但不属于该 Agent 时返回 `CAPABILITY_NOT_ASSIGNED`。detail 不能绕过 Agent Assignment 读取被隐藏的运行时 Schema。 |
-| CORE-15 | `GET /api/v1/config/options` | 无 Query 或 Body。返回 `200 SuccessEnvelope<ConfigOptions>`，包含 `config_digest`、`catalog_revision`、可提交的 Model reference、允许的 reasoning effort、四种 Role 默认值、fallback routing、Model Profile 语义摘要、Policy preset、五种 Policy value 的说明和 effect scope 说明。 | 只读，不改变 metadata revision。必须返回可提交的逻辑 `model_reference`，但不得返回 Provider options、API key、secret、原始 wire model ID 或完整 system prompt。配置不可用返回 `503 CONFIG_INVALID`、`503 ADAPTER_INCOMPATIBLE` 或 `503 STORE_UNAVAILABLE`。 |
+| CORE-15 | `GET /api/v1/config/options` | 无 Query 或 Body。返回 `200 SuccessEnvelope<ConfigOptions>`，包含 `config_digest`、`catalog_revision`、可提交的 Model reference、上下文窗口、由 context window/output reserve/safety margin 推导的 automatic compaction threshold、允许的 reasoning effort、Agent Profile、四种 Role 默认值、fallback routing、Model Profile 语义摘要、Policy preset、五种 Policy value 的说明和 effect scope 说明。 | 只读，不改变 metadata revision。必须返回可提交的逻辑 `model_reference`，但不得返回 Provider options、API key、secret、原始 wire model ID 或完整 system prompt。配置不可用返回 `503 CONFIG_INVALID`、`503 ADAPTER_INCOMPATIBLE` 或 `503 STORE_UNAVAILABLE`。 |
 | CORE-16 | `GET /api/v1/agents/:agent_id/context/turn-groups` | Query 使用 `TurnGroupPageQuery`。返回 `200 SuccessEnvelope<Page<TurnGroupSummary>>`，集合 revision 为 Session context revision。 | 返回 Group `state`、`kind`、`ordinal`、首尾 Context ordinal、item count、`locked`、`visible` 和 revision。`locked` 必须按最新 Compaction boundary 计算，不能由客户端根据 ordinal 猜测。错误包括 `404 AGENT_NOT_FOUND`、`400 PAGE_CURSOR_INVALID` 和 `409 PAGE_REVISION_CONFLICT`。 |
 | CORE-17 | `GET /api/v1/agents/:agent_id/context/projection/decisions` | Query 使用 `limit?`、`cursor?`。返回 `200 SuccessEnvelope<Page<ProjectionDecisionDocument>>`，集合 revision 为 Context revision。 | 返回 stage、decision key、source/override digest、tokenizer、stage version、config digest 和结构化 decision。`decision` 没有更窄 Schema 时按 `unknown` 解析。错误包括 `404 AGENT_NOT_FOUND` 和分页错误。不得返回完整 Provider Request 或 Prompt 正文。 |
 | CORE-18 | `GET /api/v1/steps/:step_id/goal` | 无 Query 或 Body。返回 `200 SuccessEnvelope<GoalDocument>`，包含 source digest、source byte length、`truncated` 和有界 Message 正文。 | 当前 Runtime 有 `currentGoalView()`，但没有 HTTP 读取 Route。不存在 Step 返回 `404 STEP_NOT_FOUND`。Goal Message 缺失返回 `404 MESSAGE_NOT_FOUND`。正文上限必须固定，截断后仍保留 source digest，客户端不得把截断正文当作完整 Goal。 |

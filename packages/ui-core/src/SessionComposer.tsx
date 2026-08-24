@@ -97,6 +97,7 @@ export function SessionComposer({
     setDraft(NEW_SESSION_DRAFT_KEY, value)
   }
   const [selectedModel, setSelectedModel] = useState<string | null>(null)
+  const [selectedAgentProfile, setSelectedAgentProfile] = useState<string | null>(null)
   const { enterBehavior, defaultPermission, workspaceScopePath } = usePreferences()
 
   const configOptionsQuery = useQuery({
@@ -153,7 +154,8 @@ export function SessionComposer({
           path: { task_id: taskId },
           body: {
             title: deriveTitle(prompt),
-            ...(selectedModel === null ? {} : { model_reference: selectedModel })
+            ...(selectedModel === null ? {} : { model_reference: selectedModel }),
+            ...(selectedAgentProfile === null ? {} : { agent_profile: selectedAgentProfile })
           }
         })
         const sessionId = sessionResponse.data.session.session_id
@@ -176,6 +178,7 @@ export function SessionComposer({
     onSuccess: (result) => {
       setMessage('')
       setSelectedModel(null)
+      setSelectedAgentProfile(null)
       void queryClient.invalidateQueries()
       onSessionSelected(result.workspaceId, result.taskId, result.sessionId)
     },
@@ -223,6 +226,16 @@ export function SessionComposer({
           value={defaultPermission}
           onChange={(event) => setPreferences({ defaultPermission: event.target.value as DefaultPermission })}
         />
+        <NativeSelect
+          aria-label="Agent profile"
+          value={selectedAgentProfile ?? ''}
+          onChange={(event) => setSelectedAgentProfile(event.target.value.length > 0 ? event.target.value : null)}
+        >
+          <option value="">Default Agent</option>
+          {(configOptionsQuery.data?.data.agent_profiles ?? []).filter((profile) => profile.role === 'agent').map((profile) => (
+            <option key={profile.id} value={profile.id}>{profile.id}</option>
+          ))}
+        </NativeSelect>
       </div>
       {selectedModel !== null && (
         <Group gap="xs">

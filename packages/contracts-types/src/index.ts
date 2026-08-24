@@ -3,9 +3,9 @@ export const CONTRACT_METADATA = Object.freeze({
   source_commit: '9bcbbfc9c33a36eaab05269c09304c001a201c09',
   generated_at: '2026-08-23T00:00:00Z',
   contract_version: 'frontend-http-v1',
-  explicit_route_count: 97,
+  explicit_route_count: 96,
   required_route_count: 1,
-  total_route_count: 98,
+  total_route_count: 97,
   error_code_count: 96
 })
 
@@ -380,13 +380,6 @@ export interface ConfigDocument extends WireRecord {
   readonly pending_restart: readonly string[]
 }
 
-/** `CFG-02` response. See `frontend-api-requirements.md` §3.4. */
-export interface ValidateConfigResponse extends WireRecord {
-  readonly valid: boolean
-  readonly normalized_digest: Digest | null
-  readonly errors: readonly SchemaIssue[]
-}
-
 /** `CAP-01` item shape. See `frontend-api-requirements.md` §3.1. */
 export interface CapabilityCatalogEntry extends WireRecord {
   readonly capability_id: Id
@@ -407,8 +400,10 @@ export interface ConfigOptionModel extends WireRecord {
   readonly harness_profile_id: string | null
   readonly harness_profile_version: number | null
   readonly context_window_tokens: number | null
+  readonly automatic_compaction_threshold_tokens: number | null
   readonly usage_reliable: boolean | null
   readonly cache_supported: boolean | null
+  readonly programmatic_tool_calling_supported: boolean | null
 }
 
 export interface ConfigOptionRole extends WireRecord {
@@ -417,6 +412,29 @@ export interface ConfigOptionRole extends WireRecord {
   readonly default_reasoning_effort: string
   readonly fallback_model_references: readonly string[]
   readonly policy_preset: string | null
+}
+
+export interface ConfigOptionModelProfile extends WireRecord {
+  readonly id: string
+  readonly version: number
+  readonly allowed_reasoning_efforts: readonly string[]
+  readonly default_reasoning_effort: string
+  readonly reasoning_state_round_trip: string
+  readonly thinking_continuation: string
+  readonly structured_output: string
+  readonly cache_enabled_by_default: boolean
+}
+
+export interface ConfigOptionAgentProfile extends WireRecord {
+  readonly id: string
+  readonly role: 'agent' | 'subagent'
+  readonly model_reference: string
+  readonly model_reasoning_effort: string
+  readonly policy_preset: string | null
+  readonly capabilities: readonly string[]
+  readonly context_strategy: string | null
+  readonly retry_max_attempts: number
+  readonly fallback_model_references: readonly string[]
 }
 
 /** Verified 2026-08-18 against a real `lens-core` instance's `CORE-15` response. */
@@ -436,6 +454,8 @@ export interface ConfigOptions extends WireRecord {
   readonly config_digest: Digest
   readonly catalog_revision: string
   readonly models: readonly ConfigOptionModel[]
+  readonly agent_profiles: readonly ConfigOptionAgentProfile[]
+  readonly model_profiles: readonly ConfigOptionModelProfile[]
   readonly roles: readonly ConfigOptionRole[]
   readonly policy_presets: readonly PolicyPresetOption[]
 }

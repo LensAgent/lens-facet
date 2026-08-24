@@ -313,7 +313,7 @@ function numberHeader(value: string | null): number | null {
 }
 
 function redactRequest(route: RouteDefinition, request: unknown): unknown {
-  if ((route.id === 'CFG-02' || route.id === 'CFG-03')
+  if (route.id === 'CFG-03'
     && typeof request === 'object' && request !== null && 'content' in request) {
     return redactSensitive({ ...(request as Readonly<Record<string, unknown>>), content: '[redacted config content]' })
   }

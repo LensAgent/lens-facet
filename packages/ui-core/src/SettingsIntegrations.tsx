@@ -1,5 +1,5 @@
 import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
-import type { ConfigDocument, ValidateConfigResponse } from '@lens/contracts-types'
+import type { ConfigDocument } from '@lens/contracts-types'
 import { ActionIcon, Button, Input, Textarea, Tooltip } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
@@ -44,7 +44,7 @@ const formatting = { formattingOptions: { insertSpaces: true, tabSize: 2, eol: '
  * `Record<id, config>` maps that start **empty** — unlike Providers/Roles in
  * `SettingsModels.tsx` (fixed pre-existing entries you only edit), this tab needs
  * full add/edit/remove of arbitrarily-named entries, still via the same
- * `CFG-01 → CFG-02 validate → CFG-03 PUT (CAS)` flow.
+ * `CFG-01 → CFG-03 validate-and-replace (CAS)` flow.
  *
  * Field scope (per user decision 2026-08-21):
  * - MCP: `endpoint`, `timeoutMs`, `outputLimitBytes` are plain fields; `headers` is a
@@ -55,12 +55,12 @@ const formatting = { formattingOptions: { insertSpaces: true, tabSize: 2, eol: '
  *   `args` is a one-per-line textarea (→ string array); `initializationOptions` is
  *   arbitrary/untyped JSON (`Type.Unknown()` in the real schema, no fixed shape) —
  *   exposed as a raw JSON textarea, parsed and validated client-side before submit
- *   rather than sent to `CFG-02` to fail there.
+ *   rather than sent to the server to fail there.
  *
  * Server IDs are validated client-side against the real schema pattern
  * (`^[a-z0-9][a-z0-9._-]{0,63}$`, ≤64 chars, see `config/schema.ts`
  * `McpServerIdSchema`/`LspServerIdSchema`). This is not just a fail-fast nicety:
- * verified live against the real backend (2026-08-21) that `CFG-02` does **not**
+ * verified live against the real backend (2026-08-21) that the server did **not**
  * actually enforce this pattern on Record keys — a candidate config with an ID like
  * `"Bad ID!"` came back `valid: true` — while it correctly rejects missing required
  * fields and `additionalProperties: false` violations on the same object. This
@@ -506,14 +506,6 @@ async function removeEntry(client: LensApiClient, document: ConfigDocument, path
 }
 
 async function validateAndWrite(client: LensApiClient, document: ConfigDocument, nextContent: string): Promise<ConfigDocument> {
-  const validation = await client.request<ValidateConfigResponse>({ route: requireRoute('CFG-02'), body: { content: nextContent } })
-  if (!validation.data.valid) {
-    throw new LensApiError({
-      message: 'The updated configuration failed validation.',
-      code: 'CONFIG_INVALID',
-      details: { errors: validation.data.errors }
-    })
-  }
   const response = await client.request<ConfigDocument>({
     route: requireRoute('CFG-03'),
     body: { content: nextContent, expected_file_digest: document.file_digest }

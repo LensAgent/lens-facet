@@ -28,7 +28,7 @@ view. Settings contains global configuration and integration controls.
 | Session transcript | Messages, streaming output, Run state, tool Calls, approval and input requests |
 | Session tabs | Session runtime, Context, Agents/Subagents, Runs and Calls |
 | Workspace browser | Files and Workspace-scoped capabilities |
-| Settings | Appearance, provider/model defaults, capabilities, MCP/LSP integrations, API reference and logs |
+| Settings | Appearance, Agent Profiles, provider/model catalogs, capabilities, MCP/LSP integrations, API reference and logs |
 | Control center | Cross-Session diagnostics, history, results, runtime and route console |
 
 These ownership rules describe the current presentation model. They do not
@@ -57,7 +57,7 @@ not expose Agent or Subagent rows in the Workspace rail.
 1. A user can enter a Workspace, expand a Task and select a Session without seeing Agent or Subagent rows in the left rail.
 2. Selecting a Session opens one transcript with its Run, stream and Call lifecycle visible.
 3. Agent and Subagent creation, tree inspection and capability management are available from the selected Session.
-4. Global provider, model, capability, integration, API and log controls are available from Settings or the bounded Control Center.
+4. Global Agent Profile, provider, model, capability, integration, API and log controls are available from Settings or the bounded Control Center.
 5. Diagnostics labels compatibility-derived Session data as a fallback, while the primary visual model remains Workspace -> Task -> Session.
 
 ## Evidence Boundary

@@ -1,48 +1,37 @@
 import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
-import type { ConfigDocument, ConfigOptions, ValidateConfigResponse } from '@lens/contracts-types'
-import { Button, Input, NativeSelect } from '@mantine/core'
+import type { ConfigDocument, ConfigOptions } from '@lens/contracts-types'
+import { Badge, Button, Input, NativeSelect } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import { Plus, RefreshCw, Save, Server, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { EmptyState, LoadingState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
 
 const CONFIG_QUERY_KEY = ['lens-settings', 'config']
 const CONFIG_OPTIONS_QUERY_KEY = ['lens-settings', 'config-options']
+const FORMATTING = { formattingOptions: { insertSpaces: true, tabSize: 2, eol: '\n' } } as const
+const ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,127}$/u
+
+interface ParsedModel {
+  readonly modelId: string
+  readonly raw: Record<string, unknown>
+  readonly contextWindowTokens: number | null
+  readonly harnessProfile: string | null
+  readonly usageReliable: boolean | null
+  readonly cacheSupported: boolean | null
+  readonly programmaticToolCallingSupported: boolean | null
+}
 
 interface ParsedProvider {
   readonly providerId: string
+  readonly raw: Record<string, unknown>
   readonly adapter: string
+  readonly options: Record<string, unknown>
   readonly envName: string
+  readonly models: readonly ParsedModel[]
 }
 
-interface ParsedRole {
-  readonly role: string
-  readonly model: string
-  readonly modelReasoningEffort: string
-  readonly policyPreset: string | null
-  readonly capabilities: readonly string[]
-  readonly contextStrategy: string | null
-  readonly retryMaxAttempts: number
-  readonly fallback: readonly string[]
-}
-
-/**
- * Models tab (Phase 4). Implements the documented Read-Modify-Write flow for Config
- * (`CFG-01` → targeted edit → `CFG-02` → `CFG-03` with CAS), per
- * `docs/design/webui-chat-redesign-plan.md` §2.
- *
- * The mockup shows a literal "Enter your API key" text field. The real Config schema
- * (`apps/server/src/modules/config/schema.ts` in the `lens-core` backend) defines
- * `SecretReference` as `string | { env: string, optional?: boolean }` — as of
- * 2026-08-21 a literal secret string is schema-legal again (this was previously
- * `{ env, optional? }` only, `additionalProperties: false`, making a literal
- * structurally impossible; that is no longer true and this comment previously
- * overstated it). This UI still deliberately only exposes the *environment variable
- * name* form, not a literal-secret input — storing a real secret in a JSONC config
- * file on disk is a bad practice regardless of whether the schema currently permits
- * it, not something enforced by the schema itself.
- */
 export function SettingsModels({ client }: { readonly client: LensApiClient }) {
   const configQuery = useQuery({
     queryKey: CONFIG_QUERY_KEY,
@@ -54,419 +43,317 @@ export function SettingsModels({ client }: { readonly client: LensApiClient }) {
     queryFn: async ({ signal }) => client.request<ConfigOptions>({ route: requireRoute('CORE-15'), signal }),
     meta: { readRoute: '/api/v1/config/options' }
   })
+  const [selectedProviderId, setSelectedProviderId] = useState<string | null>(null)
+  const [addingProvider, setAddingProvider] = useState(false)
+  const document = configQuery.data?.data
+  const providers = document?.content_omitted || document?.content === null || document === undefined
+    ? []
+    : parseProviders(document.content)
+  const selectedId = providers.some((item) => item.providerId === selectedProviderId)
+    ? selectedProviderId
+    : providers[0]?.providerId ?? null
+  const selectedProvider = providers.find((item) => item.providerId === selectedId) ?? null
+  const options = configOptionsQuery.data?.data
+
+  useEffect(() => {
+    if (selectedId !== selectedProviderId) setSelectedProviderId(selectedId)
+  }, [selectedId, selectedProviderId])
 
   if (configQuery.isPending) return <LoadingState>Loading configuration…</LoadingState>
   if (configQuery.error) return <ErrorDetail error={normalizeError(configQuery.error)} />
 
-  const document = configQuery.data.data
-  if (document.content_omitted || document.content === null) {
-    return (
-      <div className="settings-section">
-        <p className="settings-intro">
-          The on-disk configuration candidate is larger than this UI edits inline (over 2 MiB).
-          Use &quot;Open configuration file&quot; instead.
-        </p>
-      </div>
-    )
+  if (document === undefined || document.content_omitted || document.content === null) {
+    return <div className="settings-section"><p className="settings-intro">The configuration file is too large to edit inline.</p></div>
   }
-
-  const providers = parseProviders(document.content)
-  const roles = parseRoles(document.content)
-  if (providers.length === 0 && roles.length === 0) {
-    return <EmptyState>No providers or roles are configured in <code>config/lens.jsonc</code>.</EmptyState>
-  }
-
-  const modelOptions = configOptionsQuery.data?.data.models ?? []
-  const policyPresetOptions = configOptionsQuery.data?.data.policy_presets ?? []
 
   return (
-    <div className="settings-section">
-      <p className="settings-intro">
-        Provider secrets are read from environment variables on the <code>lens-core</code> host.
-      </p>
-      {providers.map((provider) => (
-        <ProviderCard key={provider.providerId} client={client} document={document} provider={provider} />
-      ))}
+    <div className="settings-section settings-models-page">
+      <header className="settings-page-header">
+        <div>
+          <span className="settings-kicker">Runtime registry</span>
+          <h2>Models</h2>
+          <p className="settings-intro">Manage providers and keep each provider&apos;s model catalog, context budget, and harness behavior together.</p>
+        </div>
+        <Button type="button" leftSection={<Plus size={15} />} onClick={() => setAddingProvider((value) => !value)}>Add provider</Button>
+      </header>
 
-      {roles.length > 0 && (
-        <>
-          <p className="settings-intro">
-            Role defaults apply to newly created Agents.
-          </p>
-          {roles.map((role) => (
-            <RoleCard
-              key={role.role}
-              client={client}
-              document={document}
-              role={role}
-              modelOptions={modelOptions}
-              policyPresetOptions={policyPresetOptions}
-            />
-          ))}
-        </>
+      {addingProvider && (
+        <ProviderEditor client={client} document={document} onSaved={(providerId) => {
+          setAddingProvider(false)
+          setSelectedProviderId(providerId)
+        }} />
+      )}
+
+      {providers.length === 0 && !addingProvider ? (
+        <EmptyState>No providers are configured. Add one to create a model catalog.</EmptyState>
+      ) : (
+        <div className="settings-model-layout">
+          <aside className="settings-provider-list" aria-label="Providers">
+            <div className="settings-subheading-row"><h3>Providers</h3><Badge variant="light">{providers.length}</Badge></div>
+            {providers.map((provider) => (
+              <button
+                className={provider.providerId === selectedId ? 'settings-provider-link is-active' : 'settings-provider-link'}
+                key={provider.providerId}
+                type="button"
+                onClick={() => { setAddingProvider(false); setSelectedProviderId(provider.providerId) }}
+              >
+                <span><Server size={15} /><strong>{provider.providerId}</strong></span>
+                <small>{provider.models.length} models</small>
+              </button>
+            ))}
+          </aside>
+          {selectedProvider !== null && (
+            <section className="settings-model-workspace">
+              <ProviderEditor client={client} document={document} provider={selectedProvider} onSaved={() => undefined} />
+              <ModelCatalog client={client} document={document} provider={selectedProvider} options={options} />
+            </section>
+          )}
+        </div>
       )}
     </div>
   )
 }
 
-function ProviderCard({
+function ProviderEditor({
   client,
   document,
-  provider
+  provider,
+  onSaved
 }: {
   readonly client: LensApiClient
   readonly document: ConfigDocument
-  readonly provider: ParsedProvider
+  readonly provider?: ParsedProvider
+  readonly onSaved: (providerId: string) => void
 }) {
   const queryClient = useQueryClient()
-  const [envName, setEnvName] = useState(provider.envName)
-  useEffect(() => setEnvName(provider.envName), [provider.envName])
+  const isNew = provider === undefined
+  const [providerId, setProviderId] = useState(provider?.providerId ?? '')
+  const [adapter, setAdapter] = useState(provider?.adapter ?? '@ai-sdk/openai-compatible')
+  const [envName, setEnvName] = useState(provider?.envName ?? '')
+  const [baseUrl, setBaseUrl] = useState(stringValue(provider?.options.baseURL))
+  useEffect(() => {
+    setProviderId(provider?.providerId ?? '')
+    setAdapter(provider?.adapter ?? '@ai-sdk/openai-compatible')
+    setEnvName(provider?.envName ?? '')
+    setBaseUrl(stringValue(provider?.options.baseURL))
+  }, [provider])
 
   const apply = useMutation({
     mutationFn: async (): Promise<ConfigDocument> => {
-      const content = document.content
-      if (content === null) throw new Error('Config content is unavailable.')
-      const edits = modify(
-        content,
-        ['providers', provider.providerId, 'options', 'apiKey'],
-        { env: envName.trim() },
-        { formattingOptions: { insertSpaces: true, tabSize: 2, eol: '\n' } }
-      )
-      const nextContent = applyEdits(content, edits)
-
-      const validation = await client.request<ValidateConfigResponse>({
-        route: requireRoute('CFG-02'),
-        body: { content: nextContent }
-      })
-      if (!validation.data.valid) {
-        throw new LensApiError({
-          message: 'The updated configuration failed validation.',
-          code: 'CONFIG_INVALID',
-          details: { errors: validation.data.errors }
-        })
-      }
-
-      const response = await client.request<ConfigDocument>({
-        route: requireRoute('CFG-03'),
-        body: { content: nextContent, expected_file_digest: document.file_digest }
-      })
-      return response.data
+      const id = providerId.trim()
+      if (!ID_PATTERN.test(id)) throw inputError('Provider ID must use lowercase letters, digits, dot, underscore, or hyphen.')
+      if (envName.trim().length === 0) throw inputError('An environment variable name is required.')
+      if (isNew && parseProviders(document.content ?? '').some((item) => item.providerId === id)) throw inputError(`Provider "${id}" already exists.`)
+      const current = provider?.raw ?? {}
+      const options = { ...provider?.options, apiKey: { env: envName.trim() } } as Record<string, unknown>
+      if (baseUrl.trim().length > 0) options.baseURL = baseUrl.trim()
+      else delete options.baseURL
+      const value = { ...current, adapter, options, models: provider === undefined ? {} : current.models }
+      return writeConfigValue(client, document, ['providers', id], value, provider?.providerId)
     },
-    onSuccess: () => {
+    onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: CONFIG_QUERY_KEY })
+      void queryClient.invalidateQueries({ queryKey: CONFIG_OPTIONS_QUERY_KEY })
+      onSaved(providerId.trim())
+      if (result.pending_restart.length > 0) void queryClient.invalidateQueries({ queryKey: CONFIG_QUERY_KEY })
     }
   })
 
-  const changed = envName.trim() !== provider.envName
-  const invalid = envName.trim().length === 0
-
   return (
-    <div className="settings-provider">
+    <div className={isNew ? 'settings-provider settings-provider--new' : 'settings-provider settings-provider--editor'}>
       <header>
-        <strong>{provider.providerId}</strong>
-        <code>{provider.adapter}</code>
+        <div><span className="settings-kicker">{isNew ? 'New connection' : 'Provider'}</span><strong>{isNew ? 'Add provider' : provider?.providerId}</strong></div>
+        {!isNew && <code>{provider?.models.length ?? 0} models</code>}
       </header>
-      <label>
-        <span>Environment variable name</span>
-        <Input
-          value={envName}
-          placeholder="e.g. OPENAI_API_KEY"
-          onChange={(event) => setEnvName(event.target.value)}
-        />
-      </label>
-      <div className="action-row">
-        <Button
-          type="button"
-          variant="filled"
-          disabled={!changed || invalid || apply.isPending}
-          onClick={() => apply.mutate()}
-        >
-          {apply.isPending ? 'Applying…' : 'Apply'}
-        </Button>
+      <div className="settings-form-grid">
+        <label><span>Provider ID</span><Input disabled={!isNew} value={providerId} placeholder="e.g. openai" onChange={(event) => setProviderId(event.target.value)} /></label>
+        <label><span>Adapter</span><NativeSelect value={adapter} onChange={(event) => setAdapter(event.target.value)}><option value="@ai-sdk/openai">@ai-sdk/openai</option><option value="@ai-sdk/openai-compatible">@ai-sdk/openai-compatible</option><option value="@ai-sdk/anthropic">@ai-sdk/anthropic</option></NativeSelect></label>
+        <label><span>API key environment variable</span><Input value={envName} placeholder="OPENAI_API_KEY" onChange={(event) => setEnvName(event.target.value)} /></label>
+        <label><span>Base URL <small>(optional)</small></span><Input value={baseUrl} placeholder="https://api.example.com/v1" onChange={(event) => setBaseUrl(event.target.value)} /></label>
       </div>
+      <div className="action-row"><Button type="button" leftSection={<Save size={15} />} disabled={apply.isPending} onClick={() => apply.mutate()}>{apply.isPending ? 'Saving…' : isNew ? 'Add provider' : 'Save provider'}</Button></div>
       {apply.error !== null && <ErrorDetail error={normalizeError(apply.error)} />}
-      {apply.isSuccess && (
-        <p className="settings-note">
-          Saved.
-          {apply.data.pending_restart.length > 0
-            ? ` Some changes require a restart to take effect: ${apply.data.pending_restart.join(', ')}.`
-            : ' Applied without a restart.'}
-        </p>
-      )}
+      {apply.isSuccess && <p className="settings-note">Saved. {apply.data.pending_restart.length > 0 ? 'A restart is required for this change.' : 'Changes are active.'}</p>}
     </div>
   )
 }
 
-function RoleCard({
-  client,
-  document,
-  role,
-  modelOptions,
-  policyPresetOptions
-}: {
-  readonly client: LensApiClient
-  readonly document: ConfigDocument
-  readonly role: ParsedRole
-  readonly modelOptions: ConfigOptions['models']
-  readonly policyPresetOptions: ConfigOptions['policy_presets']
-}) {
+function ModelCatalog({ client, document, provider, options }: { readonly client: LensApiClient; readonly document: ConfigDocument; readonly provider: ParsedProvider; readonly options: ConfigOptions | undefined }) {
+  const [adding, setAdding] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
   const queryClient = useQueryClient()
-  const [model, setModel] = useState(role.model)
-  const [modelReasoningEffort, setModelReasoningEffort] = useState(role.modelReasoningEffort)
-  const [policyPreset, setPolicyPreset] = useState(role.policyPreset ?? '')
-  const [capabilities, setCapabilities] = useState(role.capabilities.join(', '))
-  const [contextStrategy, setContextStrategy] = useState(role.contextStrategy ?? '')
-  const [retryMaxAttempts, setRetryMaxAttempts] = useState(String(role.retryMaxAttempts))
-  const [fallback, setFallback] = useState(role.fallback.join(', '))
+  const refresh = async (): Promise<void> => {
+    setRefreshing(true)
+    await queryClient.invalidateQueries({ queryKey: CONFIG_QUERY_KEY })
+    await queryClient.invalidateQueries({ queryKey: CONFIG_OPTIONS_QUERY_KEY })
+    setRefreshing(false)
+  }
+  return (
+    <div className="settings-model-catalog">
+      <header className="settings-subheading-row">
+        <div><span className="settings-kicker">Provider catalog</span><h3>{provider.providerId} models</h3></div>
+        <div className="action-row"><Button type="button" variant="subtle" leftSection={<RefreshCw size={14} />} loading={refreshing} onClick={() => void refresh()}>Refresh</Button><Button type="button" leftSection={<Plus size={15} />} onClick={() => setAdding((value) => !value)}>Add model</Button></div>
+      </header>
+      {adding && <ModelEditor client={client} document={document} provider={provider} options={options} onSaved={() => setAdding(false)} />}
+      {provider.models.length === 0 && !adding ? <EmptyState>No models are configured for this provider.</EmptyState> : provider.models.map((model) => <ModelEditor key={model.modelId} client={client} document={document} provider={provider} model={model} options={options} onSaved={() => undefined} />)}
+    </div>
+  )
+}
+
+function ModelEditor({ client, document, provider, model, options, onSaved }: { readonly client: LensApiClient; readonly document: ConfigDocument; readonly provider: ParsedProvider; readonly model?: ParsedModel; readonly options: ConfigOptions | undefined; readonly onSaved: () => void }) {
+  const queryClient = useQueryClient()
+  const isNew = model === undefined
+  const [modelId, setModelId] = useState(model?.modelId ?? '')
+  const [contextWindowTokens, setContextWindowTokens] = useState(model?.contextWindowTokens === null || model === undefined ? '' : String(model.contextWindowTokens))
+  const [harnessProfile, setHarnessProfile] = useState(model?.harnessProfile ?? '')
+  const [usageReliable, setUsageReliable] = useState(booleanChoice(model?.usageReliable))
+  const [cacheSupported, setCacheSupported] = useState(booleanChoice(model?.cacheSupported))
+  const [ptcSupported, setPtcSupported] = useState(booleanChoice(model?.programmaticToolCallingSupported))
   useEffect(() => {
-    setModel(role.model)
-    setModelReasoningEffort(role.modelReasoningEffort)
-    setPolicyPreset(role.policyPreset ?? '')
-    setCapabilities(role.capabilities.join(', '))
-    setContextStrategy(role.contextStrategy ?? '')
-    setRetryMaxAttempts(String(role.retryMaxAttempts))
-    setFallback(role.fallback.join(', '))
-  }, [role])
+    setModelId(model?.modelId ?? '')
+    setContextWindowTokens(model?.contextWindowTokens === null || model === undefined ? '' : String(model.contextWindowTokens))
+    setHarnessProfile(model?.harnessProfile ?? '')
+    setUsageReliable(booleanChoice(model?.usageReliable))
+    setCacheSupported(booleanChoice(model?.cacheSupported))
+    setPtcSupported(booleanChoice(model?.programmaticToolCallingSupported))
+  }, [model])
 
-  // `config/runtime.ts` validation rules (verified against real backend, 2026-08-18):
-  // - `compactor`: policyPreset must be null, capabilities must be [].
-  // - `auto-review`: policyPreset/capabilities must be empty, contextStrategy must be null.
-  // - `agent`/`subagent`: policyPreset must reference an existing preset (non-null).
-  const contextStrategyLocked = role.role === 'agent' || role.role === 'subagent' || role.role === 'compactor'
-  const policyPresetLocked = role.role === 'compactor' || role.role === 'auto-review'
-  const capabilitiesLocked = role.role === 'compactor' || role.role === 'auto-review'
-  const policyPresetRequired = role.role === 'agent' || role.role === 'subagent'
-
-  const selectedModel = modelOptions.find((entry) => entry.model_reference === model)
-  const allowedEfforts = selectedModel?.allowed_reasoning_efforts ?? []
+  const reference = `${provider.providerId}/${modelId.trim()}`
+  const modelOption = options?.models.find((entry) => entry.model_reference === reference)
+  const profileOptions = options?.model_profiles ?? []
+  const selectedProfile = profileOptions.find((entry) => entry.id === harnessProfile)
+  const contextValue = positiveNumber(contextWindowTokens)
+  const contextBudget = parseContextBudget(document.content)
+  const computedThreshold = modelOption?.automatic_compaction_threshold_tokens ?? (contextValue === null ? null : Math.max(1, contextValue - contextBudget.outputReserveTokens - contextBudget.safetyMarginTokens))
 
   const apply = useMutation({
     mutationFn: async (): Promise<ConfigDocument> => {
-      const content = document.content
-      if (content === null) throw new Error('Config content is unavailable.')
-      const parsedRetry = Number.parseInt(retryMaxAttempts, 10)
-      if (!Number.isInteger(parsedRetry) || parsedRetry < 1) {
-        throw new LensApiError({ message: 'Retry max attempts must be a positive integer.', code: 'CLIENT_INPUT_INVALID' })
-      }
-      if (model.trim().length === 0) {
-        throw new LensApiError({ message: 'A model reference is required.', code: 'CLIENT_INPUT_INVALID' })
-      }
-      const fallbackList = fallback.split(',').map((entry) => entry.trim()).filter((entry) => entry.length > 0)
-      const capabilityList = capabilitiesLocked
-        ? []
-        : capabilities.split(',').map((entry) => entry.trim()).filter((entry) => entry.length > 0)
-      const strategyValue = contextStrategy.trim().length === 0 ? null : contextStrategy.trim()
-      const policyPresetValue = policyPresetLocked || policyPreset.trim().length === 0 ? null : policyPreset.trim()
-
-      const formatting = { formattingOptions: { insertSpaces: true, tabSize: 2, eol: '\n' } }
-      let nextContent = content
-      nextContent = applyEdits(nextContent, modify(nextContent, ['roles', role.role, 'model'], model.trim(), formatting))
-      nextContent = applyEdits(nextContent, modify(nextContent, ['roles', role.role, 'modelReasoningEffort'], modelReasoningEffort.trim(), formatting))
-      nextContent = applyEdits(nextContent, modify(nextContent, ['roles', role.role, 'policyPreset'], policyPresetValue, formatting))
-      nextContent = applyEdits(nextContent, modify(nextContent, ['roles', role.role, 'capabilities'], capabilityList, formatting))
-      nextContent = applyEdits(nextContent, modify(nextContent, ['roles', role.role, 'contextStrategy'], strategyValue, formatting))
-      nextContent = applyEdits(nextContent, modify(nextContent, ['roles', role.role, 'providerRouting'], {
-        retryMaxAttempts: parsedRetry,
-        fallback: fallbackList
-      }, formatting))
-
-      const validation = await client.request<ValidateConfigResponse>({
-        route: requireRoute('CFG-02'),
-        body: { content: nextContent }
-      })
-      if (!validation.data.valid) {
-        throw new LensApiError({
-          message: 'The updated configuration failed validation.',
-          code: 'CONFIG_INVALID',
-          details: { errors: validation.data.errors }
-        })
-      }
-
-      const response = await client.request<ConfigDocument>({
-        route: requireRoute('CFG-03'),
-        body: { content: nextContent, expected_file_digest: document.file_digest }
-      })
-      return response.data
+      const id = modelId.trim()
+      if (id.length === 0 || /\s/u.test(id)) throw inputError('Model name must be non-empty and must not contain whitespace.')
+      const context = positiveNumber(contextWindowTokens)
+      if (contextWindowTokens.trim().length > 0 && context === null) throw inputError('Context length must be a positive integer.')
+      if (isNew && provider.models.some((entry) => entry.modelId === id)) throw inputError(`Model "${id}" already exists.`)
+      const value: Record<string, unknown> = { ...(model?.raw ?? {}) }
+      if (context === null) delete value.contextWindowTokens
+      else value.contextWindowTokens = context
+      if (harnessProfile.trim().length === 0) delete value.harnessProfile
+      else value.harnessProfile = harnessProfile.trim()
+      setOptionalBoolean(value, 'usageReliable', usageReliable)
+      setOptionalBoolean(value, 'cacheSupported', cacheSupported)
+      setOptionalBoolean(value, 'programmaticToolCallingSupported', ptcSupported)
+      return writeConfigValue(client, document, ['providers', provider.providerId, 'models', id], value, model?.modelId)
     },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: CONFIG_QUERY_KEY })
+      void queryClient.invalidateQueries({ queryKey: CONFIG_OPTIONS_QUERY_KEY })
+      onSaved()
+    }
+  })
+  const remove = useMutation({
+    mutationFn: async (): Promise<ConfigDocument> => removeConfigValue(client, document, ['providers', provider.providerId, 'models', model?.modelId ?? '']),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: CONFIG_QUERY_KEY })
       void queryClient.invalidateQueries({ queryKey: CONFIG_OPTIONS_QUERY_KEY })
     }
   })
 
-  const changed = model !== role.model
-    || modelReasoningEffort !== role.modelReasoningEffort
-    || policyPreset !== (role.policyPreset ?? '')
-    || capabilities !== role.capabilities.join(', ')
-    || contextStrategy !== (role.contextStrategy ?? '')
-    || retryMaxAttempts !== String(role.retryMaxAttempts)
-    || fallback !== role.fallback.join(', ')
-
   return (
-    <div className="settings-provider">
-      <header>
-        <strong>{role.role}</strong>
-      </header>
-      <label>
-        <span>Model</span>
-        <NativeSelect
-          value={model}
-          onChange={(event) => {
-            const nextModel = event.target.value
-            setModel(nextModel)
-            const next = modelOptions.find((entry) => entry.model_reference === nextModel)
-            if (next !== undefined && !next.allowed_reasoning_efforts.includes(modelReasoningEffort)) {
-              setModelReasoningEffort(next.default_reasoning_effort)
-            }
-          }}
-        >
-          {model.length > 0 && !modelOptions.some((entry) => entry.model_reference === model) && (
-            <option value={model}>{model} (not in current catalog)</option>
-          )}
-          {modelOptions.map((entry) => (
-            <option key={entry.model_reference} value={entry.model_reference}>{entry.model_reference}</option>
-          ))}
-        </NativeSelect>
-      </label>
-      <label>
-        <span>Reasoning effort</span>
-        <NativeSelect
-          value={modelReasoningEffort}
-          disabled={allowedEfforts.length === 0}
-          onChange={(event) => setModelReasoningEffort(event.target.value)}
-        >
-          {modelReasoningEffort.length > 0 && !allowedEfforts.includes(modelReasoningEffort) && (
-            <option value={modelReasoningEffort}>{modelReasoningEffort} (not allowed for this model)</option>
-          )}
-          {allowedEfforts.map((effort) => (
-            <option key={effort} value={effort}>{effort}</option>
-          ))}
-        </NativeSelect>
-      </label>
-      <label>
-        <span>
-          Policy preset
-          {policyPresetLocked
-            ? ` (v1 requires empty for ${role.role})`
-            : policyPresetRequired ? ' (required)' : ''}
-        </span>
-        <NativeSelect
-          value={policyPresetLocked ? '' : policyPreset}
-          disabled={policyPresetLocked}
-          onChange={(event) => setPolicyPreset(event.target.value)}
-        >
-          <option value="">{policyPresetLocked ? '(none)' : '(select a preset)'}</option>
-          {policyPresetOptions.map((preset) => (
-            <option key={preset.name} value={preset.name}>{preset.name}</option>
-          ))}
-        </NativeSelect>
-      </label>
-      <label>
-        <span>
-          Default capabilities
-          {capabilitiesLocked ? ` (v1 requires empty for ${role.role})` : ''}
-        </span>
-        <Input
-          value={capabilitiesLocked ? '' : capabilities}
-          disabled={capabilitiesLocked}
-          placeholder="Comma-separated capability IDs"
-          onChange={(event) => setCapabilities(event.target.value)}
-        />
-      </label>
-      <label>
-        <span>Context strategy{contextStrategyLocked ? ' (v1 requires "default" for this Role)' : ' (empty = null)'}</span>
-        <Input
-          value={contextStrategy}
-          placeholder="default"
-          disabled={contextStrategyLocked}
-          onChange={(event) => setContextStrategy(event.target.value)}
-        />
-      </label>
-      <label>
-        <span>Provider retry max attempts</span>
-        <Input
-          type="number"
-          min={1}
-          value={retryMaxAttempts}
-          onChange={(event) => setRetryMaxAttempts(event.target.value)}
-        />
-      </label>
-      <label>
-        <span>Fallback models (comma-separated provider/model)</span>
-        <Input
-          value={fallback}
-          placeholder="e.g. anthropic/claude-sonnet, openai/gpt-4o"
-          onChange={(event) => setFallback(event.target.value)}
-        />
-      </label>
-      <div className="action-row">
-        <Button
-          type="button"
-          variant="filled"
-          disabled={!changed || apply.isPending}
-          onClick={() => apply.mutate()}
-        >
-          {apply.isPending ? 'Applying…' : 'Apply'}
-        </Button>
+    <article className={isNew ? 'settings-provider settings-provider--new settings-model-editor' : 'settings-provider settings-model-editor'}>
+      <header><div><span className="settings-kicker">{isNew ? 'New model' : 'Model'}</span><strong>{isNew ? 'Add model' : model?.modelId}</strong></div><code>{reference}</code></header>
+      <div className="settings-form-grid settings-form-grid--model">
+        <label><span>Model name</span><Input disabled={!isNew} value={modelId} placeholder="gpt-4o" onChange={(event) => setModelId(event.target.value)} /></label>
+        <label><span>Context length</span><Input type="number" min={1} value={contextWindowTokens} placeholder="400000" onChange={(event) => setContextWindowTokens(event.target.value)} /></label>
+        <label><span>Harness profile</span><NativeSelect value={harnessProfile} onChange={(event) => setHarnessProfile(event.target.value)}><option value="">generic</option>{profileOptions.map((entry) => <option key={`${entry.id}:${entry.version}`} value={entry.id}>{entry.id} v{entry.version}</option>)}</NativeSelect></label>
+        <label><span>Usage reporting</span><NativeSelect value={usageReliable} onChange={(event) => setUsageReliable(event.target.value as BooleanChoice)}><option value="default">Provider default</option><option value="true">Reliable</option><option value="false">Estimated</option></NativeSelect></label>
+        <label><span>Prompt cache</span><NativeSelect value={cacheSupported} onChange={(event) => setCacheSupported(event.target.value as BooleanChoice)}><option value="default">Provider default</option><option value="true">Supported</option><option value="false">Unsupported</option></NativeSelect></label>
+        <label><span>Programmatic tool calling</span><NativeSelect value={ptcSupported} onChange={(event) => setPtcSupported(event.target.value as BooleanChoice)}><option value="default">Provider default</option><option value="true">Supported</option><option value="false">Unsupported</option></NativeSelect></label>
       </div>
+      <div className="settings-model-facts">
+        <div><span>Automatic compaction threshold</span><strong>{computedThreshold === null ? 'Derived when context length is set' : `${computedThreshold.toLocaleString()} tokens`}</strong><small>Context length minus output reserve and safety margin.</small></div>
+        <div><span>Allowed reasoning effort</span><strong>{(selectedProfile?.allowed_reasoning_efforts ?? modelOption?.allowed_reasoning_efforts ?? ['low', 'medium', 'high']).join(' · ')}</strong><small>{harnessProfile.trim().length === 0 ? 'generic profile' : `From ${harnessProfile}`}</small></div>
+      </div>
+      <div className="action-row"><Button type="button" leftSection={<Save size={15} />} disabled={apply.isPending} onClick={() => apply.mutate()}>{apply.isPending ? 'Saving…' : 'Save model'}</Button>{!isNew && <Button type="button" color="red" variant="subtle" leftSection={<Trash2 size={14} />} disabled={remove.isPending} onClick={() => remove.mutate()}>Remove</Button>}</div>
       {apply.error !== null && <ErrorDetail error={normalizeError(apply.error)} />}
-      {apply.isSuccess && (
-        <p className="settings-note">
-          Saved.
-          {apply.data.pending_restart.length > 0
-            ? ` Some changes require a restart to take effect: ${apply.data.pending_restart.join(', ')}.`
-            : ' Applied without a restart.'}
-        </p>
-      )}
-    </div>
+      {remove.error !== null && <ErrorDetail error={normalizeError(remove.error)} />}
+      {apply.isSuccess && <p className="settings-note">Saved. The model catalog is available to new Agent Profiles.</p>}
+    </article>
   )
 }
+
+type BooleanChoice = 'default' | 'true' | 'false'
 
 function parseProviders(content: string): readonly ParsedProvider[] {
   const errors: ParseError[] = []
   const parsed: unknown = parseJsonc(content, errors, { allowTrailingComma: true })
-  if (typeof parsed !== 'object' || parsed === null) return []
-  const providers = (parsed as Record<string, unknown>).providers
-  if (typeof providers !== 'object' || providers === null) return []
-  return Object.entries(providers as Record<string, unknown>).map(([providerId, value]) => {
-    const record = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>
-    const adapter = typeof record.adapter === 'string' ? record.adapter : 'unknown adapter'
-    const options = (typeof record.options === 'object' && record.options !== null ? record.options : {}) as Record<string, unknown>
-    const apiKey = (typeof options.apiKey === 'object' && options.apiKey !== null ? options.apiKey : {}) as Record<string, unknown>
-    const envName = typeof apiKey.env === 'string' ? apiKey.env : ''
-    return { providerId, adapter, envName }
+  if (!isRecord(parsed) || !isRecord(parsed.providers)) return []
+  return Object.entries(parsed.providers).map(([providerId, value]) => {
+    const raw = isRecord(value) ? value : {}
+    const options = isRecord(raw.options) ? raw.options : {}
+    const models = isRecord(raw.models) ? raw.models : {}
+    const apiKey = isRecord(options.apiKey) ? options.apiKey : {}
+    return {
+      providerId,
+      raw,
+      adapter: typeof raw.adapter === 'string' ? raw.adapter : '@ai-sdk/openai-compatible',
+      options,
+      envName: typeof apiKey.env === 'string' ? apiKey.env : '',
+      models: Object.entries(models).map(([modelId, value]) => {
+        const model = isRecord(value) ? value : {}
+        return {
+          modelId,
+          raw: model,
+          contextWindowTokens: numberOrNull(model.contextWindowTokens),
+          harnessProfile: stringOrNull(model.harnessProfile),
+          usageReliable: booleanOrNull(model.usageReliable),
+          cacheSupported: booleanOrNull(model.cacheSupported),
+          programmaticToolCallingSupported: booleanOrNull(model.programmaticToolCallingSupported)
+        }
+      })
+    }
   })
 }
 
-function parseRoles(content: string): readonly ParsedRole[] {
+async function writeConfigValue(client: LensApiClient, document: ConfigDocument, path: (string | number)[], value: unknown, removeKey?: string): Promise<ConfigDocument> {
+  const content = document.content
+  if (content === null) throw new Error('Config content is unavailable.')
+  let nextContent = content
+  if (removeKey !== undefined && removeKey !== path[path.length - 1]) {
+    nextContent = applyEdits(nextContent, modify(nextContent, [...path.slice(0, -1), removeKey], undefined, FORMATTING))
+  }
+  nextContent = applyEdits(nextContent, modify(nextContent, path, value, FORMATTING))
+  return validateAndWrite(client, document, nextContent)
+}
+
+async function removeConfigValue(client: LensApiClient, document: ConfigDocument, path: (string | number)[]): Promise<ConfigDocument> {
+  const content = document.content
+  if (content === null) throw new Error('Config content is unavailable.')
+  return validateAndWrite(client, document, applyEdits(content, modify(content, path, undefined, FORMATTING)))
+}
+
+async function validateAndWrite(client: LensApiClient, document: ConfigDocument, nextContent: string): Promise<ConfigDocument> {
+  const response = await client.request<ConfigDocument>({ route: requireRoute('CFG-03'), body: { content: nextContent, expected_file_digest: document.file_digest } })
+  return response.data
+}
+
+function setOptionalBoolean(target: Record<string, unknown>, key: string, choice: BooleanChoice): void { if (choice === 'default') delete target[key]; else target[key] = choice === 'true' }
+function booleanChoice(value: boolean | null | undefined): BooleanChoice { return value === null || value === undefined ? 'default' : value ? 'true' : 'false' }
+function booleanOrNull(value: unknown): boolean | null { return typeof value === 'boolean' ? value : null }
+function numberOrNull(value: unknown): number | null { return typeof value === 'number' && Number.isFinite(value) ? value : null }
+function stringOrNull(value: unknown): string | null { return typeof value === 'string' && value.length > 0 ? value : null }
+function stringValue(value: unknown): string { return typeof value === 'string' ? value : '' }
+function positiveNumber(value: string): number | null { const parsed = Number.parseInt(value, 10); return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null }
+function parseContextBudget(content: string | null): { readonly outputReserveTokens: number; readonly safetyMarginTokens: number } {
+  if (content === null) return { outputReserveTokens: 16000, safetyMarginTokens: 4096 }
   const errors: ParseError[] = []
   const parsed: unknown = parseJsonc(content, errors, { allowTrailingComma: true })
-  if (typeof parsed !== 'object' || parsed === null) return []
-  const roles = (parsed as Record<string, unknown>).roles
-  if (typeof roles !== 'object' || roles === null) return []
-  return Object.entries(roles as Record<string, unknown>).map(([role, value]) => {
-    const record = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>
-    const model = typeof record.model === 'string' ? record.model : ''
-    const modelReasoningEffort = typeof record.modelReasoningEffort === 'string' ? record.modelReasoningEffort : ''
-    const policyPreset = typeof record.policyPreset === 'string' ? record.policyPreset : null
-    const capabilities = Array.isArray(record.capabilities)
-      ? record.capabilities.filter((entry): entry is string => typeof entry === 'string')
-      : []
-    const contextStrategy = typeof record.contextStrategy === 'string' ? record.contextStrategy : null
-    const routing = (typeof record.providerRouting === 'object' && record.providerRouting !== null ? record.providerRouting : {}) as Record<string, unknown>
-    const retryMaxAttempts = typeof routing.retryMaxAttempts === 'number' ? routing.retryMaxAttempts : 1
-    const fallback = Array.isArray(routing.fallback) ? routing.fallback.filter((entry): entry is string => typeof entry === 'string') : []
-    return { role, model, modelReasoningEffort, policyPreset, capabilities, contextStrategy, retryMaxAttempts, fallback }
-  })
+  const budget = isRecord(parsed) && isRecord(parsed.contextBudget) ? parsed.contextBudget : {}
+  return {
+    outputReserveTokens: positiveUnknown(budget.outputReserveTokens) ?? 16000,
+    safetyMarginTokens: positiveUnknown(budget.safetyMarginTokens) ?? 4096
+  }
 }
-
-function requireRoute(id: string): RouteDefinition {
-  const route = ROUTE_BY_ID.get(id)
-  if (route === undefined) throw new Error(`Missing ${id} Route Catalog entry.`)
-  return route
-}
-
-function normalizeError(error: unknown): LensApiError {
-  if (error instanceof LensApiError) return error
-  return new LensApiError({ message: error instanceof Error ? error.message : 'The operation failed.' })
-}
+function positiveUnknown(value: unknown): number | null { return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null }
+function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value) }
+function inputError(message: string): LensApiError { return new LensApiError({ message, code: 'CLIENT_INPUT_INVALID' }) }
+function requireRoute(id: string): RouteDefinition { const route = ROUTE_BY_ID.get(id); if (route === undefined) throw new Error(`Missing ${id} Route catalog entry.`); return route }
+function normalizeError(error: unknown): LensApiError { return error instanceof LensApiError ? error : new LensApiError({ message: error instanceof Error ? error.message : 'The operation failed.' }) }

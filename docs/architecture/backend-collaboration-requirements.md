@@ -167,13 +167,13 @@ Workspace 和 Session Route 已可用。旧 Task/Agent Route 仍作为兼容适�
 
 ## 4. 已采用的后端合同覆盖
 
-当前 facet 目标 Catalog 包含 97 条已在 `lens-core@9bcbbfc9c33a36eaab05269c09304c001a201c09` 注册的显式 Route，以及 1 条待后端采用的 `MAINT-01`。Fastify 派生 `HEAD` 不计入业务能力。
+当前 facet 目标 Catalog 包含 96 条已在 `lens-core@9bcbbfc9c33a36eaab05269c09304c001a201c09` 注册的显式 Route，以及 1 条待后端采用的 `MAINT-01`。Fastify 派生 `HEAD` 不计入业务能力。
 
 | 领域 | Route 范围 | 数量 | 后端协作重点 |
 |---|---|---:|---|
 | Health | `H-01` 至 `H-02` | 2 | 进程存活、就绪、instance epoch、状态和 metadata revision。 |
 | Runtime Snapshot/SSE | `RT-01` 至 `RT-02` | 2 | Snapshot、订阅、心跳、事件顺序和重同步。 |
-| Config | `CFG-01` 至 `CFG-03`、`CORE-15` | 4 | 配置读取、校验、CAS 写入、热加载和结构化选择项。 |
+| Config | `CFG-01`、`CFG-03`、`CORE-15` | 3 | 配置读取、校验、CAS 写入、热加载和结构化选择项。 |
 | Capability | `CAP-01`、`CORE-13` 至 `CORE-14` | 3 | Catalog、Assignment detail、Schema 和安全 Adapter 元数据。 |
 | Workspace | `WS-01` 至 `WS-08` | 8 | Workspace 归属、Task 列表、创建、名称 CAS、归档和恢复。 |
 | Task | `TASK-01` 至 `TASK-08` | 8 | 列表、创建、Agent、归档、恢复和清理。 |
@@ -281,7 +281,7 @@ SSE 不依赖 replay。`Last-Event-ID` 可以校验，但不能让客户端假�
 
 ### 7.1 Config、Model、Role、Policy 和 Adapter
 
-- `CFG-01` 至 `CFG-03` 必须支持配置读取、内存校验、文件 digest CAS、热加载状态和 `pending_restart`。
+- `CFG-01` 和 `CFG-03` 必须支持配置读取、内存校验、文件 digest CAS、热加载状态和 `pending_restart`；`CFG-03` 在同一个 PUT 中完成校验和写入。
 - `CORE-15` 必须返回可提交的 Model、Role、Policy、Reasoning Effort、Fallback 和 Profile 选择项。
 - Config Options 必须区分逻辑 `model_reference` 与 Provider 内部 ID。
 - Config 响应不得返回 Provider key、secret、完整 system prompt 或未经限制的 Provider wire 数据。
@@ -368,7 +368,7 @@ SSE 不依赖 replay。`Last-Event-ID` 可以校验，但不能让客户端假�
 - [ ] Session 级事件只失效相关 Query，不触发整个 Workspace 的无界刷新。
 - [ ] SSE 先订阅再读取 Snapshot。断线、gap、epoch、digest 和 `snapshot_required` 会触发完整重同步。
 - [ ] 网络不确定的写请求使用持久化 Idempotency-Key，revision 冲突不会静默覆盖。
-- [ ] 所有 97 条已注册 Route 有页面入口或受控 Route Console。`MAINT-01` 有 required 状态和明确错误展示。
+- [ ] 所有 96 条已注册 Route 有页面入口或受控 Route Console。`MAINT-01` 有 required 状态和明确错误展示。
 - [ ] 后续候选需求可以通过唯一需求 ID、合同、迁移和验收进入实现，不需要修改产品资源模型。
 - [ ] 未完成真实服务、Provider、TLS、平台或性能验证的结论保持“待运行验证”。
 
@@ -377,7 +377,7 @@ SSE 不依赖 replay。`Last-Event-ID` 可以校验，但不能让客户端假�
 当前代码能够证明以下合同快照：
 
 - `packages/api-client/src/routes.ts:75-94` 注册 `WS-01..WS-08` 和 `SES-01..SES-09`。
-- `packages/contracts-types/src/index.ts:1-11` 记录 `lens-core@9bcbbfc9c33a36eaab05269c09304c001a201c09`、97 条显式 Route、1 条 required Route 和 96 个错误码。
+- `packages/contracts-types/src/index.ts:1-11` 记录 `lens-core@9bcbbfc9c33a36eaab05269c09304c001a201c09`、96 条显式 Route、1 条 required Route 和 96 个错误码。
 - `packages/contracts-types/src/index.ts:40-67` 定义 Workspace、WorkspaceDetail 和 Task 的归属字段。
 - `packages/contracts-types/src/index.ts:174-269` 定义 Session、SessionDetail、SessionSnapshot、SessionCreateResponse 和 SessionAgentCreateResponse。
 

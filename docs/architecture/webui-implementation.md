@@ -14,16 +14,16 @@
 | 信息架构 | Harness-first；首屏是 New Task/Session 对话，左侧只显示 Workspace -> Task -> Session，控制中心为二级入口 |
 | Session 工作台 | Chat、Trace、Context、Agents、Runs、Calls 标签页；Chat 显示对话、流式输出、Run 状态、错误和 Composer；工具 Call、审批和用户输入位于 Calls/Trace |
 | Session 归属 | Agent/Subagent 只在 Session 的 `Agents` 标签页管理；Files 保持 Workspace 入口 |
-| 合同类型 | `packages/contracts-types` 保存来源 commit、96 个错误码、97 条已注册 Route 和关键 wire 类型 |
+| 合同类型 | `packages/contracts-types` 保存来源 commit、96 个错误码、96 条已注册 Route 和关键 wire 类型 |
 | HTTP/SSE | `packages/api-client` 是唯一 `fetch` 所有者 |
 | 状态 | `packages/domain` 保存连接、同步、事件、请求日志和流式 ring buffer |
 | UI | `packages/ui-core` 保存 Mantine Provider、Dashboard、领域操作页、会话工作台、设置和诊断组件 |
 
-主要入口是 `packages/ui-core/src/App.tsx`。默认入口是 `SessionComposer`；已选 Session 由 `ChatView.tsx` 和 `SessionSidePanel.tsx` 的标签页组件组成 Harness 工作台。Agent/Subagent 管理位于 Session 的 `Agents` 标签。Dashboard、Tasks、Calls、History、Context、Results、Runtime 和 APIs 仍由控制中心导航进入；Models、Capabilities、Integrations、Logs 位于 Settings。
+主要入口是 `packages/ui-core/src/App.tsx`。默认入口是 `SessionComposer`；已选 Session 由 `ChatView.tsx` 和 `SessionSidePanel.tsx` 的标签页组件组成 Harness 工作台。Agent/Subagent 运行时管理位于 Session 的 `Agents` 标签；可复用 Agent Profile 配置位于 Settings → Runtime → Agent Profiles。Dashboard、Tasks、Calls、History、Context、Results、Runtime 和 APIs 仍由控制中心导航进入；Models、Capabilities、Integrations、Logs 位于 Settings。
 
 ## 2. Route 覆盖
 
-当前目标 Catalog 登记 97 条已在 `lens-core` 注册的显式 Route 和 1 条需求型 `MAINT-01`，共 98 条唯一 `method + path`。Fastify 派生 HEAD 不是业务能力。
+当前目标 Catalog 登记 96 条已在 `lens-core` 注册的显式 Route 和 1 条需求型 `MAINT-01`，共 97 条唯一 `method + path`。Fastify 派生 HEAD 不是业务能力。
 
 - 已注册 Route 的领域入口分布在 Harness 主路径、`Operations*.tsx`、Settings 页面、Workspace Direct Call 工作台、同步控制器和 API client。
 - APIs 页的 Reference 显示每条 Route 的 availability；按领域的 Route Console 可执行剩余低频或调试调用。
