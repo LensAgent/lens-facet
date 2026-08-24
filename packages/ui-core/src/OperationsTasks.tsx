@@ -1,7 +1,7 @@
 import type { LensApiClient } from '@lens/api-client'
 import type { AgentSummary, Page, TaskDetail, TaskSummary } from '@lens/contracts-types'
 import { Button, Input, NativeSelect } from '@mantine/core'
-import { Archive, ArchiveRestore, Plus, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, Pencil, Plus, Save, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { EmptyState } from './presentation.js'
 import {
@@ -28,6 +28,7 @@ export function OperationsTasks({
   const [archive, setArchive] = useState<ArchiveFilter>('active')
   const [selectedTaskId, setSelectedTaskId] = useState(defaultTaskId)
   const [title, setTitle] = useState('')
+  const [editedTitle, setEditedTitle] = useState('')
   const [purgeAfter, setPurgeAfter] = useState('')
 
   const tasksQuery = useOperationQuery<Page<TaskSummary>>(
@@ -51,6 +52,9 @@ export function OperationsTasks({
   const revision = detail?.revision ?? null
 
   useEffect(() => setSelectedTaskId(defaultTaskId), [defaultTaskId])
+  useEffect(() => {
+    if (detail !== undefined) setEditedTitle(detail.title)
+  }, [detail?.task_id, detail?.revision])
 
   const runAction = (routeId: string, destructive = false): void => {
     if (revision === null || activeTaskId.length === 0) return
@@ -124,6 +128,21 @@ export function OperationsTasks({
                 <Fact label="Active Runs" value={String(value.active_run_count)} />
                 <Fact label="Archived" value={value.task.archived_at === null ? 'No' : new Date(value.task.archived_at).toLocaleString()} />
               </dl>
+              <form className="inline-form" onSubmit={(event) => {
+                event.preventDefault()
+                const nextTitle = editedTitle.trim()
+                if (nextTitle.length === 0 || action.isPending) return
+                action.mutate({
+                  routeId: 'CORE-24',
+                  path: { task_id: activeTaskId },
+                  body: { title: nextTitle, expected_revision: value.task.revision }
+                })
+              }}>
+                <label><span>Task title</span><Input onChange={(event) => setEditedTitle(event.target.value)} value={editedTitle} /></label>
+                <Button disabled={action.isPending || editedTitle.trim().length === 0 || value.task.archived_at !== null} leftSection={<Save size={14} />} type="submit">
+                  <Pencil size={14} /> Update title
+                </Button>
+              </form>
               <label><span>Purge after (optional RFC3339 UTC)</span>
                 <Input onChange={(event) => setPurgeAfter(event.target.value)} placeholder="2026-09-30T00:00:00Z" value={purgeAfter} />
               </label>

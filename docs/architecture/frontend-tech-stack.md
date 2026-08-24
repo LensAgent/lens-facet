@@ -311,14 +311,14 @@ Tauri 原生 `wgpu` 表面属于后续原型和性能候选。进入实现评审
 WebUI 使用持久 Workspace -> Task -> Session rail 和 Harness-first 对话工作台。首屏是 New Task 或当前 Session 的对话，Run/Step/Call/审批/错误状态进入对话时间线，Session runtime、Context、Agents/Subagents、Runs 和 Calls 由 Session 顶部标签页提供；Files 由 Workspace 入口提供。完整领域页面按 API 边界划分并进入二级 Control Center，模型、能力、集成和日志进入 Settings。Executive Snapshot、Agent IR、Prepared Model Attempt、Cache Plan 和 AgentOps 当前使用已有的有界读取合同，独立页面或操作进入后端协作需求总表。
 
 - Dashboard：health、ready、Snapshot 摘要和 attention。
-- Tasks：Task 列表、详情、创建、归档、恢复和清理。Task 重命名、元数据和配置编辑使用后端协作需求总表中的后续合同。
-- Agent：创建、消息、Run/Step 时间线、Context、Capability 和 Agent 树。Agent 重命名、元数据和配置编辑使用后端协作需求总表中的后续合同。
+- Tasks：Task 列表、详情、创建、CORE-24 标题 CAS 编辑、归档、恢复和清理。
+- Agent：创建、CORE-25 metadata CAS 编辑、消息、CORE-26..CORE-29 PendingMessage 队列、Run/Step 时间线、Context、Capability 和 Agent 树。
 - Calls：`WAITING_USER`、`WAITING_REVIEW` 和执行结果。
 - History：Run、Step、ModelAttempt、Partition 和 Call 分页。
 - Context：可见性、重排、Override、Preview、Compaction 和 Fork。
-- Results：Result detail、批量读取、Context include 和 Artifact GET/Range。
-- Runtime：连接事实、CORE-19 至 CORE-23 有界诊断、attention 队列和 MAINT-01 显式维护周期。
-- APIs：97 条已注册 Route reference、MAINT-01 required 标记和按领域的 Route Console。
+- Results：Result detail、批量读取、Context include、CORE-31/CORE-32 Artifact metadata 和 Artifact GET/Range。
+- Runtime：连接事实、CORE-19 至 CORE-23/CORE-33 至 CORE-35 有界诊断、attention 队列和 MAINT-01 显式维护周期。
+- APIs：109 条目标 Route reference（108 条已注册 + MAINT-01 required）和按领域的 Route Console。
 - Config：validate、CAS 更新、热加载和 `pending_restart`。
 - Pair：设备白名单状态、`client_id`、人工重新验证和连接诊断。Pair 管理 API 作为后续候选需求登记。
 
@@ -407,7 +407,7 @@ git diff --check
 
 | 编号 | 项目 | 当前处理 | 状态 |
 |---|---|---|---|
-| O-01 | `contracts-types` 的快照格式和来源 commit | 使用 TypeScript + metadata 文件，当前记录 `9bcbbfc9c33a36eaab05269c09304c001a201c09`。禁止运行时导入 core。 | 已实现，自动同步脚本待实现 |
+| O-01 | `contracts-types` 的快照格式和来源 commit | 使用 TypeScript + metadata 文件，当前记录 `5c41aeb857f7a330c7eab3a60779dc90bf420f25`。禁止运行时导入 core。 | 已实现，自动同步脚本待实现 |
 | O-02 | Context Item GET 读取路径 | `CORE-01` 已注册；客户端可按 `read_route` 读取 Context detail。 | 已实现，真实 Wire 待运行验证 |
 | O-03 | WebUI 生产 reverse proxy | 开发使用 Vite proxy。生产部署方案需要单独确定 Caddy/nginx 或集成 Server。 | 待决策 |
 | O-04 | Tauri keyring 和 MAC API | 保留 Rust bridge。具体 crate、权限和 Windows/Linux/macOS 行为需要原型。 | 待验证 |

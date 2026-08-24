@@ -7,7 +7,7 @@ import { ArrowUp, FolderTree, ShieldCheck, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useStore } from 'zustand'
 import { getDraft, NEW_SESSION_DRAFT_KEY, setDraft } from './draft-store.js'
-import { shouldSubmitOnEnter, setPreferences, usePreferences, type DefaultPermission } from './local-preferences.js'
+import { shouldSubmitOnEnter, usePreferences } from './local-preferences.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { slashMenuBlocksSubmit, useSlashCommand, type SlashCategoryConfig, type SlashTopCommandConfig } from './slash-command.js'
 import { SlashMenu } from './SlashMenu.js'
@@ -25,31 +25,14 @@ class PartialSessionError extends Error {
   }
 }
 
-const PERMISSION_OPTIONS: ReadonlyArray<{ readonly value: DefaultPermission; readonly label: string }> = [
-  { value: 'read_only', label: 'Read only' },
-  { value: 'workspace_write', label: 'Workspace write' },
-  { value: 'external', label: 'External' },
-  { value: 'ask', label: 'Ask' },
-  { value: 'auto_approve', label: 'Auto approve' }
-]
-
 /**
  * Landing / session-creation composer (Phase 2 of the redesign).
  *
- * The Workspace and Mode selectors currently use the local Workspace browser and
- * backend default policy flow. A server-owned Workspace selector and Session Mode /
- * `policy_preset` contract are tracked in the backend collaboration requirements.
- * The model is user-choosable through the `/model` slash command below and sets the
- * `model_reference` field accepted by `TASK-05`.
- *
- * The "Default permission" selector moved here from Settings → General (2026-08-21)
- * to sit next to "Open Workspace" — it is still the same purely client-local,
- * not-yet-applied preference (`local-preferences.ts`); moving it doesn't make it
- * take effect, it just puts it next to the one workspace-adjacent feature that
- * exists so far (`WorkspaceModal.tsx`, itself read-only and Policy-independent
- * since it goes through `CALL-02` Direct Call, not through a Run). Both are
-   * rendered as compact controls above the composer. Their placement does not
-   * change the backend behavior of either preference.
+ * The Workspace selector uses the local Workspace browser. Model, Agent Profile and
+ * Policy preset choices come from `CORE-15`; the selected preset is submitted as
+ * `SES-02.policy_preset`. The Policy page owns the named presets and their per-
+ * Capability values; the composer must not substitute a Policy value such as
+ * `workspace_write` for a preset name.
  *
  * Draft persistence (2026-08-21): `message` is seeded from and written through to
  * `draft-store.ts`'s in-memory Map (fixed key `NEW_SESSION_DRAFT_KEY`, since only
@@ -98,7 +81,8 @@ export function SessionComposer({
   }
   const [selectedModel, setSelectedModel] = useState<string | null>(null)
   const [selectedAgentProfile, setSelectedAgentProfile] = useState<string | null>(null)
-  const { enterBehavior, defaultPermission, workspaceScopePath } = usePreferences()
+  const [selectedPolicyPreset, setSelectedPolicyPreset] = useState<string | null>(null)
+  const { enterBehavior, workspaceScopePath } = usePreferences()
 
   const configOptionsQuery = useQuery({
     queryKey: queryKeys.route(client.identity.clientId, 'CORE-15', {}, {}),
@@ -107,6 +91,14 @@ export function SessionComposer({
     meta: { readRoute: '/api/v1/config/options' }
   })
   const taskListQuery = useTaskList(client)
+  const configOptions = configOptionsQuery.data?.data
+  const policyPresets = configOptions?.policy_presets ?? []
+  const selectedProfile = configOptions?.agent_profiles.find((profile) => profile.id === selectedAgentProfile)
+  const defaultPolicyPreset = selectedProfile?.policy_preset
+    ?? configOptions?.roles.find((role) => role.role === 'agent')?.policy_preset
+    ?? policyPresets[0]?.name
+    ?? null
+  const policyPreset = selectedPolicyPreset ?? defaultPolicyPreset
 
   const topCommands = useMemo<readonly SlashTopCommandConfig[]>(() => [
     { id: 'model', label: '/model', description: 'Choose the model for this new task' },
@@ -155,7 +147,8 @@ export function SessionComposer({
           body: {
             title: deriveTitle(prompt),
             ...(selectedModel === null ? {} : { model_reference: selectedModel }),
-            ...(selectedAgentProfile === null ? {} : { agent_profile: selectedAgentProfile })
+            ...(selectedAgentProfile === null ? {} : { agent_profile: selectedAgentProfile }),
+            ...(policyPreset === null ? {} : { policy_preset: policyPreset })
           }
         })
         const sessionId = sessionResponse.data.session.session_id
@@ -179,6 +172,7 @@ export function SessionComposer({
       setMessage('')
       setSelectedModel(null)
       setSelectedAgentProfile(null)
+      setSelectedPolicyPreset(null)
       void queryClient.invalidateQueries()
       onSessionSelected(result.workspaceId, result.taskId, result.sessionId)
     },
@@ -220,12 +214,15 @@ export function SessionComposer({
           {workspaceName ?? 'Choose workspace'}
         </Button>
         <NativeSelect
-          aria-label="Default permission"
-          data={PERMISSION_OPTIONS}
+          aria-label="Policy preset"
+          disabled={configOptionsQuery.isPending || policyPresets.length === 0}
           leftSection={<ShieldCheck size={14} />}
-          value={defaultPermission}
-          onChange={(event) => setPreferences({ defaultPermission: event.target.value as DefaultPermission })}
-        />
+          value={policyPreset ?? ''}
+          onChange={(event) => setSelectedPolicyPreset(event.target.value.length > 0 ? event.target.value : null)}
+        >
+          {policyPresets.length === 0 && <option value="">No policy presets available</option>}
+          {policyPresets.map((preset) => <option key={preset.name} value={preset.name}>{preset.name}</option>)}
+        </NativeSelect>
         <NativeSelect
           aria-label="Agent profile"
           value={selectedAgentProfile ?? ''}

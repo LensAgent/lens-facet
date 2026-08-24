@@ -2,25 +2,22 @@ import { useSyncExternalStore } from 'react'
 
 export type Appearance = 'light' | 'dark' | 'system'
 export type EnterBehavior = 'send' | 'newline'
-export type DefaultPermission = 'read_only' | 'workspace_write' | 'external' | 'ask' | 'auto_approve'
 
 export interface LocalPreferences {
   readonly appearance: Appearance
   readonly enterBehavior: EnterBehavior
-  readonly defaultPermission: DefaultPermission
   readonly language: string
   readonly workspaceScopePath: string
   readonly capabilityLoadModes: Readonly<Record<string, 'eager' | 'deferred'>>
 }
 
 /**
- * Client-local UI preferences (Settings → General, plus `defaultPermission` which
- * moved to sit next to the "Open Workspace" link in `SessionComposer.tsx`, see that
- * file's doc comment). None of these are sent to the backend Config API yet. The
- * backend collaboration requirements track the contracts that can connect them:
+ * Client-local UI preferences (Settings → General). None of these are sent to the
+ * backend Config API. Server-owned Agent Profile and Policy preset choices are
+ * loaded through `CORE-15` where they are needed.
  *
- * - `defaultPermission` does not affect task creation yet. The Mode / `policy_preset`
- *   connection needs a backend contract and is tracked as a future requirement.
+ * The old `defaultPermission` value may remain in existing localStorage records, but
+ * it is ignored. New Task creation uses the selected server-owned Policy preset.
  * - `language` does not change UI text yet. The localization contract is a future
  *   requirement.
  * - `enterBehavior` currently submits through the existing `AG-02` message flow.
@@ -36,7 +33,6 @@ export interface LocalPreferences {
 const DEFAULT_PREFERENCES: LocalPreferences = {
   appearance: 'system',
   enterBehavior: 'send',
-  defaultPermission: 'workspace_write',
   language: 'en',
   workspaceScopePath: '',
   capabilityLoadModes: {}

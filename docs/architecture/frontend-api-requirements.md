@@ -1,6 +1,6 @@
 # lens-facet 前端 API 需求与适配合同
 
-> 状态：当前 API 适配基线；96 条显式 Route 已在 `lens-core@ 9bcbbfc9c33a36eaab05269c09304c001a201c09` 注册，另有 1 条前端目标 Route 待后端采用
+> 状态：当前 API 适配基线；108 条显式 Route 已在 `lens-core@5c41aeb857f7a330c7eab3a60779dc90bf420f25` 注册，另有 1 条前端目标 Route 待后端采用
 >
 > 日期：2026-08-24
 >
@@ -8,7 +8,7 @@
 >
 > 本文不修改 `lens-core` 的后端合同。本文把当前已注册的接口整理为 facet 的客户端适配合同，并记录后端协作和演进所需的客户端约束。后端协作需求总表见 [backend-collaboration-requirements.md](./backend-collaboration-requirements.md)。
 >
-> 治理说明：本文基于 `lens-core@9bcbbfc9c33a36eaab05269c09304c001a201c09` 重新核对。Workspace/Session Route、96 个错误码和 96 条已注册显式 Route 已同步到当前客户端合同；`docs/2026-8-13-01/` 等日期快照仍按生命周期规则保留，不代表当前规范。
+> 治理说明：本文基于 `lens-core@5c41aeb857f7a330c7eab3a60779dc90bf420f25` 重新核对。Workspace/Session Route、96 个错误码和 108 条已注册显式 Route 已同步到当前客户端合同；`docs/2026-8-13-01/` 等日期快照仍按生命周期规则保留，不代表当前规范。
 
 ## 1. 事实来源与结论
 
@@ -41,29 +41,29 @@
 - `C:\Users\Xiao Qing\CodingProjects\lens-core\CONTEXT.md`：`Canonical State` 和进程内派生对象的术语边界。
 - [前端技术栈与架构基线](./frontend-tech-stack.md)：facet 的三端、workspace、客户端分层和同步设计。
 
-当前代码基线为 `lens-core` commit `9bcbbfc9c33a36eaab05269c09304c001a201c09`。本文的 Route 结论来自该基线和 `packages/api-client/src/routes.ts` 的合同快照。
+当前代码基线为 `lens-core` commit `5c41aeb857f7a330c7eab3a60779dc90bf420f25`。本文的 Route 结论来自该基线和 `packages/api-client/src/routes.ts` 的合同快照。
 
-facet 已通过 typecheck、lint、test 和生产构建。真实 `lens-core@9bcbbfc9c33a36eaab05269c09304c001a201c09` 已完成 health、Pair、SSE 订阅握手、Task/Agent/Message mutation、失败 Run、Run timeline、Context 读取和 Session Chat 验证。Artifact、Config CAS、Provider 成功响应、`CORE-04` 和 Call 审批仍待运行验证。
+facet 已通过 typecheck、lint、test 和生产构建。`lens-core@5c41aeb857f7a330c7eab3a60779dc90bf420f25` 的新增 Route 已完成源代码和 Schema 核对；Artifact metadata、OpenAPI、Prometheus metrics、HTTP traces、Config CAS、Provider 成功响应、`CORE-04` 和 Call 审批仍待本轮真实服务运行验证。
 
 ### 1.2 当前 Route 结论
 
-`createServer()` 显式注册 96 条唯一 `method + path`。其中包含 Workspace 的 `WS-01..WS-08`、Session 的 `SES-01..SES-09`、既有领域 Route 和 `CORE-01..CORE-23`。Fastify 派生的 `HEAD` 不计入业务能力；facet 的目标 Route Catalog 登记 96 条已注册显式 Route 和 1 条需求型 `MAINT-01`。
+`createServer()` 显式注册 108 条唯一 `method + path`。其中包含 Workspace 的 `WS-01..WS-08`、Session 的 `SES-01..SES-09`、`CORE-24..CORE-35` 和既有领域 Route。Fastify 派生的 `HEAD` 不计入业务能力；facet 的目标 Route Catalog 登记 108 条已注册显式 Route 和 1 条需求型 `MAINT-01`。
 
 Health Route 不需要客户端身份。所有 `/api/v1` Route 都需要有效身份和已验证的 Pair 记录。`HEAD` 是 Fastify 的派生行为，不是 facet 的业务能力。前端只调用 GET、POST、PUT、PATCH 和 DELETE 中实际需要的 Route。
 
 ### 1.3 前端完整性结论
 
-现有 96 条显式 API 已覆盖本合同要求的 Workspace、Task、Session、Agent、Subagent、Message、Run/Step、Capability、Context、Call、Result、Artifact、只读 Runtime diagnostics 和结构化日志。内部 Store 或 Runtime 方法存在仍不等于前端有额外 HTTP 合同。新增能力必须先登记后端资源、Route、Schema、错误、权限、事件和验收合同。
+现有 108 条显式 API 已覆盖本合同要求的 Workspace、Task、Session、Agent、Subagent、Message、PendingMessage、Run/Step、Capability、Context、Call、Result、Artifact metadata、OpenAPI、Prometheus metrics、HTTP traces 和结构化日志。内部 Store 或 Runtime 方法存在仍不等于前端有额外 HTTP 合同。新增能力必须先登记后端资源、Route、Schema、错误、权限、事件和验收合同。
 
-当前缺少独立 HTTP 合同的能力，以及已经存在但需要继续扩展的能力，统一登记在 [backend-collaboration-requirements.md](./backend-collaboration-requirements.md) 的当前需求和后续候选需求中。包括 Workspace、First-class Session、Session-scoped Runtime、Pair 生命周期、通用操作、Recovery、shutdown、Task/Agent 元数据、派生视图、Artifact metadata、Plugin/Adapter、Policy Runtime 和平台能力。
+当前缺少独立 HTTP 合同的能力，以及已经存在但需要继续扩展的能力，统一登记在 [backend-collaboration-requirements.md](./backend-collaboration-requirements.md) 的当前需求和后续候选需求中。包括 Workspace、First-class Session、Session-scoped Runtime、Pair 生命周期、通用操作、Recovery、shutdown、派生视图、Plugin/Adapter、Policy Runtime 和平台能力。
 
 Pair 当前通过用户编辑 `config/pair.json` 完成人工验证。Artifact 当前通过 `ResultDocument.artifact_ids` 和 ART-01 响应头读取引用与元数据。这些是当前实现合同，不是后续能力的永久边界。
 
-因此，facet 使用全部 96 条已注册显式 Route 实现当前 WebUI。第 9 节记录已被后端采用的增量合同，第 9.4 节记录待后端采用的 `MAINT-01` 目标合同，后续后端协作项由统一需求总表维护。
+因此，facet 使用全部 108 条已注册显式 Route 实现当前 WebUI。第 9 节记录已被后端采用的增量合同，第 9.4 节记录待后端采用的 `MAINT-01` 目标合同，后续后端协作项由统一需求总表维护。
 
 ### 1.4 完整目标 API 集合
 
-本合同的当前前端目标包含 96 条已注册显式 Route 和 1 条需求型维护 Route，共 97 条业务 Route。该数量不包括 Fastify 派生 `HEAD`。Pair 管理、通用 operation 控制、SSE replay 和内部派生对象 API 作为后续候选需求登记；采用后扩展 Route Catalog。
+本合同的当前前端目标包含 108 条已注册显式 Route 和 1 条需求型维护 Route，共 109 条业务 Route。该数量不包括 Fastify 派生 `HEAD`。Pair 管理、通用 operation 控制、SSE replay 和内部派生对象 API 作为后续候选需求登记；采用后扩展 Route Catalog。
 
 | API 领域 | 已注册 Route | 目标 Route | 目标说明 |
 |---|---:|---:|---|
@@ -73,15 +73,15 @@ Pair 当前通过用户编辑 `config/pair.json` 完成人工验证。Artifact �
 | Capability | 3 | 3 | 全局 Catalog、Capability detail 和 Agent assignment detail。 |
 | Workspace | 8 | 8 | Workspace 列表、详情、Task 归属、归档和恢复。 |
 | Task | 8 | 8 | 列表、创建、详情、Agent 列表、归档、恢复和清理。 |
-| Session | 9 | 9 | Session 列表、创建、详情、Snapshot、归档、恢复和 Agent Tree。 |
-| Agent/Message | 13 | 13 | Agent 详情、消息、取消、重试、能力和 Subagent 通信。 |
+| Session | 10 | 10 | Session 列表、创建、详情、Snapshot、聚合 Message timeline、归档、恢复和 Agent Tree。 |
+| Agent/Message | 18 | 18 | Agent 详情、metadata CAS、消息、PendingMessage 队列、取消、重试、能力和 Subagent 通信。 |
 | Run/Step/Attempt/Partition 历史 | 12 | 12 | 分页历史、对象详情、输出快照、Goal 和 Timeline。 |
 | Context/Override | 17 | 17 | Context、Override、Preview、Compaction、Fork、TurnGroup 和 Projection。 |
-| Call/Result/Artifact | 10 | 10 | Call、Result、Artifact 和结构化 `ask_user` 应答；批量读取单独列在下一行。 |
+| Call/Result/Artifact | 12 | 12 | Call、Result、Artifact 下载、Artifact metadata 列表和详情；批量读取单独列在下一行。 |
 | Batch read | 4 | 4 | Context Item、Message、Result 和 Call 的有界批量读取。 |
-| Runtime diagnostics/log | 5 | 5 | 就绪、运行操作、存储摘要、结构化 Server log 和 AgentOps。 |
+| Runtime diagnostics/log | 8 | 8 | 就绪、运行操作、存储摘要、结构化 Server log、AgentOps、OpenAPI、Prometheus metrics 和 HTTP traces。 |
 | Maintenance cycle | 0 | 1 | 需求型 `MAINT-01`：显式触发一次后台维护等价周期。 |
-| **合计** | **96** | **97** | **96 条已注册 + 1 条需求型 MAINT-01。** |
+| **合计** | **108** | **109** | **108 条已注册 + 1 条需求型 MAINT-01。** |
 
 第 4 节列出每一条 Route 的 ID 和路径。第 5 节列出已注册 Route 的请求、响应、错误和副作用。第 9 节列出已采用增量 Route 的完整合同。第 10 至 12 节定义客户端实现、验收和代码证据边界。
 
@@ -1303,6 +1303,7 @@ interface ArtifactDocument {
 | TASK-03 | `GET/HEAD /api/v1/tasks/:task_id` | Task |
 | TASK-04 | `GET/HEAD /api/v1/tasks/:task_id/agents` | Task |
 | TASK-05 | `POST /api/v1/tasks/:task_id/agents` | Task |
+| CORE-24 | `PATCH /api/v1/tasks/:task_id` | Task |
 | TASK-06 | `POST /api/v1/tasks/:task_id/archive` | Task |
 | TASK-07 | `POST /api/v1/tasks/:task_id/restore` | Task |
 | TASK-08 | `DELETE /api/v1/tasks/:task_id` | Task |
@@ -1310,8 +1311,13 @@ interface ArtifactDocument {
 | AG-02 | `POST /api/v1/agents/:agent_id/messages` | Message |
 | AG-03 | `POST /api/v1/agents/:agent_id/cancel` | Agent |
 | AG-04 | `POST /api/v1/agents/:agent_id/retry` | Agent |
+| CORE-25 | `PATCH /api/v1/agents/:agent_id` | Agent |
 | MSG-01 | `GET/HEAD /api/v1/messages/:message_id` | Message |
 | MSG-02 | `GET/HEAD /api/v1/pending-messages/:pending_message_id` | Message |
+| CORE-26 | `GET/HEAD /api/v1/agents/:agent_id/pending-messages` | Message |
+| CORE-27 | `PATCH /api/v1/pending-messages/:pending_message_id` | Message |
+| CORE-28 | `DELETE /api/v1/pending-messages/:pending_message_id` | Message |
+| CORE-29 | `POST /api/v1/agents/:agent_id/pending-messages/reorder` | Message |
 | AG-05 | `GET/HEAD /api/v1/agents/:agent_id/capabilities` | Capability Assignment |
 | AG-06 | `POST /api/v1/agents/:agent_id/capabilities/refresh` | Capability Assignment |
 | AG-07 | `POST /api/v1/agents/:agent_id/capabilities/load` | Capability Assignment |
@@ -1379,8 +1385,14 @@ Route 注册证据位于 `apps/server/src/http/server.ts:249-1103`。Fastify 派
 | CORE-21 | `GET /api/v1/runtime/storage` | SQLite、Artifact 和维护统计 |
 | CORE-22 | `GET /api/v1/runtime/logs` | 结构化 Server log 分页 |
 | CORE-23 | `GET /api/v1/runtime/agent-ops` | AgentOps 生命周期记录分页 |
+| CORE-30 | `GET /api/v1/sessions/:session_id/timeline` | 聚合 Session Message timeline |
+| CORE-31 | `GET /api/v1/artifacts` | Artifact metadata 分页 |
+| CORE-32 | `GET /api/v1/artifacts/:artifact_id/metadata` | Artifact metadata detail |
+| CORE-33 | `GET /api/v1/openapi.json` | 未包装的 OpenAPI 3.1 document |
+| CORE-34 | `GET /api/v1/runtime/metrics` | 未包装的 Prometheus text exposition |
+| CORE-35 | `GET /api/v1/runtime/traces` | HTTP trace 分页 |
 
-`CALL-07` 是重新核对当前 `lens-core` 后补入原清单的显式 Route；`CORE-22` 和 `CORE-23` 是当前基线新增的结构化诊断读取 Route。
+`CALL-07` 是重新核对当前 `lens-core` 后补入原清单的显式 Route；`CORE-24..CORE-35` 是当前基线新增的 Task/Agent/PendingMessage、Session timeline、Artifact metadata 和 Runtime observability Route。
 
 ### 4.2 完整清单闭包
 
@@ -1389,11 +1401,11 @@ Route 注册证据位于 `apps/server/src/http/server.ts:249-1103`。Fastify 派
 | 清单 | ID 范围 | 数量 | 合同位置 |
 |---|---|---:|---|
 | 已注册基础与领域 Route | H-01 至 H-02、RT-01 至 RT-02、CFG-01、CFG-03、CAP-01、WS-01 至 WS-08、TASK-01 至 TASK-08、SES-01 至 SES-09、AG-01 至 AG-08、MSG-01 至 MSG-02、HIST-01 至 HIST-07、CTX-01 至 CTX-14、CALL-01 至 CALL-07、RES-01 至 RES-02、ART-01 | 73 | 第 4 节 API 索引和第 5 节 Route 详细需求 |
-| 已注册增量 Route | CORE-01 至 CORE-23 | 24 | 第 4.1 节和第 9 节 |
+| 已注册增量 Route | CORE-01 至 CORE-35 | 36 | 第 4.1 节和第 9 节 |
 | 需求型目标 Route | MAINT-01 | 1 | 第 9.4 节 |
-| **前端目标 Catalog** | **以上三组的并集** | **97**（96 已注册 + 1 待后端采用） | **第 1.4 节和第 8 节页面映射** |
+| **前端目标 Catalog** | **以上三组的并集** | **109**（108 已注册 + 1 待后端采用） | **第 1.4 节和第 8 节页面映射** |
 
-Pair 管理、通用 operation status/abort、SSE replay、Task/Agent rename、Recovery/shutdown 写操作、内部派生对象直接读写和独立 Artifact metadata Route 当前作为后续候选需求登记在 [backend-collaboration-requirements.md](./backend-collaboration-requirements.md) 中。它们不是永久排除项；增加能力时，必须更新 Level 2、本文清单和对应验收合同。
+Pair 管理、通用 operation status/abort、SSE replay、Recovery/shutdown 写操作和内部派生对象直接读写当前作为后续候选需求登记在 [backend-collaboration-requirements.md](./backend-collaboration-requirements.md) 中。Artifact metadata 已由 `CORE-31`/`CORE-32` 采用；增加其他能力时，必须更新 Level 2、本文清单和对应验收合同。
 
 ## 5. Route 详细需求
 
@@ -1660,7 +1672,7 @@ Server 没有 `Content-Disposition`、下载文件名、multipart Range、`If-Ra
 
 ## 9. 已采用的增量后端 API
 
-本节原为 facet 的后端需求清单。`lens-core@9bcbbfc9c33a36eaab05269c09304c001a201c09` 已采用并注册 `WS-01..WS-08`、`SES-01..SES-09`、`CORE-01..CORE-23` 和 `CALL-07`。后端修改路径或字段时，必须同步 `contracts-types`、错误状态映射和本文。
+本节原为 facet 的后端需求清单。`lens-core@5c41aeb857f7a330c7eab3a60779dc90bf420f25` 已采用并注册 `WS-01..WS-08`、`SES-01..SES-09`、`CORE-01..CORE-35` 和 `CALL-07`。后端修改路径或字段时，必须同步 `contracts-types`、错误状态映射和本文。
 
 ### 9.1 P1 功能合同
 
@@ -1708,7 +1720,26 @@ Batch Route 不是把 Snapshot 扩大为无限历史。Snapshot 仍受现有实�
 | CORE-20 | `GET /api/v1/runtime/operations` | `200 SuccessEnvelope<RuntimeOperations>`。嵌套诊断按 `unknown` 解析。 | 当前 `AgentRuntime.unconfirmedAttemptIds()`、`DirectCallRuntime.unconfirmedCallIds()` 和 `MaintenanceController` 只在进程内可用。该 Route 只返回摘要和计数，不暴露日志或 Provider 请求。没有任何写入、abort、shutdown 或 retry 动作。 |
 | CORE-21 | `GET /api/v1/runtime/storage` | `200 SuccessEnvelope<RuntimeStorageStats>`。 | 当前 Store 和 ArtifactCoordinator 没有面向前端的统计合同。字节数使用十进制字符串。读取失败返回 `503 STORE_UNAVAILABLE`。不得返回 SQLite 文件路径、Artifact 根路径、文件名中的 secret 或文件正文。 |
 
-当前 CORE-19 至 CORE-23 提供只读摘要或有界记录分页。手动触发一次 purge/GC 周期已登记为 `MAINT-01` 目标合同。Recovery、shutdown、abort 和其他运维控制的后续后端协作需求见 [backend-collaboration-requirements.md](./backend-collaboration-requirements.md)。
+### 9.3.1 当前基线新增的资源与观测合同
+
+以下 Route 已在 `lens-core@5c41aeb857f7a330c7eab3a60779dc90bf420f25` 注册，并由 facet 的 `OperationsTasks`、`OperationsAgents`、`SessionSidePanel`、`OperationsResults` 和 `OperationsRuntime` 使用。
+
+| ID | 请求和成功响应 | 前端约束 |
+|---|---|---|
+| CORE-24 | `PATCH /api/v1/tasks/:task_id`，Body `{title:string; expected_revision:Revision}`；返回 `SuccessEnvelope<TaskSummary>`。 | 只在未归档 Task 上提交，使用当前 Task revision；冲突不得覆盖本地编辑。 |
+| CORE-25 | `PATCH /api/v1/agents/:agent_id`，Body 必须包含 `expected_revision` 和至少一个 metadata 字段；返回 `SuccessEnvelope<AgentSummary>`。 | 只能在 Agent 无活动 Run 时更新 `name`、`model_reference`、`model_reasoning_effort` 或 `policy_preset`；model 和 policy 选择来自 `CORE-15`。 |
+| CORE-26 | `GET /api/v1/agents/:agent_id/pending-messages`，Query 使用 `limit/cursor`；返回 `SuccessEnvelope<Page<PendingMessageSummary>>`。 | `pending_message_id` 的对象 revision 用于后续编辑或撤回；正文通过 `MSG-01` 读取。 |
+| CORE-27 | `PATCH /api/v1/pending-messages/:pending_message_id`，Body `{text:string; expected_revision:Revision}`；返回 `SuccessEnvelope<{pending_revision;pending_message;message}>`。 | 只允许 `origin:user`，同时提交 PendingMessage object revision。 |
+| CORE-28 | `DELETE /api/v1/pending-messages/:pending_message_id?expected_revision=...`；返回 `SuccessEnvelope<{ok:true;pending_revision:Revision}>`。 | 仅显式用户操作；不自动重试。 |
+| CORE-29 | `POST /api/v1/agents/:agent_id/pending-messages/reorder`，Body `{expected_pending_revision;ordered_pending_message_ids}`；返回新的 `pending_revision` 和完整顺序。 | 必须提交同一 Agent 当前完整集合，使用 PendingMessage collection CAS；opaque page 不完整时不能在客户端猜测顺序。 |
+| CORE-30 | `GET /api/v1/sessions/:session_id/timeline`，Query `limit/cursor` 以及可选 `agent_id`、`role`、`query`；返回 `SuccessEnvelope<Page<SessionTimelineEntry>>`。 | timeline 是 aggregate Session Message 视图，不能用 SSE 或 Snapshot 替代已提交正文。 |
+| CORE-31 | `GET /api/v1/artifacts`，Query 支持分页、`ownership` 和 Workspace/Task/Session/Agent/Call/media type 过滤；返回 `SuccessEnvelope<Page<ArtifactMetadata>>`。 | 仅展示安全 metadata，不展示本地路径；下载仍使用 ART-01。 |
+| CORE-32 | `GET /api/v1/artifacts/:artifact_id/metadata`；返回 `SuccessEnvelope<ArtifactMetadata>`。 | 详情可用于校验 sha256、长度和归属，不替代 Artifact bytes。 |
+| CORE-33 | `GET /api/v1/openapi.json`；返回未包装的 OpenAPI 3.1 JSON document。 | 客户端按 document response 解析，不要求 `SuccessEnvelope`。 |
+| CORE-34 | `GET /api/v1/runtime/metrics`；返回 `text/plain` Prometheus exposition。 | 客户端按 text response 展示，不尝试 JSON.parse 或 Envelope 解包。 |
+| CORE-35 | `GET /api/v1/runtime/traces`，Query `limit`、`after_sequence`；返回 `SuccessEnvelope<{items;next_sequence;has_more}>`。 | 只显示已脱敏的 HTTP trace；分页 cursor 使用 sequence，不在客户端生成。 |
+
+当前 CORE-19 至 CORE-23、CORE-33 至 CORE-35 提供只读摘要或有界记录分页。手动触发一次 purge/GC 周期已登记为 `MAINT-01` 目标合同。Recovery、shutdown、abort 和其他运维控制的后续后端协作需求见 [backend-collaboration-requirements.md](./backend-collaboration-requirements.md)。
 
 ### 9.4 MAINT-01 手动维护周期目标合同
 

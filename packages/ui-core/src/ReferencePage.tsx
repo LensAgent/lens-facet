@@ -7,11 +7,10 @@ import { EmptyState, MethodBadge, StatusBadge } from './presentation.js'
 
 /**
  * API reference page — read-only list of all explicit HTTP Routes (`ROUTES` from
- * `@lens/api-client`, `packages/api-client/src/routes.ts`), verified 2026-08-16
- * against the real `lens-core` backend (`apps/server/src/http/server.ts` in
- * `lens-core-u-xiaoqing`, 74 distinct literal registrations + 3 registered via a
- * template-literal loop for `/api/v1/calls/:call_id/{approve,reject,cancel}`,
- * matching `CONTRACT_METADATA.explicit_route_count` exactly).
+ * `@lens/api-client`, `packages/api-client/src/routes.ts`), verified 2026-08-24
+ * against the real `lens-core` backend (`apps/server/src/http/server.ts` at
+ * commit `5c41aeb`). The catalog includes 108 explicit registered Routes and
+ * one required target Route, matching `CONTRACT_METADATA`.
  *
  * The Capability (tool) catalog used to be a second tab here, duplicating
  * Settings → Tools (`SettingsTools.tsx`, formerly "Plugins") — removed 2026-08-17

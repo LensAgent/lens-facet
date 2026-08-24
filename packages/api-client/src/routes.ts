@@ -22,7 +22,7 @@ export interface RouteDefinition {
   readonly area: RouteArea
   readonly title: string
   readonly description: string
-  readonly response: 'json' | 'artifact' | 'sse'
+  readonly response: 'json' | 'document' | 'text' | 'artifact' | 'sse'
   readonly idempotentMutation: boolean
   /** `required` is a facet target contract that lens-core has not registered yet. */
   readonly availability: 'registered' | 'required'
@@ -91,8 +91,10 @@ export const ROUTES = [
   route('SES-07', 'GET', '/api/v1/sessions/:session_id/snapshot', 'session', 'Session snapshot', 'Read bounded Session runtime and history entities.', { queryTemplate: {} }),
   route('SES-08', 'GET', '/api/v1/sessions/:session_id/agents', 'session', 'Session Agents', 'Page the complete Agent/Subagent tree for a Session.', { queryTemplate: page }),
   route('SES-09', 'POST', '/api/v1/sessions/:session_id/agents', 'session', 'Create Session Agent', 'Create a Subagent in the selected Session.', { bodyTemplate: { parent_agent_id: '', name: '', agent_profile: '', initial_prompt: '' } }),
+  route('CORE-30', 'GET', '/api/v1/sessions/:session_id/timeline', 'session', 'Session timeline', 'Page the aggregate Session message timeline with optional Agent, role and text filters.', { queryTemplate: { ...page, agent_id: '', role: '', query: '' } }),
   route('TASK-04', 'GET', '/api/v1/tasks/:task_id/agents', 'task', 'Task Agents', 'Page direct Agents in a Task.', { queryTemplate: page }),
   route('TASK-05', 'POST', '/api/v1/tasks/:task_id/agents', 'task', 'Create Agent', 'Create a Root Agent from structured config options.', { bodyTemplate: { name: '', agent_profile: '', initial_prompt: '' } }),
+  route('CORE-24', 'PATCH', '/api/v1/tasks/:task_id', 'task', 'Update Task', 'Update Task metadata with revision CAS.', { bodyTemplate: { title: '', expected_revision: 0 } }),
   route('TASK-06', 'POST', '/api/v1/tasks/:task_id/archive', 'task', 'Archive Task', 'Archive a Task after its runtime objects are terminal.', { bodyTemplate: { ...revision, purge_after: null } }),
   route('TASK-07', 'POST', '/api/v1/tasks/:task_id/restore', 'task', 'Restore Task', 'Restore an archived Task with revision CAS.', { bodyTemplate: revision }),
   route('TASK-08', 'DELETE', '/api/v1/tasks/:task_id', 'task', 'Purge Task', 'Controlled physical cleanup of an archivable Task.', { queryTemplate: { expected_revision: '0' } }),
@@ -100,8 +102,13 @@ export const ROUTES = [
   route('AG-02', 'POST', '/api/v1/agents/:agent_id/messages', 'message', 'Send Message', 'Enqueue a user Message using an Idempotency-Key.', { idempotentMutation: true, bodyTemplate: { text: '' } }),
   route('AG-03', 'POST', '/api/v1/agents/:agent_id/cancel', 'agent', 'Cancel Run', 'Cancel the active Run using Run revision CAS.', { bodyTemplate: { run_id: '', expected_revision: 0 } }),
   route('AG-04', 'POST', '/api/v1/agents/:agent_id/retry', 'agent', 'Retry Run', 'Create an explicit retry for a retryable failed Run.', { bodyTemplate: { failed_run_id: '', expected_failed_run_revision: 0 } }),
+  route('CORE-25', 'PATCH', '/api/v1/agents/:agent_id', 'agent', 'Update Agent', 'Update Agent metadata and model selection with revision CAS.', { bodyTemplate: { expected_revision: 0, name: '' } }),
   route('MSG-01', 'GET', '/api/v1/messages/:message_id', 'message', 'Message detail', 'Read a committed Message document.'),
   route('MSG-02', 'GET', '/api/v1/pending-messages/:pending_message_id', 'message', 'Pending Message', 'Read a still-pending Message reference.'),
+  route('CORE-26', 'GET', '/api/v1/agents/:agent_id/pending-messages', 'message', 'Pending Messages', 'Page an Agent pending-message queue.', { queryTemplate: page }),
+  route('CORE-27', 'PATCH', '/api/v1/pending-messages/:pending_message_id', 'message', 'Edit Pending Message', 'Edit a user Pending Message with revision CAS.', { bodyTemplate: { text: '', expected_revision: 0 } }),
+  route('CORE-28', 'DELETE', '/api/v1/pending-messages/:pending_message_id', 'message', 'Cancel Pending Message', 'Remove a Pending Message with revision CAS.', { queryTemplate: { expected_revision: '0' } }),
+  route('CORE-29', 'POST', '/api/v1/agents/:agent_id/pending-messages/reorder', 'message', 'Reorder Pending Messages', 'Replace an Agent pending-message order with collection revision CAS.', { bodyTemplate: { expected_pending_revision: 0, ordered_pending_message_ids: [] } }),
   route('AG-05', 'GET', '/api/v1/agents/:agent_id/capabilities', 'capability', 'Agent capabilities', 'Page assigned, loaded or catalog capability view.', { queryTemplate: { ...page, view: 'assigned' } }),
   route('AG-06', 'POST', '/api/v1/agents/:agent_id/capabilities/refresh', 'capability', 'Refresh assignment', 'Refresh an idle Agent capability assignment.', { bodyTemplate: { expected_agent_revision: 0 } }),
   route('AG-07', 'POST', '/api/v1/agents/:agent_id/capabilities/load', 'capability', 'Load capabilities', 'Load assigned capabilities for the next eligible attempt.', { bodyTemplate: { capability_ids: [], expected_agent_revision: 0 } }),
@@ -136,6 +143,8 @@ export const ROUTES = [
   route('CALL-07', 'POST', '/api/v1/calls/:call_id/answer', 'call', 'Answer Call', 'Submit a structured answer to a WAITING_USER `ask_user` Call, with revision CAS.', { bodyTemplate: { expected_revision: 0, answer: {} } }),
   route('RES-01', 'GET', '/api/v1/results/:result_id', 'result', 'Result detail', 'Read normalized Result content and Artifact references.'),
   route('RES-02', 'POST', '/api/v1/results/:result_id/include', 'result', 'Include Result', 'Include a Result in Agent Context with Context revision CAS.', { bodyTemplate: { agent_id: '', expected_context_revision: 0 } }),
+  route('CORE-31', 'GET', '/api/v1/artifacts', 'artifact', 'Artifact metadata list', 'Page safe Artifact metadata with ownership filters.', { queryTemplate: { ...page, ownership: 'all' } }),
+  route('CORE-32', 'GET', '/api/v1/artifacts/:artifact_id/metadata', 'artifact', 'Artifact metadata', 'Read safe metadata for one Artifact without a filesystem path.'),
   route('ART-01', 'GET', '/api/v1/artifacts/:artifact_id', 'artifact', 'Download Artifact', 'GET full or single-range Artifact bytes.', { response: 'artifact' }),
   route('CORE-01', 'GET', '/api/v1/context/:context_item_id', 'context', 'Context item detail', 'Read Context source, editability and lock state.'),
   route('CORE-02', 'GET', '/api/v1/runs/:run_id', 'history', 'Run detail', 'Read Run, Session, active Step and error references.'),
@@ -160,6 +169,9 @@ export const ROUTES = [
   route('CORE-21', 'GET', '/api/v1/runtime/storage', 'runtime', 'Runtime storage', 'Read bounded database, Artifact and retention statistics.'),
   route('CORE-22', 'GET', '/api/v1/runtime/logs', 'runtime', 'Runtime logs', 'Page structured server log records by sequence.', { queryTemplate: { limit: '100' } }),
   route('CORE-23', 'GET', '/api/v1/runtime/agent-ops', 'runtime', 'Agent operations log', 'Page Agent-lifecycle operation records by sequence.', { queryTemplate: { limit: '100' } }),
+  route('CORE-33', 'GET', '/api/v1/openapi.json', 'runtime', 'OpenAPI document', 'Read the generated OpenAPI 3.1 document.', { response: 'document' }),
+  route('CORE-34', 'GET', '/api/v1/runtime/metrics', 'runtime', 'Prometheus metrics', 'Read the low-cardinality Prometheus text exposition.', { response: 'text' }),
+  route('CORE-35', 'GET', '/api/v1/runtime/traces', 'runtime', 'HTTP traces', 'Page bounded redacted HTTP trace records.', { queryTemplate: { limit: '100' } }),
   route(
     'MAINT-01',
     'POST',

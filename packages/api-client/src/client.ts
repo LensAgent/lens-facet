@@ -33,7 +33,9 @@ export class LensApiClient {
   }
 
   async request<T = unknown>(input: RequestInput): Promise<ApiResponse<T>> {
-    if (input.route.response !== 'json') throw new TypeError(`${input.route.id} is not a JSON Route.`)
+    if (input.route.response === 'artifact' || input.route.response === 'sse') {
+      throw new TypeError(`${input.route.id} is not a request/response Route.`)
+    }
     const url = this.url(input.route, input.path, input.query)
     const started = performance.now()
     const log = this.startLog(input.route, url, input.body)
@@ -47,27 +49,31 @@ export class LensApiClient {
         signal: controller.signal
       })
       const durationMs = performance.now() - started
-      const value = await parseJson(response)
-      if (!response.ok) throw envelopeError(response.status, value)
-      if (!isSuccessEnvelope(value)) {
-        throw new LensApiError({
-          message: 'The response is not a Lens SuccessEnvelope.',
-          httpStatus: response.status,
-          code: 'CLIENT_RESPONSE_INVALID',
-          details: { route_id: input.route.id }
-        })
+      const rawBody = await response.text()
+      const value = input.route.response === 'text'
+        ? rawBody
+        : parseJsonText(rawBody, response.status)
+      if (!response.ok) {
+        const errorValue = input.route.response === 'text' ? tryParseJsonText(rawBody) : value
+        throw envelopeError(response.status, errorValue)
       }
+      const data = input.route.response === 'json'
+        ? successData(value, input.route.id, response.status)
+        : value
+      const correlationId = input.route.response === 'json' && isSuccessEnvelope(value)
+        ? value.correlation_id
+        : null
       this.emit({
         ...log,
         status: response.status,
         durationMs,
-        response: redactResponse(input.route, value.data),
-        correlationId: value.correlation_id,
+        response: redactResponse(input.route, data),
+        correlationId,
         state: 'success'
       })
       return {
-        data: value.data as T,
-        correlationId: value.correlation_id,
+        data: data as T,
+        correlationId,
         status: response.status,
         durationMs,
         headers: headersObject(response.headers)
@@ -209,7 +215,7 @@ export class LensApiClient {
   private headers(route: RouteDefinition, idempotencyKey?: string): Readonly<Record<string, string>> {
     return {
       ...browserIdentityHeaders(this.#identity),
-      Accept: 'application/json',
+      Accept: route.response === 'text' ? 'text/plain' : 'application/json',
       ...(route.method === 'GET' || route.method === 'DELETE' ? {} : { 'Content-Type': 'application/json' }),
       ...(idempotencyKey === undefined ? {} : { 'Idempotency-Key': idempotencyKey })
     }
@@ -268,18 +274,40 @@ function isSuccessEnvelope(value: unknown): value is SuccessEnvelope<unknown> {
 }
 
 async function parseJson(response: Response): Promise<unknown> {
-  const text = await response.text()
+  return parseJsonText(await response.text(), response.status)
+}
+
+function parseJsonText(text: string, httpStatus: number): unknown {
   if (text.length === 0) return null
   try {
     return JSON.parse(text) as unknown
   } catch (error) {
     throw new LensApiError({
       message: 'The response body is not valid JSON.',
-      httpStatus: response.status,
+      httpStatus,
       code: 'CLIENT_RESPONSE_INVALID',
       cause: error
     })
   }
+}
+
+function tryParseJsonText(text: string): unknown {
+  if (text.length === 0) return null
+  try {
+    return JSON.parse(text) as unknown
+  } catch {
+    return null
+  }
+}
+
+function successData(value: unknown, routeId: string, httpStatus: number): unknown {
+  if (isSuccessEnvelope(value)) return value.data
+  throw new LensApiError({
+    message: 'The response is not a Lens SuccessEnvelope.',
+    httpStatus,
+    code: 'CLIENT_RESPONSE_INVALID',
+    details: { route_id: routeId }
+  })
 }
 
 function envelopeError(status: number, value: unknown): LensApiError {

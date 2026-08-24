@@ -2,7 +2,7 @@
 
 > 状态：已实现
 > 日期：2026-08-24
-> `lens-core` 合同基线：`9bcbbfc9c33a36eaab05269c09304c001a201c09`
+> `lens-core` 合同基线：`5c41aeb857f7a330c7eab3a60779dc90bf420f25`
 > 治理说明：本文描述当前 Harness-first 实现。HTTP Route、Schema、错误、SSE 和页面验收以 [frontend-api-requirements.md](./frontend-api-requirements.md) 为准。后端缺口和后续协作需求以 [backend-collaboration-requirements.md](./backend-collaboration-requirements.md) 为准。
 
 ## 1. 实现范围
@@ -14,7 +14,7 @@
 | 信息架构 | Harness-first；首屏是 New Task/Session 对话，左侧只显示 Workspace -> Task -> Session，控制中心为二级入口 |
 | Session 工作台 | Chat、Trace、Context、Agents、Runs、Calls 标签页；Chat 显示对话、流式输出、Run 状态、错误和 Composer；工具 Call、审批和用户输入位于 Calls/Trace |
 | Session 归属 | Agent/Subagent 只在 Session 的 `Agents` 标签页管理；Files 保持 Workspace 入口 |
-| 合同类型 | `packages/contracts-types` 保存来源 commit、96 个错误码、96 条已注册 Route 和关键 wire 类型 |
+| 合同类型 | `packages/contracts-types` 保存来源 commit、96 个错误码、108 条已注册 Route 和关键 wire 类型 |
 | HTTP/SSE | `packages/api-client` 是唯一 `fetch` 所有者 |
 | 状态 | `packages/domain` 保存连接、同步、事件、请求日志和流式 ring buffer |
 | UI | `packages/ui-core` 保存 Mantine Provider、Dashboard、领域操作页、会话工作台、设置和诊断组件 |
@@ -25,9 +25,11 @@ Tools 页面按 `kind=tool` 读取 Capability Catalog，并为每个工具提供
 
 Policy 页面选择一个 `policyPresets` 预设，按普通 Capability 行编辑 `read_only`、`workspace_write`、`external`、`ask` 或 `auto_approve`。空选择会删除该 Capability 的映射，因此不会把它提供给 LLM。`kind=command` 的 Capability 不进入普通策略表；它们在独立的 `slash_command_list` 区域提供 schema/描述，再由 `slash_command_run` 调用。
 
+New Task 页面通过 `CORE-15` 读取同一组命名 Policy preset，并把选择的 preset 名称提交到 `SES-02.policy_preset`。`read_only`、`workspace_write`、`external`、`ask` 和 `auto_approve` 是 preset 内的 Capability Policy value，不是可直接提交的 preset 名称。
+
 ## 2. Route 覆盖
 
-当前目标 Catalog 登记 96 条已在 `lens-core` 注册的显式 Route 和 1 条需求型 `MAINT-01`，共 97 条唯一 `method + path`。Fastify 派生 HEAD 不是业务能力。
+当前目标 Catalog 登记 108 条已在 `lens-core` 注册的显式 Route 和 1 条需求型 `MAINT-01`，共 109 条唯一 `method + path`。Fastify 派生 HEAD 不是业务能力。
 
 - 已注册 Route 的领域入口分布在 Harness 主路径、`Operations*.tsx`、Settings 页面、Workspace Direct Call 工作台、同步控制器和 API client。
 - APIs 页的 Reference 显示每条 Route 的 availability；按领域的 Route Console 可执行剩余低频或调试调用。
@@ -89,4 +91,4 @@ pnpm run dev
 
 本轮 Harness-first 实现已通过上述门禁；真实服务已启动并验证 health、Task/Agent/Message 创建、失败 Run、Run timeline、Context 读取和 Session Chat。默认 OpenAI Provider 缺少 API key 时，`lens-core` 在异步执行路径抛出 `MODEL_STREAM_FAILED` 并退出；重启后的 Recovery 保留失败 Run。该环境没有活动 Step，因此 `CORE-04`、成功 Assistant 回复和工具审批流仍待可用 Provider 的浏览器验证。
 
-真实 `lens-core@9bcbbfc9c33a36eaab05269c09304c001a201c09` 的 HTTP/SSE、Pair、Config CAS、Provider 调用、Artifact Range、长时间重连和高频流式负载仍待完整运行验证。本轮浏览器回归覆盖 PairGate、New Task、Settings、Workspace 和失败 Session；Session/Run/Call 成功路径仍待可用 Provider 验证。测试清理中的 `TASK-08` 返回 `500 INTERNAL_ERROR`，测试 Task 已归档但未物理清理。`MAINT-01` 后端采用、请求确认、并发跳过、审计日志和无敏感路径响应也待运行验证。
+真实 `lens-core@5c41aeb857f7a330c7eab3a60779dc90bf420f25` 的 HTTP/SSE、Pair、Config CAS、Provider 调用、Artifact Range、长时间重连和高频流式负载仍待完整运行验证。本轮静态门禁覆盖新增客户端合同；Session/Run/Call 成功路径、Artifact metadata、OpenAPI、metrics 和 traces 仍待真实服务验证。`MAINT-01` 后端采用、请求确认、并发跳过、审计日志和无敏感路径响应也待运行验证。

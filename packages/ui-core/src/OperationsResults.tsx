@@ -1,12 +1,13 @@
 import type { LensApiClient } from '@lens/api-client'
-import type { AgentDetail, BatchReadResponse, ResultDocument } from '@lens/contracts-types'
-import { Button, Input, Textarea } from '@mantine/core'
+import type { AgentDetail, ArtifactMetadata, BatchReadResponse, Page, ResultDocument } from '@lens/contracts-types'
+import { Badge, Button, Input, NativeSelect, Textarea, UnstyledButton } from '@mantine/core'
 import { Download, Inbox } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Disclosure, EmptyState } from './presentation.js'
 import {
   compactId,
   downloadArtifact,
+  fieldText,
   normalizeError,
   parseIdList,
   QueryCard,
@@ -19,6 +20,11 @@ export function OperationsResults({ client }: { readonly client: LensApiClient }
   const [resultId, setResultId] = useState('')
   const [includeAgentId, setIncludeAgentId] = useState('')
   const [batchText, setBatchText] = useState('')
+  const [artifactTaskId, setArtifactTaskId] = useState('')
+  const [artifactAgentId, setArtifactAgentId] = useState('')
+  const [artifactMediaType, setArtifactMediaType] = useState('')
+  const [artifactOwnership, setArtifactOwnership] = useState<'all' | 'owned' | 'direct'>('all')
+  const [selectedArtifactId, setSelectedArtifactId] = useState('')
   const detailQuery = useOperationQuery<ResultDocument>(
     client, 'RES-01', { result_id: resultId.trim() }, {}, resultId.trim().length > 0
   )
@@ -27,6 +33,31 @@ export function OperationsResults({ client }: { readonly client: LensApiClient }
   )
   const action = useOperationMutation(client)
   const batchIds = parseIdList(batchText)
+  const artifactsQuery = useOperationQuery<Page<ArtifactMetadata>>(
+    client,
+    'CORE-31',
+    {},
+    {
+      limit: 100,
+      ownership: artifactOwnership,
+      ...(artifactTaskId.trim().length === 0 ? {} : { task_id: artifactTaskId.trim() }),
+      ...(artifactAgentId.trim().length === 0 ? {} : { agent_id: artifactAgentId.trim() }),
+      ...(artifactMediaType.trim().length === 0 ? {} : { media_type: artifactMediaType.trim() })
+    }
+  )
+  const metadataQuery = useOperationQuery<ArtifactMetadata>(
+    client,
+    'CORE-32',
+    { artifact_id: selectedArtifactId.trim() },
+    {},
+    selectedArtifactId.trim().length > 0
+  )
+  const artifacts = artifactsQuery.data?.data.items ?? []
+
+  useEffect(() => {
+    if (selectedArtifactId.length > 0 && artifacts.some((artifact) => artifact.artifact_id === selectedArtifactId)) return
+    setSelectedArtifactId(artifacts[0]?.artifact_id ?? '')
+  }, [artifacts, selectedArtifactId])
 
   return (
     <div className="operations-panel">
@@ -96,6 +127,56 @@ export function OperationsResults({ client }: { readonly client: LensApiClient }
           </div>
         </section>
       )}
+
+      <section className="operation-card operation-card--wide">
+        <header>
+          <div><h3><Inbox size={15} /> Artifact metadata</h3><p>CORE-31 lists safe metadata. CORE-32 never exposes a filesystem path.</p></div>
+          <Badge color="blue" variant="light">{artifacts.length} records</Badge>
+        </header>
+        <div className="inline-form artifact-filter-form">
+          <label><span>Task ID</span><Input onChange={(event) => setArtifactTaskId(event.target.value)} placeholder="Optional Task ID" value={artifactTaskId} /></label>
+          <label><span>Agent ID</span><Input onChange={(event) => setArtifactAgentId(event.target.value)} placeholder="Optional Agent ID" value={artifactAgentId} /></label>
+          <label><span>Media type</span><Input onChange={(event) => setArtifactMediaType(event.target.value)} placeholder="image/png" value={artifactMediaType} /></label>
+          <label><span>Ownership</span>
+            <NativeSelect onChange={(event) => setArtifactOwnership(event.target.value as typeof artifactOwnership)} value={artifactOwnership}>
+              <option value="all">all</option><option value="owned">owned</option><option value="direct">direct</option>
+            </NativeSelect>
+          </label>
+        </div>
+        {artifactsQuery.error !== null && <ErrorDetail error={normalizeError(artifactsQuery.error)} />}
+        {!artifactsQuery.isPending && artifacts.length === 0 && <EmptyState>No Artifacts match these filters.</EmptyState>}
+        {artifacts.length > 0 && (
+          <ul className="artifact-metadata-list">
+            {artifacts.map((artifact) => (
+              <li className={artifact.artifact_id === selectedArtifactId ? 'artifact-metadata-row is-active' : 'artifact-metadata-row'} key={artifact.artifact_id}>
+                <UnstyledButton onClick={() => setSelectedArtifactId(artifact.artifact_id)} type="button">
+                  <strong>{compactId(artifact.artifact_id)}</strong>
+                  <span>{artifact.media_type}</span>
+                  <span>{formatBytes(artifact.byte_length)}</span>
+                  <time>{new Date(artifact.created_at).toLocaleString()}</time>
+                </UnstyledButton>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <QueryCard query={metadataQuery} subtitle={selectedArtifactId.length === 0 ? 'Select an Artifact.' : compactId(selectedArtifactId)} title="Artifact detail">
+        {(artifact) => (
+          <>
+            <dl className="fact-grid">
+              <Fact label="SHA-256" value={artifact.sha256} />
+              <Fact label="Bytes" value={formatBytes(artifact.byte_length)} />
+              <Fact label="Media type" value={artifact.media_type} />
+              <Fact label="Producer Call" value={compactId(fieldText(artifact.producer_call_id) || '—')} />
+              <Fact label="Task" value={compactId(fieldText(artifact.task_id) || '—')} />
+              <Fact label="Session" value={compactId(fieldText(artifact.session_id) || '—')} />
+              <Fact label="Agent" value={compactId(fieldText(artifact.agent_id) || '—')} />
+            </dl>
+            <Button leftSection={<Download size={14} />} onClick={() => void downloadArtifact(client, artifact.artifact_id)} type="button">Download Artifact</Button>
+          </>
+        )}
+      </QueryCard>
       {action.error !== null && <ErrorDetail error={normalizeError(action.error)} />}
     </div>
   )
@@ -117,4 +198,10 @@ function ResultBatch({ client, ids }: { readonly client: LensApiClient; readonly
 
 function Fact({ label, value }: { readonly label: string; readonly value: string }) {
   return <div><dt>{label}</dt><dd>{value}</dd></div>
+}
+
+function formatBytes(value: number): string {
+  if (value < 1024) return `${value} B`
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KiB`
+  return `${(value / (1024 * 1024)).toFixed(1)} MiB`
 }

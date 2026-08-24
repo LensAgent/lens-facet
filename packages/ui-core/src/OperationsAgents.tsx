@@ -1,15 +1,19 @@
-import type { LensApiClient } from '@lens/api-client'
+import type { ApiResponse, LensApiClient } from '@lens/api-client'
 import type {
   AgentDetail,
   AgentSummary,
   CapabilityAssignmentSummary,
+  ConfigOptions,
   LoadedCapabilitySummary,
+  MessageDocument,
   Page,
+  PendingMessageSummary,
   RunSummary,
   WireRecord
 } from '@lens/contracts-types'
-import { Button, Input, NativeSelect, Textarea } from '@mantine/core'
-import { Ban, Bot, Plus, RotateCcw, Send, Share2 } from 'lucide-react'
+import { ActionIcon, Button, Input, NativeSelect, Textarea, Tooltip, UnstyledButton } from '@mantine/core'
+import { ArrowDown, ArrowUp, Ban, Bot, Pencil, Plus, RotateCcw, Save, Send, Share2, Trash2 } from 'lucide-react'
+import type { UseQueryResult } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { EmptyState } from './presentation.js'
 import {
@@ -57,6 +61,10 @@ export function OperationsAgents({
   )
   const loadedQuery = useOperationQuery<Page<LoadedCapabilitySummary>>(
     client, 'AG-05', { agent_id: activeAgentId }, { limit: 100, view: 'loaded' }, activeAgentId.length > 0
+  )
+  const configOptionsQuery = useOperationQuery<ConfigOptions>(client, 'CORE-15', {}, {}, activeAgentId.length > 0)
+  const pendingQuery = useOperationQuery<Page<PendingMessageSummary>>(
+    client, 'CORE-26', { agent_id: activeAgentId }, { limit: 100 }, activeAgentId.length > 0
   )
   const action = useOperationMutation(client)
 
@@ -123,6 +131,15 @@ export function OperationsAgents({
           )}
         </QueryCard>
 
+        {agentQuery.data !== undefined && (
+          <AgentEditor
+            agent={agentQuery.data.data.agent}
+            active={agentQuery.data.data.active_run !== null}
+            client={client}
+            options={configOptionsQuery.data?.data}
+          />
+        )}
+
         <QueryCard query={runsQuery} subtitle={selectedRun === null ? undefined : `${selectedRun.status} · ${compactId(selectedRun.run_id)}`} title="Runs">
           {() => (
             <SelectionList
@@ -145,9 +162,109 @@ export function OperationsAgents({
           assigned={assignedQuery.data?.data.items ?? []}
           loadedIds={new Set((loadedQuery.data?.data.items ?? []).map((item) => item.capability_id))}
         />
+        <PendingMessageQueue
+          agentId={activeAgentId}
+          client={client}
+          pendingRevision={agentQuery.data?.data.session.pending_revision ?? null}
+          query={pendingQuery}
+        />
         <PendingMessageLookup client={client} />
       </div>
     </ResizableSplit>
+  )
+}
+
+function AgentEditor({
+  active,
+  agent,
+  client,
+  options
+}: {
+  readonly active: boolean
+  readonly agent: AgentSummary
+  readonly client: LensApiClient
+  readonly options: ConfigOptions | undefined
+}) {
+  const [name, setName] = useState(agent.name)
+  const [modelReference, setModelReference] = useState(agent.model_reference)
+  const [reasoningEffort, setReasoningEffort] = useState(agent.model_reasoning_effort)
+  const [policyPreset, setPolicyPreset] = useState(agent.policy_preset)
+  const mutation = useOperationMutation(client)
+
+  useEffect(() => {
+    setName(agent.name)
+    setModelReference(agent.model_reference)
+    setReasoningEffort(agent.model_reasoning_effort)
+    setPolicyPreset(agent.policy_preset)
+  }, [agent.agent_id, agent.revision])
+
+  const modelOptions = uniqueOptions([
+    agent.model_reference,
+    ...(options?.models.map((model) => model.model_reference) ?? [])
+  ])
+  const selectedModel = options?.models.find((model) => model.model_reference === modelReference)
+  const reasoningOptions = uniqueOptions([
+    agent.model_reasoning_effort,
+    ...(selectedModel?.allowed_reasoning_efforts ?? [])
+  ])
+  const policyOptions = uniqueOptions([
+    agent.policy_preset,
+    ...(options?.policy_presets.map((preset) => preset.name) ?? [])
+  ])
+
+  return (
+    <section className="operation-card operation-card--wide">
+      <header>
+        <div>
+          <h3><Pencil size={15} /> Agent metadata</h3>
+          <p>{active ? 'The Agent is busy. Metadata changes are available when its Run is terminal.' : 'CORE-25 updates metadata with Agent revision CAS.'}</p>
+        </div>
+        {active && <span className="operation-status operation-status--warning">busy</span>}
+      </header>
+      <form className="inline-form" onSubmit={(event) => {
+        event.preventDefault()
+        const nextName = name.trim()
+        if (active || mutation.isPending || nextName.length === 0) return
+        mutation.mutate({
+          routeId: 'CORE-25',
+          path: { agent_id: agent.agent_id },
+          body: {
+            expected_revision: agent.revision,
+            name: nextName,
+            model_reference: modelReference,
+            model_reasoning_effort: reasoningEffort,
+            policy_preset: policyPreset
+          }
+        })
+      }}>
+        <label><span>Name</span><Input disabled={active} onChange={(event) => setName(event.target.value)} required value={name} /></label>
+        <label><span>Model reference</span>
+          <NativeSelect disabled={active} onChange={(event) => {
+            const nextModelReference = event.target.value
+            setModelReference(nextModelReference)
+            const nextModel = options?.models.find((model) => model.model_reference === nextModelReference)
+            if (nextModel !== undefined) setReasoningEffort(nextModel.default_reasoning_effort)
+          }} value={modelReference}>
+            {modelOptions.map((value) => <option key={value} value={value}>{value}</option>)}
+          </NativeSelect>
+        </label>
+        <label><span>Reasoning effort</span>
+          <NativeSelect disabled={active} onChange={(event) => setReasoningEffort(event.target.value)} value={reasoningEffort}>
+            {reasoningOptions.map((value) => <option key={value} value={value}>{value}</option>)}
+          </NativeSelect>
+        </label>
+        <label><span>Policy preset</span>
+          <NativeSelect disabled={active} onChange={(event) => setPolicyPreset(event.target.value)} value={policyPreset}>
+            {policyOptions.map((value) => <option key={value} value={value}>{value}</option>)}
+          </NativeSelect>
+        </label>
+        <div className="action-row">
+          <Button disabled={active || mutation.isPending || name.trim().length === 0} leftSection={<Save size={14} />} type="submit">Save metadata</Button>
+          <span className="settings-note">Revision {agent.revision}</span>
+        </div>
+      </form>
+      {mutation.error !== null && <ErrorDetail error={normalizeError(mutation.error)} />}
+    </section>
   )
 }
 
@@ -274,6 +391,137 @@ function CapabilityControl({
   )
 }
 
+function PendingMessageQueue({
+  agentId,
+  client,
+  pendingRevision,
+  query
+}: {
+  readonly agentId: string
+  readonly client: LensApiClient
+  readonly pendingRevision: number | null
+  readonly query: UseQueryResult<ApiResponse<Page<PendingMessageSummary>>, Error>
+}) {
+  const items = query.data?.data.items ?? []
+  const [selectedId, setSelectedId] = useState('')
+  const selected = items.find((item) => item.pending_message_id === selectedId) ?? items[0] ?? null
+  const messageQuery = useOperationQuery<MessageDocument>(
+    client,
+    'MSG-01',
+    { message_id: selected?.message_id ?? '' },
+    {},
+    selected !== null
+  )
+  const [text, setText] = useState('')
+  const action = useOperationMutation(client)
+
+  useEffect(() => {
+    if (selected !== null && selected.pending_message_id !== selectedId) setSelectedId(selected.pending_message_id)
+  }, [selected, selectedId])
+  useEffect(() => {
+    const message = messageQuery.data?.data
+    if (message !== undefined) setText(message.body_text)
+  }, [messageQuery.data?.data.message_id, messageQuery.data?.data.revision])
+
+  const canReorder = pendingRevision !== null && query.data?.data.next_cursor === null
+  const move = (index: number, offset: -1 | 1): void => {
+    if (!canReorder || pendingRevision === null) return
+    const next = items.map((item) => item.pending_message_id)
+    const target = index + offset
+    if (target < 0 || target >= next.length) return
+    const current = next[index]
+    const replacement = next[target]
+    if (current === undefined || replacement === undefined) return
+    next[index] = replacement
+    next[target] = current
+    action.mutate({
+      routeId: 'CORE-29',
+      path: { agent_id: agentId },
+      body: { expected_pending_revision: pendingRevision, ordered_pending_message_ids: next }
+    })
+  }
+
+  return (
+    <section className="operation-card operation-card--wide">
+      <header>
+        <div>
+          <h3><ArrowDown size={15} /> Pending Message queue</h3>
+          <p>CORE-26..29 manage FIFO messages before they enter Full Context. Collection revision {pendingRevision ?? '—'}.</p>
+        </div>
+        <span className="operation-status operation-status--info">{items.length} queued</span>
+      </header>
+      {query.isPending && <p className="settings-note">Loading Pending Messages...</p>}
+      {query.error !== null && <ErrorDetail error={normalizeError(query.error)} />}
+      {!query.isPending && items.length === 0 && <EmptyState>No Pending Messages for this Agent.</EmptyState>}
+      {items.length > 0 && (
+        <div className="pending-message-queue">
+          <ol className="pending-message-list">
+            {items.map((item, index) => (
+              <li className={item.pending_message_id === selected?.pending_message_id ? 'pending-message-row is-active' : 'pending-message-row'} key={item.pending_message_id}>
+                <UnstyledButton className="pending-message-row__select" onClick={() => setSelectedId(item.pending_message_id)} type="button">
+                  <strong>#{item.pending_seq}</strong>
+                  <span>{compactId(item.pending_message_id)}</span>
+                  <code>{compactId(item.message_id)}</code>
+                </UnstyledButton>
+                <div className="pending-message-row__actions">
+                  <Tooltip label="Move earlier">
+                    <ActionIcon aria-label="Move Pending Message earlier" disabled={!canReorder || index === 0 || action.isPending} onClick={() => move(index, -1)} variant="subtle">
+                      <ArrowUp size={14} />
+                    </ActionIcon>
+                  </Tooltip>
+                  <Tooltip label="Move later">
+                    <ActionIcon aria-label="Move Pending Message later" disabled={!canReorder || index === items.length - 1 || action.isPending} onClick={() => move(index, 1)} variant="subtle">
+                      <ArrowDown size={14} />
+                    </ActionIcon>
+                  </Tooltip>
+                  <Tooltip label="Cancel Pending Message">
+                    <ActionIcon aria-label="Cancel Pending Message" color="red" disabled={action.isPending} onClick={() => action.mutate({
+                      routeId: 'CORE-28',
+                      path: { pending_message_id: item.pending_message_id },
+                      query: { expected_revision: String(item.revision) }
+                    })} variant="subtle">
+                      <Trash2 size={14} />
+                    </ActionIcon>
+                  </Tooltip>
+                </div>
+              </li>
+            ))}
+          </ol>
+          {query.data?.data.next_cursor !== null && <p className="settings-note">This page is not complete, so reordering is disabled. Use the API Console with the opaque cursor to inspect later items.</p>}
+        </div>
+      )}
+      {selected !== null && (
+        <div className="pending-message-editor">
+          <div className="pending-message-editor__heading">
+            <div><strong>Edit user Pending Message</strong><span>{compactId(selected.pending_message_id)}</span></div>
+            <span>Object revision {selected.revision}</span>
+          </div>
+          {messageQuery.isPending && <p className="settings-note">Loading message body...</p>}
+          {messageQuery.error !== null && <ErrorDetail error={normalizeError(messageQuery.error)} />}
+          {messageQuery.data !== undefined && (
+            <form className="inline-form" onSubmit={(event) => {
+              event.preventDefault()
+              if (messageQuery.data?.data.origin !== 'user' || action.isPending || text.trim().length === 0) return
+              action.mutate({
+                routeId: 'CORE-27',
+                path: { pending_message_id: selected.pending_message_id },
+                body: { text, expected_revision: selected.revision }
+              })
+            }}>
+              <label><span>Message text</span><Textarea disabled={messageQuery.data.data.origin !== 'user'} minRows={3} onChange={(event) => setText(event.target.value)} value={text} /></label>
+              <div className="action-row">
+                <Button disabled={action.isPending || messageQuery.data.data.origin !== 'user' || text.trim().length === 0} leftSection={<Save size={14} />} type="submit">Save message</Button>
+                {messageQuery.data.data.origin !== 'user' && <span className="settings-note">Only user-origin Pending Messages can be edited.</span>}
+              </div>
+            </form>
+          )}
+        </div>
+      )}
+      {action.error !== null && <ErrorDetail error={normalizeError(action.error)} />}
+    </section>
+  )
+}
+
 function PendingMessageLookup({ client }: { readonly client: LensApiClient }) {
   const [id, setId] = useState('')
   const query = useOperationQuery<WireRecord>(client, 'MSG-02', { pending_message_id: id.trim() }, {}, id.trim().length > 0)
@@ -294,4 +542,8 @@ function PendingMessageLookup({ client }: { readonly client: LensApiClient }) {
 
 function Fact({ label, value }: { readonly label: string; readonly value: string }) {
   return <div><dt>{label}</dt><dd>{value}</dd></div>
+}
+
+function uniqueOptions(values: readonly (string | null)[]): readonly string[] {
+  return [...new Set(values.filter((value): value is string => value !== null && value.length > 0))]
 }

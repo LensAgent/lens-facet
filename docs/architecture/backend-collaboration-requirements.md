@@ -4,7 +4,7 @@
 >
 > 日期：2026-08-24
 >
-> 当前后端基线：`lens-core@9bcbbfc9c33a36eaab05269c09304c001a201c09`
+> 当前后端基线：`lens-core@5c41aeb857f7a330c7eab3a60779dc90bf420f25`
 >
 > 适用范围：`lens-facet` WebUI、GUI、TUI 与 `lens-core` 的资源模型、HTTP、SSE、数据、权限、运行时和平台协作。
 
@@ -167,7 +167,7 @@ Workspace 和 Session Route 已可用。旧 Task/Agent Route 仍作为兼容适�
 
 ## 4. 已采用的后端合同覆盖
 
-当前 facet 目标 Catalog 包含 96 条已在 `lens-core@9bcbbfc9c33a36eaab05269c09304c001a201c09` 注册的显式 Route，以及 1 条待后端采用的 `MAINT-01`。Fastify 派生 `HEAD` 不计入业务能力。
+当前 facet 目标 Catalog 包含 108 条已在 `lens-core@5c41aeb857f7a330c7eab3a60779dc90bf420f25` 注册的显式 Route，以及 1 条待后端采用的 `MAINT-01`。Fastify 派生 `HEAD` 不计入业务能力。
 
 | 领域 | Route 范围 | 数量 | 后端协作重点 |
 |---|---|---:|---|
@@ -176,14 +176,14 @@ Workspace 和 Session Route 已可用。旧 Task/Agent Route 仍作为兼容适�
 | Config | `CFG-01`、`CFG-03`、`CORE-15` | 3 | 配置读取、校验、CAS 写入、热加载和结构化选择项。 |
 | Capability | `CAP-01`、`CORE-13` 至 `CORE-14` | 3 | Catalog、Assignment detail、Schema 和安全 Adapter 元数据。 |
 | Workspace | `WS-01` 至 `WS-08` | 8 | Workspace 归属、Task 列表、创建、名称 CAS、归档和恢复。 |
-| Task | `TASK-01` 至 `TASK-08` | 8 | 列表、创建、Agent、归档、恢复和清理。 |
-| Session | `SES-01` 至 `SES-09` | 9 | Session 列表、创建、详情、Snapshot、Agent Tree、归档和恢复。 |
-| Agent/Message | `AG-01` 至 `AG-08`、`MSG-01` 至 `MSG-02`、`CORE-10` 至 `CORE-12` | 13 | Agent 详情、消息、取消、重试、Capability assignment、Subagent 创建、单播和广播。 |
+| Task | `TASK-01` 至 `TASK-08`、`CORE-24` | 9 | 列表、创建、metadata CAS、Agent、归档、恢复和清理。 |
+| Session | `SES-01` 至 `SES-09`、`CORE-30` | 10 | Session 列表、创建、详情、Snapshot、聚合 Message timeline、Agent Tree、归档和恢复。 |
+| Agent/Message | `AG-01` 至 `AG-08`、`MSG-01` 至 `MSG-02`、`CORE-10` 至 `CORE-12`、`CORE-25` 至 `CORE-29` | 18 | Agent metadata CAS、消息、PendingMessage 队列、取消、重试、Capability assignment、Subagent 创建、单播和广播。 |
 | History | `HIST-01` 至 `HIST-07`、`CORE-02` 至 `CORE-04`、`CORE-09`、`CORE-18` | 12 | Run、Step、Attempt、Partition、Goal、Timeline 和输出快照。 |
 | Context | `CTX-01` 至 `CTX-14`、`CORE-01`、`CORE-16` 至 `CORE-17` | 17 | Context、Override、Preview、Projection、Compaction、Fork 和 TurnGroup。 |
-| Call/Result/Artifact | `CALL-01` 至 `CALL-07`、`RES-01` 至 `RES-02`、`ART-01` | 10 | Tool Call、审批、结构化输入、Result、Artifact 和 Range。 |
+| Call/Result/Artifact | `CALL-01` 至 `CALL-07`、`RES-01` 至 `RES-02`、`ART-01`、`CORE-31` 至 `CORE-32` | 12 | Tool Call、审批、结构化输入、Result、Artifact metadata 和 Range。 |
 | Batch read | `CORE-05` 至 `CORE-08` | 4 | 有界批量读取、请求顺序、missing IDs 和统一 state revision。 |
-| Runtime diagnostics | `CORE-19` 至 `CORE-23` | 5 | 只读运行摘要、存储统计、结构化日志和 AgentOps 分页。 |
+| Runtime diagnostics | `CORE-19` 至 `CORE-23`、`CORE-33` 至 `CORE-35` | 8 | 只读运行摘要、存储统计、结构化日志、AgentOps、OpenAPI、Prometheus metrics 和 HTTP traces。 |
 | Maintenance | `MAINT-01` | 1 | 显式执行一次维护周期；当前仍为 required Route。 |
 
 后端每次增加或修改 Route 时，必须同步以下内容：
@@ -300,7 +300,7 @@ SSE 不依赖 replay。`Last-Event-ID` 可以校验，但不能让客户端假�
 
 ### 7.3 Runtime、Recovery、Maintenance 和日志
 
-- `CORE-19` 至 `CORE-23` 返回有界、安全、可分页的运行摘要和日志记录。
+- `CORE-19` 至 `CORE-23`、`CORE-33` 至 `CORE-35` 返回有界、安全、可分页的运行摘要、日志、OpenAPI、Prometheus metrics 和 HTTP trace 记录。
 - Runtime diagnostics 必须包含 instance epoch、revision、digest、readiness blocker、pending restart 和 access contract。
 - Storage diagnostics 可以返回统计，不返回 SQLite 或 Artifact 本地路径。
 - Recovery、Worker、Provider Attempt、Direct Call 和 Server 中断必须保留 `outcome_unknown` 等状态的来源和时间。
@@ -318,7 +318,7 @@ SSE 不依赖 replay。`Last-Event-ID` 可以校验，但不能让客户端假�
 | FUT-03 | Recovery 与进程控制 | Recovery 状态、重试、shutdown、定时器和 Worker 控制的权限与审计 API。 |
 | FUT-04 | Task、Session、Agent 元数据编辑 | Rename、描述、标签、归档策略、显示顺序和 revision CAS。 |
 | FUT-05 | 派生运行视图 | Executive Snapshot、Agent IR、Prepared Model Attempt、Cache Plan 和 AgentOps 的有界读取或操作 API。 |
-| FUT-06 | Artifact 元数据与下载会话 | Artifact metadata、条件读取、multipart Range、下载会话、文件名和完整性校验合同。 |
+| FUT-06 | Artifact 下载会话扩展 | 条件读取、multipart Range、下载会话和文件名合同；`CORE-31`/`CORE-32` 已提供当前安全 Artifact metadata。 |
 | FUT-07 | Adapter、Plugin 和 Registry 生命周期 | 安装、更新、启用、禁用、版本兼容、Conformance Test、权限和回滚 API。 |
 | FUT-08 | Policy Runtime 控制 | Policy 版本、规则、模拟、回放、人工覆盖、审批和策略审计 API。 |
 | FUT-09 | Model、Mode 和 Provider Routing | Session/Agent 级模型切换、Mode、Policy preset、路由、Fallback、Provider 健康和成本摘要。 |
@@ -368,7 +368,7 @@ SSE 不依赖 replay。`Last-Event-ID` 可以校验，但不能让客户端假�
 - [ ] Session 级事件只失效相关 Query，不触发整个 Workspace 的无界刷新。
 - [ ] SSE 先订阅再读取 Snapshot。断线、gap、epoch、digest 和 `snapshot_required` 会触发完整重同步。
 - [ ] 网络不确定的写请求使用持久化 Idempotency-Key，revision 冲突不会静默覆盖。
-- [ ] 所有 96 条已注册 Route 有页面入口或受控 Route Console。`MAINT-01` 有 required 状态和明确错误展示。
+- [ ] 所有 108 条已注册 Route 有页面入口或受控 Route Console。`MAINT-01` 有 required 状态和明确错误展示。
 - [ ] 后续候选需求可以通过唯一需求 ID、合同、迁移和验收进入实现，不需要修改产品资源模型。
 - [ ] 未完成真实服务、Provider、TLS、平台或性能验证的结论保持“待运行验证”。
 
@@ -377,7 +377,7 @@ SSE 不依赖 replay。`Last-Event-ID` 可以校验，但不能让客户端假�
 当前代码能够证明以下合同快照：
 
 - `packages/api-client/src/routes.ts:75-94` 注册 `WS-01..WS-08` 和 `SES-01..SES-09`。
-- `packages/contracts-types/src/index.ts:1-11` 记录 `lens-core@9bcbbfc9c33a36eaab05269c09304c001a201c09`、96 条显式 Route、1 条 required Route 和 96 个错误码。
+- `packages/contracts-types/src/index.ts:1-11` 记录 `lens-core@5c41aeb857f7a330c7eab3a60779dc90bf420f25`、108 条显式 Route、1 条 required Route 和 96 个错误码。
 - `packages/contracts-types/src/index.ts:40-67` 定义 Workspace、WorkspaceDetail 和 Task 的归属字段。
 - `packages/contracts-types/src/index.ts:174-269` 定义 Session、SessionDetail、SessionSnapshot、SessionCreateResponse 和 SessionAgentCreateResponse。
 

@@ -1,11 +1,11 @@
 export const CONTRACT_METADATA = Object.freeze({
   source_repository: 'LensAgent/lens-core',
-  source_commit: '9bcbbfc9c33a36eaab05269c09304c001a201c09',
-  generated_at: '2026-08-23T00:00:00Z',
+  source_commit: '5c41aeb857f7a330c7eab3a60779dc90bf420f25',
+  generated_at: '2026-08-24T00:00:00Z',
   contract_version: 'frontend-http-v1',
-  explicit_route_count: 96,
+  explicit_route_count: 108,
   required_route_count: 1,
-  total_route_count: 97,
+  total_route_count: 109,
   error_code_count: 96
 })
 
@@ -64,18 +64,7 @@ export interface TaskSummary extends WireRecord {
   readonly updated_at: Rfc3339Utc
 }
 
-/**
- * Verified 2026-08-17 against `lens-core-u-xiaoqing` (`agentSummary()` in
- * `apps/server/src/modules/store/store.ts:6596-6609`). `model_reference`,
- * `model_reasoning_effort` and `policy_preset` are stored on the Agent at creation
- * time and are never editable afterward — there is no `PATCH`/`PUT` Route for an
- * Agent anywhere in the backend (confirmed: the only `app.patch`/`app.put`
- * registrations in the whole server are Config and Context item/override).
- * `context_strategy` and `provider_routing` are deliberately NOT here: they are not
- * per-Agent data at all (no such columns on the `agents` table); they are global
- * per-Role settings in `config/lens.jsonc` (`roles.<role>.contextStrategy` /
- * `providerRouting`), edited via the Config Route instead (see `SettingsModels.tsx`).
- */
+/** Agent metadata is editable through CORE-25 while the Agent has no active Run. */
 export interface AgentSummary extends WireRecord {
   readonly agent_id: Id
   readonly workspace_id: Id
@@ -157,6 +146,7 @@ export interface AgentSessionRuntimeSummary extends WireRecord {
   readonly context_revision: Revision
   readonly context_high_water: number
   readonly pending_seq_high_water: number
+  readonly pending_revision: Revision
   readonly work_context_revision: Revision | null
   readonly work_context_digest: Digest | null
   readonly request_context_frame_digest: Digest | null
@@ -192,12 +182,18 @@ export interface SessionDetail extends WireRecord {
   readonly state_revision: string
 }
 
+export interface SessionTimelineEntry extends MessageDocument {
+  readonly agent_name: string
+  readonly parent_agent_id: Id | null
+}
+
 export interface PendingMessageSummary extends WireRecord {
   readonly pending_message_id: Id
   readonly session_id: Id
   readonly message_id: Id
   readonly pending_seq: number
   readonly created_at: Rfc3339Utc
+  readonly revision: Revision
 }
 
 export interface StepRuntimeSummary extends WireRecord {
@@ -339,6 +335,17 @@ export interface EnqueueMessageResponse extends WireRecord {
   readonly message_id: Id
   readonly pending_seq: number
   readonly run_id: Id
+}
+
+export interface PendingMessageMutationResponse extends WireRecord {
+  readonly pending_revision: Revision
+  readonly pending_message: PendingMessageSummary
+  readonly message: MessageDocument
+}
+
+export interface PendingMessageReorderResponse extends WireRecord {
+  readonly pending_revision: Revision
+  readonly items: readonly PendingMessageSummary[]
 }
 
 /** `CTX-13` response `context` field. See `harness-level3/02a-http-route-schemas.md` §10 `ContextRevisionResponse`. */
@@ -599,6 +606,83 @@ export interface ResultDocument extends WireRecord {
   readonly truncated: boolean
   readonly created_at: Rfc3339Utc
 }
+
+export interface ArtifactMetadata extends WireRecord {
+  readonly artifact_id: Id
+  readonly producer_call_id: Id | null
+  readonly workspace_id: Id | null
+  readonly task_id: Id | null
+  readonly session_id: Id | null
+  readonly agent_id: Id | null
+  readonly sha256: Digest
+  readonly byte_length: number
+  readonly media_type: string
+  readonly created_at: Rfc3339Utc
+}
+
+export interface RuntimeRecordWindow<T> extends WireRecord {
+  readonly items: readonly T[]
+  readonly next_sequence: number | null
+  readonly has_more: boolean
+}
+
+export interface TraceRecord extends WireRecord {
+  readonly sequence: number
+  readonly trace_id: string
+  readonly span_id: string
+  readonly component: 'http'
+  readonly method: string
+  readonly route: string
+  readonly status: number
+  readonly started_at: Rfc3339Utc
+  readonly ended_at: Rfc3339Utc
+  readonly duration_ms: number
+  readonly error_code: string | null
+}
+
+export interface RuntimeDiagnostics extends WireRecord {
+  readonly instance_epoch: Id
+  readonly state_revision: string
+  readonly metadata_revision: string
+  readonly config_digest: Digest
+  readonly pair_digest: Digest
+  readonly runtime_contract_digest: Digest
+  readonly readiness: {
+    readonly status: 'ready' | 'blocked'
+    readonly blocker_code: string | null
+  }
+  readonly pending_restart: readonly string[]
+  readonly access_contract: Readonly<Record<string, unknown>>
+}
+
+export interface RuntimeOperations extends WireRecord {
+  readonly scheduler: Readonly<Record<string, unknown>>
+  readonly recovery: Readonly<Record<string, unknown>>
+  readonly active_attempt_ids: readonly Id[]
+  readonly active_call_ids: readonly Id[]
+  readonly unconfirmed_attempt_ids: readonly Id[]
+  readonly unconfirmed_call_ids: readonly Id[]
+  readonly maintenance: Readonly<Record<string, unknown>>
+}
+
+export interface RuntimeStorageStats extends WireRecord {
+  readonly database: {
+    readonly size_bytes: string
+    readonly entity_counts: Readonly<Record<string, string>>
+  }
+  readonly artifacts: {
+    readonly file_count: string
+    readonly referenced_count: string
+    readonly pending_count: string
+    readonly bytes: string
+  }
+  readonly retention: {
+    readonly purge_mode: string
+    readonly purge_archived_after_days: number | null
+  }
+}
+
+export type OpenApiDocument = Readonly<Record<string, unknown>>
 
 export const ERROR_CODES = [
   'CLIENT_ID_REQUIRED', 'CLIENT_ID_INVALID', 'CLIENT_UNVERIFIED', 'PAIR_FILE_INVALID',

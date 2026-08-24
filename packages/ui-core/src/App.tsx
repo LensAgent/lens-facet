@@ -23,12 +23,14 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Unplug,
+  Users,
   X
 } from 'lucide-react'
 import { useEffect, useState, type CSSProperties } from 'react'
 import { useStore } from 'zustand'
 import { ChatView } from './ChatView.js'
 import { OperationsApi } from './OperationsApi.js'
+import { OperationsAgents } from './OperationsAgents.js'
 import { OperationsCalls } from './OperationsCalls.js'
 import { OperationsContext } from './OperationsContext.js'
 import { OperationsDashboard } from './OperationsDashboard.js'
@@ -49,11 +51,12 @@ import { FacetThemeProvider } from './theme.js'
 
 type AppView =
   | 'new' | 'dashboard' | 'task' | 'tasks' | 'calls' | 'history' | 'context'
-  | 'results' | 'runtime' | 'api'
+  | 'agents' | 'results' | 'runtime' | 'api'
 
 const NAV_ITEMS: ReadonlyArray<{ readonly icon: typeof Activity; readonly id: AppView; readonly label: string }> = [
   { icon: LayoutDashboard, id: 'dashboard', label: 'Dashboard' },
   { icon: ListChecks, id: 'tasks', label: 'Tasks' },
+  { icon: Users, id: 'agents', label: 'Agents' },
   { icon: Activity, id: 'calls', label: 'Calls' },
   { icon: History, id: 'history', label: 'History' },
   { icon: Braces, id: 'context', label: 'Context' },
@@ -252,6 +255,7 @@ function AppContent({
             />
           )}
           {view === 'tasks' && <OperationsTasks client={client} defaultTaskId={selectedTaskId ?? ''} />}
+          {view === 'agents' && <OperationsAgents client={client} defaultTaskId={selectedTaskId ?? ''} />}
           {view === 'dashboard' && <OperationsDashboard client={client} onOpenTasks={(workspaceId, taskId) => openTask(workspaceId, taskId)} />}
           {view === 'calls' && <OperationsCalls client={client} />}
           {view === 'history' && <OperationsHistory client={client} />}

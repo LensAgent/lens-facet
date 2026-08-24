@@ -101,7 +101,7 @@ export function SettingsPolicy({ client }: { readonly client: LensApiClient }) {
       <div className="settings-subheading-row">
         <div>
           <h3>Policy presets</h3>
-          <p className="settings-note">Agent and Subagent Profiles reference a preset. Changes apply to later policy decisions.</p>
+          <p className="settings-note">Agent and Subagent Profiles reference a named preset. The five columns below are Policy values inside that preset, not preset names.</p>
         </div>
         <div className="settings-policy-add">
           <Input aria-label="New policy preset name" placeholder="New preset name" value={newPreset} onChange={(event) => setNewPreset(event.target.value)} />
