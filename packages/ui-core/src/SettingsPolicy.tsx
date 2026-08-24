@@ -37,6 +37,7 @@ export function SettingsPolicy({ client }: { readonly client: LensApiClient }) {
   const activeId = presets.some((preset) => preset.id === selectedId) ? selectedId : presets[0]?.id ?? null
   const activePreset = presets.find((preset) => preset.id === activeId)
   const capabilities = catalogQuery.data?.data.items ?? []
+  const policyCapabilities = capabilities.filter((capability) => capability.kind !== 'command')
   const commandCapabilities = capabilities.filter((capability) => capability.kind === 'command')
 
   useEffect(() => {
@@ -120,14 +121,14 @@ export function SettingsPolicy({ client }: { readonly client: LensApiClient }) {
                 <ActionIcon aria-label="Remove policy preset" color="red" variant="subtle" disabled={removePreset.isPending} onClick={() => removePreset.mutate(activePreset.id)}><Trash2 size={15} /></ActionIcon>
               </Tooltip>
             </header>
-            <p className="settings-note">Command capabilities stay visible in this policy table; their schema and description are exposed through the existing Capability catalog/detail contracts, and approved command calls are reached through <Code>slash_command_run</Code>.</p>
+            <p className="settings-note">Command capabilities are shown below in <Code>slash_command_list</Code>; they are invoked through <Code>slash_command_run</Code> instead of appearing as ordinary capability rows.</p>
             <Table.ScrollContainer minWidth={900}>
               <Table highlightOnHover striped>
                 <Table.Thead>
                   <tr><th>Capability</th><th>Kind</th>{POLICY_VALUES.map((value) => <th key={value}>{value}</th>)}</tr>
                 </Table.Thead>
                 <Table.Tbody>
-                  {capabilities.map((capability) => (
+                  {policyCapabilities.map((capability) => (
                     <PolicyRow
                       key={capability.capability_id}
                       capability={capability}

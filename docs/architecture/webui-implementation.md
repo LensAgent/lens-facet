@@ -23,7 +23,7 @@
 
 Tools 页面按 `kind=tool` 读取 Capability Catalog，并为每个工具提供 `eager`/`deferred` 选择。当前选择保存为浏览器本地偏好；它不会伪装成后端运行时配置，直到 `lens-core` 提供对应的配置覆盖合同。MCP 与 LSP 页面继续通过现有 `CFG-01`/`CFG-03` 配置文件 CAS 流程管理服务器。
 
-Policy 页面选择一个 `policyPresets` 预设，按 Capability 行编辑 `read_only`、`workspace_write`、`external`、`ask` 或 `auto_approve`。空选择会删除该 Capability 的映射，因此不会把它提供给 LLM。`kind=command` 的 Capability 保持在同一策略表中，并通过现有 Capability catalog/detail 合同提供 schema/描述，再由 `slash_command_list` 发现、由 `slash_command_run` 调用。
+Policy 页面选择一个 `policyPresets` 预设，按普通 Capability 行编辑 `read_only`、`workspace_write`、`external`、`ask` 或 `auto_approve`。空选择会删除该 Capability 的映射，因此不会把它提供给 LLM。`kind=command` 的 Capability 不进入普通策略表；它们在独立的 `slash_command_list` 区域提供 schema/描述，再由 `slash_command_run` 调用。
 
 ## 2. Route 覆盖
 
