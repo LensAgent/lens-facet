@@ -6,6 +6,7 @@ import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-
 import { Plus, Save, Trash2, UserRound } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { EmptyState, LoadingState } from './presentation.js'
+import { ResizableSplit } from './ResizableSplit.js'
 import { ErrorDetail } from './RouteRunner.js'
 
 const CONFIG_QUERY_KEY = ['lens-settings', 'config']
@@ -89,7 +90,7 @@ export function SettingsAgents({ client }: { readonly client: LensApiClient }) {
       {profiles.length === 0 && !adding ? (
         <EmptyState>No Agent Profiles are configured. The fixed Agent and Subagent defaults remain available.</EmptyState>
       ) : (
-        <div className="settings-profile-layout">
+        <ResizableSplit className="settings-profile-layout" initialSize={224} minSize={176} maxSize={360} storageKey="settings-agent-profiles-v2">
           <aside className="settings-provider-list" aria-label="Agent Profiles">
             <div className="settings-subheading-row"><h3>Profiles</h3><Badge variant="light">{profiles.length}</Badge></div>
             {profiles.map((profile) => (
@@ -100,7 +101,7 @@ export function SettingsAgents({ client }: { readonly client: LensApiClient }) {
             ))}
           </aside>
           {active !== undefined && <AgentProfileEditor client={client} document={document} profile={active} options={options} onSaved={() => undefined} />}
-        </div>
+        </ResizableSplit>
       )}
     </div>
   )

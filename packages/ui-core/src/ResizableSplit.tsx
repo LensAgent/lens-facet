@@ -39,7 +39,7 @@ export function useResizableSize({
   const bounds = { min: Math.min(minSize, maxSize), max: Math.max(minSize, maxSize) }
   const [size, setSize] = useState(() => readStoredSize(storageKey, initialSize, bounds.min, bounds.max))
   const sizeRef = useRef(size)
-  const dragRef = useRef<{ readonly pointerId: number; readonly startPoint: number; readonly startSize: number } | null>(null)
+  const dragRef = useRef<{ readonly pointerId: number; readonly startPoint: number; readonly startSize: number; readonly captureTarget: HTMLButtonElement } | null>(null)
 
   const clampSize = useCallback((value: number): number => Math.round(Math.min(bounds.max, Math.max(bounds.min, value))), [bounds.max, bounds.min])
   const updateSize = useCallback((value: number, persist: boolean): void => {
@@ -49,14 +49,29 @@ export function useResizableSize({
     if (persist) writeStoredSize(storageKey, next)
   }, [clampSize, storageKey])
 
+  const finishDrag = useCallback((pointerId: number): void => {
+    const drag = dragRef.current
+    if (drag === null || drag.pointerId !== pointerId) return
+    dragRef.current = null
+    if (drag.captureTarget.hasPointerCapture(pointerId)) drag.captureTarget.releasePointerCapture(pointerId)
+    writeStoredSize(storageKey, sizeRef.current)
+    document.body.classList.remove('is-resizing-panel')
+    document.body.classList.remove(`is-resizing-panel-${direction}`)
+  }, [direction, storageKey])
+
   const onPointerDown = useCallback((event: ReactPointerEvent<HTMLButtonElement>): void => {
     if (event.button !== 0) return
     dragRef.current = {
       pointerId: event.pointerId,
       startPoint: direction === 'horizontal' ? event.clientX : event.clientY,
-      startSize: sizeRef.current
+      startSize: sizeRef.current,
+      captureTarget: event.currentTarget
     }
-    event.currentTarget.setPointerCapture(event.pointerId)
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId)
+    } catch {
+      // The document listeners below still support environments without pointer capture.
+    }
     document.body.classList.add('is-resizing-panel')
     document.body.classList.add(`is-resizing-panel-${direction}`)
   }, [direction])
@@ -69,14 +84,8 @@ export function useResizableSize({
   }, [direction, updateSize])
 
   const finishPointer = useCallback((event: ReactPointerEvent<HTMLButtonElement>): void => {
-    const drag = dragRef.current
-    if (drag === null || drag.pointerId !== event.pointerId) return
-    dragRef.current = null
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
-    writeStoredSize(storageKey, sizeRef.current)
-    document.body.classList.remove('is-resizing-panel')
-    document.body.classList.remove(`is-resizing-panel-${direction}`)
-  }, [direction, storageKey])
+    finishDrag(event.pointerId)
+  }, [finishDrag])
 
   const onKeyDown = useCallback((event: ReactKeyboardEvent<HTMLButtonElement>): void => {
     const decrease = direction === 'horizontal' ? event.key === 'ArrowLeft' : event.key === 'ArrowUp'
@@ -96,11 +105,25 @@ export function useResizableSize({
   const onDoubleClick = useCallback((): void => updateSize(initialSize, true), [initialSize, updateSize])
 
   useEffect(() => {
+    const onDocumentPointerMove = (event: PointerEvent): void => {
+      const drag = dragRef.current
+      if (drag === null || drag.pointerId !== event.pointerId) return
+      const point = direction === 'horizontal' ? event.clientX : event.clientY
+      updateSize(drag.startSize + point - drag.startPoint, false)
+    }
+    const onDocumentPointerEnd = (event: PointerEvent): void => finishDrag(event.pointerId)
+    window.addEventListener('pointermove', onDocumentPointerMove)
+    window.addEventListener('pointerup', onDocumentPointerEnd)
+    window.addEventListener('pointercancel', onDocumentPointerEnd)
     return () => {
+      window.removeEventListener('pointermove', onDocumentPointerMove)
+      window.removeEventListener('pointerup', onDocumentPointerEnd)
+      window.removeEventListener('pointercancel', onDocumentPointerEnd)
+      if (dragRef.current !== null) finishDrag(dragRef.current.pointerId)
       document.body.classList.remove('is-resizing-panel')
       document.body.classList.remove('is-resizing-panel-horizontal', 'is-resizing-panel-vertical')
     }
-  }, [])
+  }, [direction, finishDrag, updateSize])
 
   return {
     size,
@@ -136,7 +159,9 @@ export function ResizeHandle({ direction, className, label = 'Resize panel', ...
       role="separator"
       title={label}
       type="button"
-    />
+    >
+      <span aria-hidden="true" className="resizable-split__handle-line" />
+    </button>
   )
 }
 

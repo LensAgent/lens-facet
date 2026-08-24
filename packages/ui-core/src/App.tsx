@@ -132,13 +132,20 @@ function AppContent({
     return () => sync.stop()
   }, [sync])
 
+  const mainViewKey = `${view}:${selectedTaskId ?? ''}:${selectedSessionId ?? ''}`
+
   return (
     <AppShell
       className="app-shell"
       layout="alt"
+      mode="static"
       navbar={{ width: sidebarResize.size, breakpoint: '52rem', collapsed: { mobile: !sidebarOpen } }}
       padding={0}
-      style={{ '--facet-sidebar-width': `${sidebarResize.size}px` } as CSSProperties}
+      style={{
+        '--facet-sidebar-width': `${sidebarResize.size}px`,
+        '--facet-sidebar-min-width': `${sidebarResize.minSize}px`,
+        '--facet-main-min-width': '28rem'
+      } as CSSProperties}
     >
       <Tooltip label="Open navigation">
         <Burger className="facet-mobile-menu" aria-label="Open navigation" onClick={() => setSidebarOpen(true)} opened={sidebarOpen} />
@@ -216,41 +223,43 @@ function AppContent({
 
       <AppShell.Main className="session-main">
         <ConnectionBanner resetIdentity={resetIdentity} sync={sync} />
-        {view !== 'new' && view !== 'task' && <ControlCenterHeader onBack={() => navigate(selectedTaskId === null ? 'new' : 'task')} />}
-        {view === 'new' && (
-          <SessionComposer
-            client={client}
-            workspaceId={defaultWorkspaceId}
-            workspaceName={workspaceName}
-            onSessionSelected={openTask}
-            onTaskSelected={openTask}
-            onOpenSettingsTab={openSettingsTab}
-            onOpenWorkspace={() => setWorkspaceOpen(true)}
-          />
-        )}
-        {view === 'task' && selectedTaskId !== null && (
-          <SessionOverview
-            client={client}
-            workspaceName={workspaceName}
-            taskId={selectedTaskId}
-            sessionId={selectedSessionId}
-            selectedAgentId={selectedAgentId}
-            sessionTab={sessionTab}
-            onSelectAgent={setSelectedAgentId}
-            onSwitchTask={(workspaceId, taskId) => openTask(workspaceId, taskId)}
-            onChangeTab={setSessionTab}
-            onOpenSettingsTab={openSettingsTab}
-            onOpenWorkspace={() => setWorkspaceOpen(true)}
-          />
-        )}
-        {view === 'tasks' && <OperationsTasks client={client} defaultTaskId={selectedTaskId ?? ''} />}
-        {view === 'dashboard' && <OperationsDashboard client={client} onOpenTasks={(workspaceId, taskId) => openTask(workspaceId, taskId)} />}
-        {view === 'calls' && <OperationsCalls client={client} />}
-        {view === 'history' && <OperationsHistory client={client} />}
-        {view === 'context' && <OperationsContext client={client} />}
-        {view === 'results' && <OperationsResults client={client} />}
-        {view === 'runtime' && <OperationsRuntime client={client} />}
-        {view === 'api' && <OperationsApi client={client} />}
+        <div className="session-main__view" key={mainViewKey}>
+          {view !== 'new' && view !== 'task' && <ControlCenterHeader onBack={() => navigate(selectedTaskId === null ? 'new' : 'task')} />}
+          {view === 'new' && (
+            <SessionComposer
+              client={client}
+              workspaceId={defaultWorkspaceId}
+              workspaceName={workspaceName}
+              onSessionSelected={openTask}
+              onTaskSelected={openTask}
+              onOpenSettingsTab={openSettingsTab}
+              onOpenWorkspace={() => setWorkspaceOpen(true)}
+            />
+          )}
+          {view === 'task' && selectedTaskId !== null && (
+            <SessionOverview
+              client={client}
+              workspaceName={workspaceName}
+              taskId={selectedTaskId}
+              sessionId={selectedSessionId}
+              selectedAgentId={selectedAgentId}
+              sessionTab={sessionTab}
+              onSelectAgent={setSelectedAgentId}
+              onSwitchTask={(workspaceId, taskId) => openTask(workspaceId, taskId)}
+              onChangeTab={setSessionTab}
+              onOpenSettingsTab={openSettingsTab}
+              onOpenWorkspace={() => setWorkspaceOpen(true)}
+            />
+          )}
+          {view === 'tasks' && <OperationsTasks client={client} defaultTaskId={selectedTaskId ?? ''} />}
+          {view === 'dashboard' && <OperationsDashboard client={client} onOpenTasks={(workspaceId, taskId) => openTask(workspaceId, taskId)} />}
+          {view === 'calls' && <OperationsCalls client={client} />}
+          {view === 'history' && <OperationsHistory client={client} />}
+          {view === 'context' && <OperationsContext client={client} />}
+          {view === 'results' && <OperationsResults client={client} />}
+          {view === 'runtime' && <OperationsRuntime client={client} />}
+          {view === 'api' && <OperationsApi client={client} />}
+        </div>
       </AppShell.Main>
 
       {settingsOpen && (

@@ -6,6 +6,7 @@ import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-
 import { Plus, RefreshCw, Save, Server, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { EmptyState, LoadingState } from './presentation.js'
+import { ResizableSplit } from './ResizableSplit.js'
 import { ErrorDetail } from './RouteRunner.js'
 
 const CONFIG_QUERY_KEY = ['lens-settings', 'config']
@@ -87,7 +88,7 @@ export function SettingsModels({ client }: { readonly client: LensApiClient }) {
       {providers.length === 0 && !addingProvider ? (
         <EmptyState>No providers are configured. Add one to create a model catalog.</EmptyState>
       ) : (
-        <div className="settings-model-layout">
+        <ResizableSplit className="settings-model-layout" initialSize={224} minSize={176} maxSize={360} storageKey="settings-model-providers-v2">
           <aside className="settings-provider-list" aria-label="Providers">
             <div className="settings-subheading-row"><h3>Providers</h3><Badge variant="light">{providers.length}</Badge></div>
             {providers.map((provider) => (
@@ -108,7 +109,7 @@ export function SettingsModels({ client }: { readonly client: LensApiClient }) {
               <ModelCatalog client={client} document={document} provider={selectedProvider} options={options} />
             </section>
           )}
-        </div>
+        </ResizableSplit>
       )}
     </div>
   )

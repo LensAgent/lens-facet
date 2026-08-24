@@ -4,9 +4,10 @@ import { ActionIcon, Badge, Button, Code, Input, Table, Tooltip } from '@mantine
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { Plus, Trash2, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { useCapabilityCatalog } from './capability-catalog.js'
 import { LoadingState } from './presentation.js'
+import { ResizeHandle, ResizableSplit, useResizableSize } from './ResizableSplit.js'
 import { ErrorDetail } from './RouteRunner.js'
 
 const CONFIG_QUERY_KEY = ['lens-settings', 'config']
@@ -30,6 +31,13 @@ export function SettingsPolicy({ client }: { readonly client: LensApiClient }) {
   const catalogQuery = useCapabilityCatalog(client)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [newPreset, setNewPreset] = useState('')
+  const capabilityColumn = useResizableSize({
+    direction: 'horizontal',
+    initialSize: 280,
+    minSize: 192,
+    maxSize: 480,
+    storageKey: 'settings-policy-capability-column-v2'
+  })
   const document = configQuery.data?.data
   const presets = document?.content_omitted || document?.content === null || document === undefined
     ? []
@@ -104,7 +112,7 @@ export function SettingsPolicy({ client }: { readonly client: LensApiClient }) {
       </div>
 
       {presets.length === 0 && <p className="settings-note">No policy presets are configured.</p>}
-      {presets.length > 0 && <div className="settings-policy-layout">
+      {presets.length > 0 && <ResizableSplit className="settings-policy-layout" initialSize={224} minSize={176} maxSize={360} storageKey="settings-policy-presets-v2">
         <aside className="settings-provider-list" aria-label="Policy presets">
           {presets.map((preset) => (
             <button className={preset.id === activeId ? 'settings-provider-link is-active' : 'settings-provider-link'} key={preset.id} type="button" onClick={() => setSelectedId(preset.id)}>
@@ -122,8 +130,17 @@ export function SettingsPolicy({ client }: { readonly client: LensApiClient }) {
               </Tooltip>
             </header>
             <p className="settings-note">Command capabilities are shown below in <Code>slash_command_list</Code>; they are invoked through <Code>slash_command_run</Code> instead of appearing as ordinary capability rows.</p>
-            <Table.ScrollContainer minWidth={900}>
-              <Table highlightOnHover striped>
+            <div className="settings-policy-table-scroll">
+              <div
+                className="settings-policy-table-canvas"
+                style={{ '--policy-capability-column-size': `${capabilityColumn.size}px` } as CSSProperties}
+              >
+                <Table className="settings-policy-table" highlightOnHover striped>
+                <colgroup>
+                  <col style={{ width: `${capabilityColumn.size}px` }} />
+                  <col style={{ width: '7rem' }} />
+                  {POLICY_VALUES.map((value) => <col key={value} style={{ width: '7rem' }} />)}
+                </colgroup>
                 <Table.Thead>
                   <tr><th>Capability</th><th>Kind</th>{POLICY_VALUES.map((value) => <th key={value}>{value}</th>)}</tr>
                 </Table.Thead>
@@ -138,12 +155,14 @@ export function SettingsPolicy({ client }: { readonly client: LensApiClient }) {
                     />
                   ))}
                 </Table.Tbody>
-              </Table>
-            </Table.ScrollContainer>
+                </Table>
+                <ResizeHandle className="settings-policy-table__handle" direction="horizontal" label="Resize capability column" {...capabilityColumn} />
+              </div>
+            </div>
           </>}
           <CommandPolicyList client={client} commands={commandCapabilities} />
         </section>
-      </div>}
+      </ResizableSplit>}
 
       {addPreset.error !== null && <ErrorDetail error={normalizeError(addPreset.error)} />}
       {removePreset.error !== null && <ErrorDetail error={normalizeError(removePreset.error)} />}
