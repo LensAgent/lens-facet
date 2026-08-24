@@ -7,7 +7,7 @@ export interface LocalPreferences {
   readonly appearance: Appearance
   readonly enterBehavior: EnterBehavior
   readonly language: string
-  readonly workspaceScopePath: string
+  readonly projectScopePath: string
   readonly capabilityLoadModes: Readonly<Record<string, 'eager' | 'deferred'>>
 }
 
@@ -23,10 +23,10 @@ export interface LocalPreferences {
  * - `enterBehavior` currently submits through the existing `AG-02` message flow.
  *   Queue and interrupt semantics require a backend contract and are future
  *   requirements.
- * - `workspaceScopePath` (2026-08-21) is set by the "Confirm" button in
- *   `WorkspaceModal.tsx`'s Browse tab. It is a client-local *starting point* for
- *   the next time the Workspace browser opens and the path shown in the "Open
- *   Workspace" pill. The server-owned Workspace identity and root binding are
+ * - `projectScopePath` (2026-08-21) is set by the "Confirm" button in
+ *   `ProjectModal.tsx`'s Browse tab. It is a client-local *starting point* for
+ *   the next time the Project browser opens and the path shown in the "Open
+ *   Project" pill. The server-owned Project identity and root binding are
  *   tracked in the backend collaboration requirements. Empty string means "start
  *   at the root" (the default, unset state).
  */
@@ -34,7 +34,7 @@ const DEFAULT_PREFERENCES: LocalPreferences = {
   appearance: 'system',
   enterBehavior: 'send',
   language: 'en',
-  workspaceScopePath: '',
+  projectScopePath: '',
   capabilityLoadModes: {}
 }
 

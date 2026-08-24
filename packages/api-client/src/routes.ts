@@ -2,7 +2,7 @@ export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 export type RouteArea =
   | 'runtime'
-  | 'workspace'
+  | 'project'
   | 'task'
   | 'session'
   | 'agent'
@@ -71,14 +71,14 @@ export const ROUTES = [
   route('CFG-01', 'GET', '/api/v1/config', 'config', 'Config document', 'Current config document, file digest and validation state.'),
   route('CFG-03', 'PUT', '/api/v1/config', 'config', 'Validate and replace config', 'Validate a candidate JSONC document, then atomically replace it using the current file digest.', { bodyTemplate: { content: '', expected_file_digest: 'sha256:...' } }),
   route('CAP-01', 'GET', '/api/v1/capabilities', 'capability', 'Capability catalog', 'Search the safe capability catalog.', { queryTemplate: page }),
-  route('WS-01', 'GET', '/api/v1/workspaces', 'workspace', 'Workspace list', 'Page active, archived or all Workspaces.', { queryTemplate: { ...page, archive: 'active' } }),
-  route('WS-02', 'POST', '/api/v1/workspaces', 'workspace', 'Create Workspace', 'Create a Workspace container.', { bodyTemplate: { name: '' } }),
-  route('WS-03', 'GET', '/api/v1/workspaces/:workspace_id', 'workspace', 'Workspace detail', 'Workspace metadata and Task/Session counts.'),
-  route('WS-04', 'PATCH', '/api/v1/workspaces/:workspace_id', 'workspace', 'Update Workspace', 'Update Workspace metadata with revision CAS.', { bodyTemplate: { name: '', expected_revision: 0 } }),
-  route('WS-05', 'POST', '/api/v1/workspaces/:workspace_id/archive', 'workspace', 'Archive Workspace', 'Archive a Workspace after its runtime objects are terminal.', { bodyTemplate: revision }),
-  route('WS-06', 'POST', '/api/v1/workspaces/:workspace_id/restore', 'workspace', 'Restore Workspace', 'Restore an archived Workspace with revision CAS.', { bodyTemplate: revision }),
-  route('WS-07', 'GET', '/api/v1/workspaces/:workspace_id/tasks', 'workspace', 'Workspace Tasks', 'Page Tasks owned by a Workspace.', { queryTemplate: { ...page, archive: 'active' } }),
-  route('WS-08', 'POST', '/api/v1/workspaces/:workspace_id/tasks', 'workspace', 'Create Workspace Task', 'Create a Task in a specific Workspace.', { bodyTemplate: { title: '' } }),
+  route('PRJ-01', 'GET', '/api/v1/projects', 'project', 'Project list', 'Page active, archived or all Projects.', { queryTemplate: { ...page, archive: 'active' } }),
+  route('PRJ-02', 'POST', '/api/v1/projects', 'project', 'Create Project', 'Create a Project container.', { bodyTemplate: { name: '' } }),
+  route('PRJ-03', 'GET', '/api/v1/projects/:project_id', 'project', 'Project detail', 'Project metadata and Task/Session counts.'),
+  route('PRJ-04', 'PATCH', '/api/v1/projects/:project_id', 'project', 'Update Project', 'Update Project metadata with revision CAS.', { bodyTemplate: { name: '', expected_revision: 0 } }),
+  route('PRJ-05', 'POST', '/api/v1/projects/:project_id/archive', 'project', 'Archive Project', 'Archive a Project after its runtime objects are terminal.', { bodyTemplate: revision }),
+  route('PRJ-06', 'POST', '/api/v1/projects/:project_id/restore', 'project', 'Restore Project', 'Restore an archived Project with revision CAS.', { bodyTemplate: revision }),
+  route('PRJ-07', 'GET', '/api/v1/projects/:project_id/tasks', 'project', 'Project Tasks', 'Page Tasks owned by a Project.', { queryTemplate: { ...page, archive: 'active' } }),
+  route('PRJ-08', 'POST', '/api/v1/projects/:project_id/tasks', 'project', 'Create Project Task', 'Create a Task in a specific Project.', { bodyTemplate: { title: '' } }),
   route('TASK-01', 'GET', '/api/v1/tasks', 'task', 'Task list', 'Page active, archived or all Tasks.', { queryTemplate: { ...page, archive: 'active' } }),
   route('TASK-02', 'POST', '/api/v1/tasks', 'task', 'Create Task', 'Create a Task container.', { bodyTemplate: { title: '' } }),
   route('TASK-03', 'GET', '/api/v1/tasks/:task_id', 'task', 'Task detail', 'Task and aggregate Agent/Run counts.'),

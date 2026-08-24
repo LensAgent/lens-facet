@@ -3,7 +3,7 @@ import type { CallDetail, ResultDocument } from '@lens/contracts-types'
 import { useMutation } from '@tanstack/react-query'
 
 /**
- * Shared `CALL-02` (Direct Call) helper, used by `WorkspaceModal.tsx`.
+ * Shared `CALL-02` (Direct Call) helper, used by `ProjectModal.tsx`.
  *
  * A Direct Call is a genuinely different mechanism from the model calling a tool
  * during a Run: the client invokes a Capability directly by ID + arguments, with no

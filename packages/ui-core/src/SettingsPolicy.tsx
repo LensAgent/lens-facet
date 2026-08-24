@@ -13,7 +13,7 @@ import { ErrorDetail } from './RouteRunner.js'
 const CONFIG_QUERY_KEY = ['lens-settings', 'config']
 const CONFIG_OPTIONS_QUERY_KEY = ['lens-settings', 'config-options']
 const FORMATTING = { formattingOptions: { insertSpaces: true, tabSize: 2, eol: '\n' } } as const
-const POLICY_VALUES = ['read_only', 'workspace_write', 'external', 'ask', 'auto_approve'] as const
+const POLICY_VALUES = ['read_only', 'project_write', 'external', 'ask', 'auto_approve'] as const
 type PolicyValue = (typeof POLICY_VALUES)[number]
 
 interface ParsedPolicyPreset {

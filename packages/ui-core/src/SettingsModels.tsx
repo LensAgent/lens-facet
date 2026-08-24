@@ -104,7 +104,7 @@ export function SettingsModels({ client }: { readonly client: LensApiClient }) {
             ))}
           </aside>
           {selectedProvider !== null && (
-            <section className="settings-model-workspace">
+            <section className="settings-model-project">
               <ProviderEditor client={client} document={document} provider={selectedProvider} onSaved={() => undefined} />
               <ModelCatalog client={client} document={document} provider={selectedProvider} options={options} />
             </section>

@@ -28,7 +28,7 @@ interface ParsedLspServer {
   readonly id: string
   readonly command: string
   readonly args: string
-  readonly workspace: string
+  readonly project: string
   readonly maxFrameBytes: string
   readonly maxBufferBytes: string
   readonly initializationOptions: string
@@ -51,7 +51,7 @@ const formatting = { formattingOptions: { insertSpaces: true, tabSize: 2, eol: '
  *   dynamic add/remove list of header-name → environment-variable-name pairs,
  *   reusing the same `{ env: "VAR" }` `SecretReference` shape `ProviderCard` in
  *   `SettingsModels.tsx` already uses for provider `apiKey`.
- * - LSP: `command`, `workspace`, `maxFrameBytes`, `maxBufferBytes` are plain fields;
+ * - LSP: `command`, `project`, `maxFrameBytes`, `maxBufferBytes` are plain fields;
  *   `args` is a one-per-line textarea (→ string array); `initializationOptions` is
  *   arbitrary/untyped JSON (`Type.Unknown()` in the real schema, no fixed shape) —
  *   exposed as a raw JSON textarea, parsed and validated client-side before submit
@@ -310,14 +310,14 @@ function LspServerCard({
   const queryClient = useQueryClient()
   const [command, setCommand] = useState(server.command)
   const [args, setArgs] = useState(server.args)
-  const [workspace, setWorkspace] = useState(server.workspace)
+  const [project, setProject] = useState(server.project)
   const [maxFrameBytes, setMaxFrameBytes] = useState(server.maxFrameBytes)
   const [maxBufferBytes, setMaxBufferBytes] = useState(server.maxBufferBytes)
   const [initializationOptions, setInitializationOptions] = useState(server.initializationOptions)
   useEffect(() => {
     setCommand(server.command)
     setArgs(server.args)
-    setWorkspace(server.workspace)
+    setProject(server.project)
     setMaxFrameBytes(server.maxFrameBytes)
     setMaxBufferBytes(server.maxBufferBytes)
     setInitializationOptions(server.initializationOptions)
@@ -327,7 +327,7 @@ function LspServerCard({
     mutationFn: async (): Promise<ConfigDocument> => writeLspServer(client, document, server.id, {
       command: command.trim(),
       args,
-      workspace: workspace.trim(),
+      project: project.trim(),
       maxFrameBytes: maxFrameBytes.trim(),
       maxBufferBytes: maxBufferBytes.trim(),
       initializationOptions
@@ -342,7 +342,7 @@ function LspServerCard({
 
   const changed = command !== server.command
     || args !== server.args
-    || workspace !== server.workspace
+    || project !== server.project
     || maxFrameBytes !== server.maxFrameBytes
     || maxBufferBytes !== server.maxBufferBytes
     || initializationOptions !== server.initializationOptions
@@ -362,8 +362,8 @@ function LspServerCard({
         <Textarea rows={3} value={args} placeholder={'--stdio'} onChange={(event) => setArgs(event.target.value)} />
       </label>
       <label>
-        <span>Workspace (empty = default)</span>
-        <Input value={workspace} onChange={(event) => setWorkspace(event.target.value)} />
+        <span>Project (empty = default)</span>
+        <Input value={project} onChange={(event) => setProject(event.target.value)} />
       </label>
       <label>
         <span>Max frame bytes (empty = default)</span>
@@ -415,7 +415,7 @@ function AddLspServerForm({
       const trimmedId = id.trim()
       validateServerId(trimmedId, existingIds)
       return writeLspServer(client, document, trimmedId, {
-        command: command.trim(), args: '', workspace: '', maxFrameBytes: '', maxBufferBytes: '', initializationOptions: ''
+        command: command.trim(), args: '', project: '', maxFrameBytes: '', maxBufferBytes: '', initializationOptions: ''
       })
     },
     onSuccess: () => {
@@ -479,7 +479,7 @@ async function writeLspServer(
   fields: {
     readonly command: string
     readonly args: string
-    readonly workspace: string
+    readonly project: string
     readonly maxFrameBytes: string
     readonly maxBufferBytes: string
     readonly initializationOptions: string
@@ -489,7 +489,7 @@ async function writeLspServer(
   const value: Record<string, unknown> = { command: fields.command }
   const argList = fields.args.split('\n').map((entry) => entry.trim()).filter((entry) => entry.length > 0)
   if (argList.length > 0) value.args = argList
-  if (fields.workspace.length > 0) value.workspace = fields.workspace
+  if (fields.project.length > 0) value.project = fields.project
   const maxFrameBytes = Number.parseInt(fields.maxFrameBytes, 10)
   if (Number.isInteger(maxFrameBytes) && maxFrameBytes > 0) value.maxFrameBytes = maxFrameBytes
   const maxBufferBytes = Number.parseInt(fields.maxBufferBytes, 10)
@@ -591,11 +591,11 @@ function parseLspServers(content: string): readonly ParsedLspServer[] {
     const record = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>
     const command = typeof record.command === 'string' ? record.command : ''
     const args = Array.isArray(record.args) ? record.args.filter((entry): entry is string => typeof entry === 'string').join('\n') : ''
-    const workspace = typeof record.workspace === 'string' ? record.workspace : ''
+    const project = typeof record.project === 'string' ? record.project : ''
     const maxFrameBytes = typeof record.maxFrameBytes === 'number' ? String(record.maxFrameBytes) : ''
     const maxBufferBytes = typeof record.maxBufferBytes === 'number' ? String(record.maxBufferBytes) : ''
     const initializationOptions = record.initializationOptions === undefined ? '' : JSON.stringify(record.initializationOptions, null, 2)
-    return { id, command, args, workspace, maxFrameBytes, maxBufferBytes, initializationOptions }
+    return { id, command, args, project, maxFrameBytes, maxBufferBytes, initializationOptions }
   })
 }
 

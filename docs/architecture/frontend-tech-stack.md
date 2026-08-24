@@ -12,7 +12,7 @@
 
 ## 1. 设计结论
 
-`lens-facet` 采用一个 pnpm workspace。workspace 共享 TypeScript 合同、HTTP/SSE 客户端和领域状态逻辑。WebUI 和 GUI 共享 React 页面层。TUI 共享 API 和领域层，但使用 Ink 渲染。
+`lens-facet` 采用一个 pnpm workspace，其中的包共享 TypeScript 合同、HTTP/SSE 客户端和领域状态逻辑。WebUI 和 GUI 共享 React 页面层。TUI 共享 API 和领域层，但使用 Ink 渲染。
 
 | 层 | 选择 | 状态 |
 |---|---|---|
@@ -45,7 +45,7 @@
 
 - `C:\Users\Xiao Qing\CodingProjects\lens-core\docs\2026-8-11-01\frontend-http-api-contract.md`：HTTP、SSE、身份、分页、错误、Artifact 和前端同步建议。
 - `C:\Users\Xiao Qing\CodingProjects\lens-core\docs\2026-8-10-01\architecture-report.md`：当前代码、工程文件、测试和平台验证边界的静态审计。
-- `C:\Users\Xiao Qing\CodingProjects\lens-core\docs\2026-8-8-01\lens-core 前端技术栈与架构设计.md`：React、Tauri、Ink 和共享 workspace 的历史设计快照。
+- `C:\Users\Xiao Qing\CodingProjects\lens-core\docs\2026-8-8-01\lens-core 前端技术栈与架构设计.md`：React、Tauri、Ink 和共享 project 的历史设计快照。
 - `C:\Users\Xiao Qing\CodingProjects\lens-core\docs\architecture\harness-level2-architecture.md`：当前行为、不变量和 `A1-A12` 验收范围。
 - `C:\Users\Xiao Qing\CodingProjects\lens-core\CONTEXT.md`：`Canonical State`、派生视图和进程内 preparation 的术语边界。
 
@@ -53,7 +53,7 @@
 
 `architecture-report.md` 的静态基线显示：`lens-core` 使用 TypeScript/ESM、Node `>=24.0.0`、`pnpm@11.16.0`、Fastify、TypeBox/Ajv、SQLite、Vitest，并在 Node 24 的 Windows/Linux CI 上运行门禁。该报告没有发现前端代码、通用 CLI 命令树或消息队列 Consumer。
 
-当前 facet 已实现 WebUI、workspace 配置、合同快照、统一客户端、领域状态、测试和构建脚本。GUI、TUI、平台原生 Port 和生产 reverse proxy 仍是待实现设计。当前实现状态见 [WebUI 当前实现合同](./webui-implementation.md)。
+当前 facet 已实现 WebUI、project 配置、合同快照、统一客户端、领域状态、测试和构建脚本。GUI、TUI、平台原生 Port 和生产 reverse proxy 仍是待实现设计。当前实现状态见 [WebUI 当前实现合同](./webui-implementation.md)。
 
 ## 3. 目标与演进范围
 
@@ -73,14 +73,14 @@
 - UI 通过已定义的客户端和本地能力边界访问数据。SQLite、Pair 文件、Artifact 路径和 Provider secret 的访问方式由后端协作合同定义。
 - `waste/`、日期快照和历史设计不作为当前 API 合同来源。新的后端能力必须进入当前架构文档和合同快照。
 - 240fps、原生 GPU、Android、macOS、PWA 和其他平台能力保留为可评估的演进项。平台证据不足时标记为“待运行验证”。
-- Workspace 和 Session 已采用当前后端资源合同；操作控制、Recovery、派生视图、Plugin、Policy Runtime 和平台能力统一登记在 [backend-collaboration-requirements.md](./backend-collaboration-requirements.md)。
+- Project 和 Session 已采用当前后端资源合同；操作控制、Recovery、派生视图、Plugin、Policy Runtime 和平台能力统一登记在 [backend-collaboration-requirements.md](./backend-collaboration-requirements.md)。
 
-## 4. Workspace 结构
+## 4. Project 结构
 
 ```text
 lens-facet/
 ├── package.json
-├── pnpm-workspace.yaml
+├── pnpm-project.yaml
 ├── tsconfig.base.json
 ├── apps/
 │   ├── webui/                       # React + Vite + PWA
@@ -129,7 +129,7 @@ flowchart TD
 | `apps/tui` | 命令路由、Ink 渲染、终端输入输出 | 引入 `ui-core` 或 DOM 依赖 |
 | `src-tauri` | 系统标识、keyring、更新器和原生通知 | SQLite、Provider、Agent、Call 或 Policy |
 
-workspace 不使用循环依赖。新增依赖前必须说明它属于哪一层，并检查依赖图。
+project 不使用循环依赖。新增依赖前必须说明它属于哪一层，并检查依赖图。
 
 ## 5. `contracts-types` 同步策略
 
@@ -308,7 +308,7 @@ Tauri 原生 `wgpu` 表面属于后续原型和性能候选。进入实现评审
 
 ### 8.3 页面边界
 
-WebUI 使用持久 Workspace -> Task -> Session rail 和 Harness-first 对话工作台。首屏是 New Task 或当前 Session 的对话，Run/Step/Call/审批/错误状态进入对话时间线，Session runtime、Context、Agents/Subagents、Runs 和 Calls 由 Session 顶部标签页提供；Files 由 Workspace 入口提供。完整领域页面按 API 边界划分并进入二级 Control Center，模型、能力、集成和日志进入 Settings。Executive Snapshot、Agent IR、Prepared Model Attempt、Cache Plan 和 AgentOps 当前使用已有的有界读取合同，独立页面或操作进入后端协作需求总表。
+WebUI 使用持久 Project -> Task -> Session rail 和 Harness-first 对话工作台。首屏是 New Task 或当前 Session 的对话，Run/Step/Call/审批/错误状态进入对话时间线，Session runtime、Context、Agents/Subagents、Runs 和 Calls 由 Session 顶部标签页提供；Files 由 Project 入口提供。完整领域页面按 API 边界划分并进入二级 Control Center，模型、能力、集成和日志进入 Settings。Executive Snapshot、Agent IR、Prepared Model Attempt、Cache Plan 和 AgentOps 当前使用已有的有界读取合同，独立页面或操作进入后端协作需求总表。
 
 - Dashboard：health、ready、Snapshot 摘要和 attention。
 - Tasks：Task 列表、详情、创建、CORE-24 标题 CAS 编辑、归档、恢复和清理。
@@ -391,7 +391,7 @@ Windows/Linux 是 TUI 首发目标。Android Termux 和 macOS TUI 需要单独�
 
 ### 12.2 工程门禁
 
-workspace 建立后，门禁命令以根 `package.json` 和 CI 的实际声明为准。设计目标包含：
+project 建立后，门禁命令以根 `package.json` 和 CI 的实际声明为准。设计目标包含：
 
 ```text
 pnpm run typecheck
@@ -418,7 +418,7 @@ git diff --check
 
 ## 14. 实施顺序
 
-1. 创建 workspace、TypeScript strict 配置和基础 package 边界。
+1. 创建 project、TypeScript strict 配置和基础 package 边界。
 2. 建立 `contracts-types` 生成器和来源 metadata 校验。
 3. 实现 `api-client` 的 Envelope、错误、身份、Abort、分页和 mutation CAS。
 4. 实现 SSE parser、握手、gap 检测和完整重连。

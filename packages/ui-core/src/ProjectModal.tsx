@@ -9,14 +9,14 @@ import { EmptyState, LoadingState } from './presentation.js'
 import { ResizableSplit } from './ResizableSplit.js'
 import { ErrorDetail } from './RouteRunner.js'
 
-type WorkspaceTab = 'browse' | 'search'
+type ProjectTab = 'browse' | 'search'
 
 /**
- * "Open Workspace" (2026-08-21) — a real file browser/search/viewer, made possible
+ * "Open Project" (2026-08-21) — a real file browser/search/viewer, made possible
  * by the `lens-core` backend's Capability expansion (`glob`/`grep`/`read_file`, see
  * `docs/design/webui-chat-redesign-plan.md` §6.13). Earlier this session the user
  * asked for something like this and it was declined — at the time there was no
- * directory-listing Capability at all, only `workspace_file_read`/`_write` for an
+ * directory-listing Capability at all, only `project_file_read`/`_write` for an
  * already-known exact path. `glob` now fills that gap.
  *
  * Every operation here is a `CALL-02` Direct Call (`useDirectCall`), not tied to any
@@ -26,7 +26,7 @@ type WorkspaceTab = 'browse' | 'search'
  *   breadcrumb segment to jump back up, click a file to `read_file` it. There is no
  *   native OS "choose a directory" dialog here because a browser picker selects
  *   a path on the browser machine, not on the machine running `lens-core`. The
- *   backend currently has one fixed `workspaceRoot` at startup (not a config
+ *   backend currently has one fixed `projectRoot` at startup (not a config
  *   field), so this UI navigates *within* that root. A native picker or a
  *   first-class directory listing contract can be added after the required
  *   platform and backend contracts are defined. For the current `glob`-based
@@ -50,21 +50,21 @@ type WorkspaceTab = 'browse' | 'search'
  * `placeholder.txt`.
  *
  * "Confirm" (2026-08-21) — after creating or navigating into a folder, a Confirm
- * button saves the current path as `local-preferences.ts`'s `workspaceScopePath`
+ * button saves the current path as `local-preferences.ts`'s `projectScopePath`
  * and closes the modal. This is a client-local "remember where I was" starting
- * point for next time, and what the "Open Workspace" pill's label reflects in
+ * point for next time, and what the "Open Project" pill's label reflects in
  * `SessionComposer.tsx` — it is *not* a way to change the backend's actual
- * `workspaceRoot` (still fixed, still only navigable within, per the note above).
+ * `projectRoot` (still fixed, still only navigable within, per the note above).
  * That stored path can outlive the folder it points at (e.g. the backend container
  * gets recreated, wiping its ephemeral filesystem) — see `BrowseTab`'s
  * `CALL_ARGUMENTS_INVALID` recovery effect for what happens then.
  */
-export function WorkspaceModal({ client, onClose }: { readonly client: LensApiClient; readonly onClose: () => void }) {
+export function ProjectModal({ client, onClose }: { readonly client: LensApiClient; readonly onClose: () => void }) {
   const preferences = usePreferences()
   const compact = useMediaQuery('(max-width: 35rem)', undefined, { getInitialValueInEffect: false })
-  const [tab, setTab] = useState<WorkspaceTab>('browse')
+  const [tab, setTab] = useState<ProjectTab>('browse')
   const [selectedPath, setSelectedPath] = useState<string | null>(null)
-  const [currentPath, setCurrentPath] = useState(preferences.workspaceScopePath)
+  const [currentPath, setCurrentPath] = useState(preferences.projectScopePath)
 
   const fileCall = useDirectCall(client)
 
@@ -74,24 +74,24 @@ export function WorkspaceModal({ client, onClose }: { readonly client: LensApiCl
   }
 
   const confirmScope = (): void => {
-    setPreferences({ workspaceScopePath: currentPath })
+    setPreferences({ projectScopePath: currentPath })
     onClose()
   }
 
   return (
     <Modal
       centered
-      classNames={{ content: compact ? 'facet-modal facet-modal--workspace facet-modal--compact' : 'facet-modal facet-modal--workspace', body: 'facet-modal__body' }}
-      closeButtonProps={{ 'aria-label': 'Close workspace' }}
+      classNames={{ content: compact ? 'facet-modal facet-modal--project facet-modal--compact' : 'facet-modal facet-modal--project', body: 'facet-modal__body' }}
+      closeButtonProps={{ 'aria-label': 'Close project' }}
       fullScreen={compact}
       onClose={onClose}
       opened
       size="min(94vw, 88rem)"
-      title="Workspace"
+      title="Project"
     >
-        <ResizableSplit className="workspace-modal__body" initialSize={320} maxSize={480} minSize={256} storageKey="workspace-browser">
-          <div className="workspace-modal__panel">
-            <Tabs onChange={(value) => value !== null && setTab(value as WorkspaceTab)} value={tab}>
+        <ResizableSplit className="project-modal__body" initialSize={320} maxSize={480} minSize={256} storageKey="project-browser">
+          <div className="project-modal__panel">
+            <Tabs onChange={(value) => value !== null && setTab(value as ProjectTab)} value={tab}>
               <Tabs.List>
                 <Tabs.Tab leftSection={<FolderTree size={14} />} value="browse">Browse</Tabs.Tab>
                 <Tabs.Tab leftSection={<Search size={14} />} value="search">Search</Tabs.Tab>
@@ -109,7 +109,7 @@ export function WorkspaceModal({ client, onClose }: { readonly client: LensApiCl
             )}
             {tab === 'search' && <SearchTab client={client} onOpenFile={openFile} />}
           </div>
-          <div className="workspace-modal__viewer">
+          <div className="project-modal__viewer">
             <FileViewer path={selectedPath} call={fileCall} />
           </div>
         </ResizableSplit>
@@ -149,19 +149,19 @@ function BrowseTab({
     // react-hooks lint plugin, so there's no exhaustive-deps rule to satisfy.
   }, [currentPath])
 
-  // A confirmed `workspaceScopePath` (`local-preferences.ts`, set by "Confirm"
+  // A confirmed `projectScopePath` (`local-preferences.ts`, set by "Confirm"
   // below) is a client-local starting point that can outlive the folder it points
   // at — e.g. the backend container was recreated since, and its ephemeral
   // filesystem no longer has that folder. Verified live (2026-08-21): `glob` with a
   // `path` that doesn't exist returns `CALL_ARGUMENTS_INVALID` (`"The path does not
-  // exist under the workspace."`). Rather than leaving the user stuck on a
+  // exist under the project."`). Rather than leaving the user stuck on a
   // permanent error banner for a folder that's gone, auto-recover once by
   // navigating back to the root and clearing the stale stored preference so it
   // isn't retried again next time the modal opens.
   useEffect(() => {
     if (listCall.error === null || currentPath.length === 0) return
     if (!(listCall.error instanceof LensApiError) || listCall.error.code !== 'CALL_ARGUMENTS_INVALID') return
-    setPreferences({ workspaceScopePath: '' })
+    setPreferences({ projectScopePath: '' })
     onNavigate('')
   }, [listCall.error, currentPath])
 
@@ -189,23 +189,23 @@ function BrowseTab({
   }
 
   return (
-    <div className="workspace-modal__list-pane">
-      <div className="workspace-modal__breadcrumbs">
-        <Tooltip label="Workspace root"><ActionIcon aria-label="Workspace root" onClick={() => onNavigate('')} size="sm"><Home size={13} /></ActionIcon></Tooltip>
+    <div className="project-modal__list-pane">
+      <div className="project-modal__breadcrumbs">
+        <Tooltip label="Project root"><ActionIcon aria-label="Project root" onClick={() => onNavigate('')} size="sm"><Home size={13} /></ActionIcon></Tooltip>
         {segments.map((segment, index) => (
           <span key={index}>
-            <span className="workspace-modal__crumb-sep">/</span>
+            <span className="project-modal__crumb-sep">/</span>
             <Button onClick={() => onNavigate(segments.slice(0, index + 1).join('/'))} size="compact-xs" variant="subtle">{segment}</Button>
           </span>
         ))}
-        {listCall.isPending && <Loader className="workspace-modal__crumb-spinner" size="xs" />}
+        {listCall.isPending && <Loader className="project-modal__crumb-spinner" size="xs" />}
         <Tooltip label="New folder"><ActionIcon aria-label="New folder" onClick={() => setCreatingFolder((current) => !current)} size="sm"><FolderPlus size={14} /></ActionIcon></Tooltip>
         <Button leftSection={<Check size={14} />} onClick={onConfirm}>Confirm</Button>
       </div>
       {creatingFolder && (
-        <div className="workspace-modal__query-row">
+        <div className="project-modal__query-row">
           <TextInput
-            className="workspace-modal__query-input"
+            className="project-modal__query-input"
             value={newFolderName}
             placeholder="New folder name"
             autoFocus
@@ -233,11 +233,11 @@ function BrowseTab({
       {listCall.isSuccess && directories.length === 0 && files.length === 0 && (
         <EmptyState>This folder is empty.</EmptyState>
       )}
-      <ul className="workspace-modal__file-list">
+      <ul className="project-modal__file-list">
         {directories.map((name) => (
           <li key={`dir:${name}`}>
             <UnstyledButton
-              className="workspace-modal__file workspace-modal__file--dir"
+              className="project-modal__file project-modal__file--dir"
               onClick={() => onNavigate(currentPath.length === 0 ? name : `${currentPath}/${name}`)}
             >
               <Folder size={14} /> <span>{name}</span>
@@ -248,7 +248,7 @@ function BrowseTab({
           const fullPath = currentPath.length === 0 ? name : `${currentPath}/${name}`
           return (
             <li key={`file:${name}`}>
-              <UnstyledButton className={fullPath === selectedPath ? 'workspace-modal__file is-active' : 'workspace-modal__file'} onClick={() => onOpenFile(fullPath)}>
+              <UnstyledButton className={fullPath === selectedPath ? 'project-modal__file is-active' : 'project-modal__file'} onClick={() => onOpenFile(fullPath)}>
                 <FileText size={14} /> <span>{name}</span>
               </UnstyledButton>
             </li>
@@ -263,7 +263,7 @@ function BrowseTab({
  * There is no real "list this directory's immediate children" Capability — `glob`
  * always walks recursively and only returns files. This derives an immediate-child
  * view from a recursive match list by splitting each match (relative to the
- * workspace root) on the first `/` after the `currentPath` prefix: a remainder with
+ * project root) on the first `/` after the `currentPath` prefix: a remainder with
  * another `/` in it is a subdirectory (deduplicated by name), a remainder with none
  * is a leaf file directly in `currentPath`.
  */
@@ -302,22 +302,22 @@ function SearchTab({ client, onOpenFile }: { readonly client: LensApiClient; rea
   const matches = isMatchArray(searchCall.data?.structured) ? searchCall.data?.structured.matches ?? [] : []
 
   return (
-    <div className="workspace-modal__list-pane">
-      <div className="workspace-modal__query-row">
-        <TextInput className="workspace-modal__query-input" value={query} placeholder="Search text or regex" onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => {
+    <div className="project-modal__list-pane">
+      <div className="project-modal__query-row">
+        <TextInput className="project-modal__query-input" value={query} placeholder="Search text or regex" onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => {
           if (event.key === 'Enter') runSearch()
         }} />
         <Button disabled={query.trim().length === 0 || searchCall.isPending} leftSection={<Search size={14} />} loading={searchCall.isPending} onClick={runSearch}>Search</Button>
       </div>
-      <TextInput className="workspace-modal__glob-filter" value={glob} placeholder="File filter" onChange={(event) => setGlob(event.target.value)} />
+      <TextInput className="project-modal__glob-filter" value={glob} placeholder="File filter" onChange={(event) => setGlob(event.target.value)} />
       {searchCall.error !== null && <ErrorDetail error={normalizeError(searchCall.error)} />}
       {searchCall.isSuccess && matches.length === 0 && <EmptyState>No matches.</EmptyState>}
-      <ul className="workspace-modal__file-list">
+      <ul className="project-modal__file-list">
         {matches.map((match, index) => (
           <li key={`${match.path}:${match.line}:${index}`}>
-            <UnstyledButton className="workspace-modal__file" onClick={() => onOpenFile(match.path)}>
+            <UnstyledButton className="project-modal__file" onClick={() => onOpenFile(match.path)}>
               <FileText size={14} /> <span>{match.path}:{match.line}</span>
-              <Code className="workspace-modal__match-text">{match.text}</Code>
+              <Code className="project-modal__match-text">{match.text}</Code>
             </UnstyledButton>
           </li>
         ))}
@@ -335,13 +335,13 @@ function FileViewer({
 }) {
   if (path === null) return <EmptyState>Select a file to view its contents.</EmptyState>
   return (
-    <div className="workspace-modal__file-viewer">
+    <div className="project-modal__file-viewer">
       <header>
         <Code>{path}</Code>
       </header>
       {call.isPending && <LoadingState>Loading…</LoadingState>}
       {call.error !== null && <ErrorDetail error={normalizeError(call.error)} />}
-      {call.isSuccess && <pre className="workspace-modal__file-content">{call.data.text ?? ''}</pre>}
+      {call.isSuccess && <pre className="project-modal__file-content">{call.data.text ?? ''}</pre>}
     </div>
   )
 }

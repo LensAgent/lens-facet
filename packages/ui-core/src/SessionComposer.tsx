@@ -20,7 +20,7 @@ import { useTaskList } from './task-list.js'
  * navigates to it instead of leaving the user on a dead landing screen.
  */
 class PartialSessionError extends Error {
-  constructor(readonly workspaceId: string, readonly taskId: string, override readonly cause: unknown, readonly sessionId: string | null = null) {
+  constructor(readonly projectId: string, readonly taskId: string, override readonly cause: unknown, readonly sessionId: string | null = null) {
     super('The Task was created, but the Session could not be created.')
   }
 }
@@ -28,11 +28,11 @@ class PartialSessionError extends Error {
 /**
  * Landing / session-creation composer (Phase 2 of the redesign).
  *
- * The Workspace selector uses the local Workspace browser. Model, Agent Profile and
+ * The Project selector uses the local Project browser. Model, Agent Profile and
  * Policy preset choices come from `CORE-15`; the selected preset is submitted as
  * `SES-02.policy_preset`. The Policy page owns the named presets and their per-
  * Capability values; the composer must not substitute a Policy value such as
- * `workspace_write` for a preset name.
+ * `project_write` for a preset name.
  *
  * Draft persistence (2026-08-21): `message` is seeded from and written through to
  * `draft-store.ts`'s in-memory Map (fixed key `NEW_SESSION_DRAFT_KEY`, since only
@@ -57,20 +57,20 @@ class PartialSessionError extends Error {
  */
 export function SessionComposer({
   client,
-  workspaceId,
-  workspaceName,
+  projectId,
+  projectName,
   onSessionSelected,
   onTaskSelected,
   onOpenSettingsTab,
-  onOpenWorkspace
+  onOpenProject
 }: {
   readonly client: LensApiClient
-  readonly workspaceId: string | null
-  readonly workspaceName: string | null
-  readonly onSessionSelected: (workspaceId: string, taskId: string, sessionId: string) => void
-  readonly onTaskSelected: (workspaceId: string, taskId: string) => void
+  readonly projectId: string | null
+  readonly projectName: string | null
+  readonly onSessionSelected: (projectId: string, taskId: string, sessionId: string) => void
+  readonly onTaskSelected: (projectId: string, taskId: string) => void
   readonly onOpenSettingsTab: (tab: 'models') => void
-  readonly onOpenWorkspace: () => void
+  readonly onOpenProject: () => void
 }) {
   const phase = useStore(connectionStore, (state) => state.phase)
   const queryClient = useQueryClient()
@@ -82,7 +82,7 @@ export function SessionComposer({
   const [selectedModel, setSelectedModel] = useState<string | null>(null)
   const [selectedAgentProfile, setSelectedAgentProfile] = useState<string | null>(null)
   const [selectedPolicyPreset, setSelectedPolicyPreset] = useState<string | null>(null)
-  const { enterBehavior, workspaceScopePath } = usePreferences()
+  const { enterBehavior, projectScopePath } = usePreferences()
 
   const configOptionsQuery = useQuery({
     queryKey: queryKeys.route(client.identity.clientId, 'CORE-15', {}, {}),
@@ -123,7 +123,7 @@ export function SessionComposer({
       items: (taskListQuery.data?.data.items ?? []).map((task) => ({ id: task.task_id, label: task.title })),
       onPick: (item) => {
         const task = taskListQuery.data?.data.items.find((candidate) => candidate.task_id === item.id)
-        if (task !== undefined) onTaskSelected(task.workspace_id, task.task_id)
+        if (task !== undefined) onTaskSelected(task.project_id, task.task_id)
       }
     }
   ], [configOptionsQuery.data, taskListQuery.data, onTaskSelected])
@@ -131,11 +131,11 @@ export function SessionComposer({
   const slash = useSlashCommand({ message, setMessage, topCommands, categories })
 
   const create = useMutation({
-    mutationFn: async (prompt: string): Promise<{ readonly workspaceId: string; readonly taskId: string; readonly sessionId: string }> => {
-      if (workspaceId === null) throw new Error('Select a Workspace before starting a Task.')
+    mutationFn: async (prompt: string): Promise<{ readonly projectId: string; readonly taskId: string; readonly sessionId: string }> => {
+      if (projectId === null) throw new Error('Select a Project before starting a Task.')
       const taskResponse = await client.request<TaskSummary>({
-        route: requireRoute('WS-08'),
-        path: { workspace_id: workspaceId },
+        route: requireRoute('PRJ-08'),
+        path: { project_id: projectId },
         body: { title: deriveTitle(prompt) }
       })
       const taskId = taskResponse.data.task_id
@@ -160,12 +160,12 @@ export function SessionComposer({
             idempotencyKey: crypto.randomUUID()
           })
         } catch (error) {
-          throw new PartialSessionError(workspaceId, taskId, error, sessionId)
+          throw new PartialSessionError(projectId, taskId, error, sessionId)
         }
-        return { workspaceId, taskId, sessionId }
+        return { projectId, taskId, sessionId }
       } catch (error) {
         if (error instanceof PartialSessionError) throw error
-        throw new PartialSessionError(workspaceId, taskId, error)
+        throw new PartialSessionError(projectId, taskId, error)
       }
     },
     onSuccess: (result) => {
@@ -174,13 +174,13 @@ export function SessionComposer({
       setSelectedAgentProfile(null)
       setSelectedPolicyPreset(null)
       void queryClient.invalidateQueries()
-      onSessionSelected(result.workspaceId, result.taskId, result.sessionId)
+      onSessionSelected(result.projectId, result.taskId, result.sessionId)
     },
     onError: (error) => {
       if (error instanceof PartialSessionError) {
         void queryClient.invalidateQueries()
-        if (error.sessionId === null) onTaskSelected(error.workspaceId, error.taskId)
-        else onSessionSelected(error.workspaceId, error.taskId, error.sessionId)
+        if (error.sessionId === null) onTaskSelected(error.projectId, error.taskId)
+        else onSessionSelected(error.projectId, error.taskId, error.sessionId)
       }
     }
   })
@@ -193,7 +193,7 @@ export function SessionComposer({
       : create.error !== null
         ? new LensApiError({ message: create.error.message })
         : null
-  const disabled = phase !== 'synced' || workspaceId === null || create.isPending || trimmed.length === 0 || slashMenuBlocksSubmit(slash.isOpen, slash.items.length)
+  const disabled = phase !== 'synced' || projectId === null || create.isPending || trimmed.length === 0 || slashMenuBlocksSubmit(slash.isOpen, slash.items.length)
 
   const submit = (): void => {
     if (disabled) return
@@ -207,11 +207,11 @@ export function SessionComposer({
       <div className="composer-pills-row">
         <Button
           leftSection={<FolderTree size={14} />}
-          onClick={onOpenWorkspace}
-          title={workspaceScopePath.length > 0 ? `Workspace folder: ${workspaceScopePath}` : 'Browse workspace files'}
+          onClick={onOpenProject}
+          title={projectScopePath.length > 0 ? `Project folder: ${projectScopePath}` : 'Browse project files'}
           variant="light"
         >
-          {workspaceName ?? 'Choose workspace'}
+          {projectName ?? 'Choose project'}
         </Button>
         <NativeSelect
           aria-label="Policy preset"

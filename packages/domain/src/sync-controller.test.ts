@@ -318,7 +318,7 @@ function runChange(): ChangedEntityRef {
     read_route: '/api/v1/agents/agent:1/runs',
     revision: 2,
     change: 'updated',
-    workspace_id: 'workspace:1',
+    project_id: 'project:1',
     task_id: 'task:1',
     session_id: 'session:1',
     agent_id: 'agent:1'

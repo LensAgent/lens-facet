@@ -12,7 +12,7 @@
 
 本文件是设计材料和阶段记录，不单独构成可执行合同。阶段记录中的“未接入”“后续”或“当前没有”只描述记录日期的实现状态，不构成永久功能排除。当前合同以 `docs/architecture/` 为准，任何新能力都可以通过后端合同、迁移、实现和验收进入产品。
 
-**当前状态（2026-08-23）**：Workspace、Task、Session 已形成 `Workspace -> Task -> Session` 主导航；Agent/Subagent 在 Session 内管理；运行细节进入 `Chat`、`Trace`、`Context`、`Agents`、`Runs`、`Calls` 标签页。Mode、Agent presets、Pair 生命周期、Recovery、Plugin、协作和平台能力继续登记在 [backend-collaboration-requirements.md](../architecture/backend-collaboration-requirements.md)，它们是可排期的后续需求，不是永久排除项。
+**当前状态（2026-08-23）**：Project、Task、Session 已形成 `Project -> Task -> Session` 主导航；Agent/Subagent 在 Session 内管理；运行细节进入 `Chat`、`Trace`、`Context`、`Agents`、`Runs`、`Calls` 标签页。Mode、Agent presets、Pair 生命周期、Recovery、Plugin、协作和平台能力继续登记在 [backend-collaboration-requirements.md](../architecture/backend-collaboration-requirements.md)，它们是可排期的后续需求，不是永久排除项。
 
 **历史范围记录（2026-08-15）**：以下旧阶段段落保留当时的分析和验证证据。它们描述的临时兼容适配、缺失 Route 或界面位置，不能覆盖 2026-08-23 的当前规范。
 
@@ -29,14 +29,14 @@
 - `apps/webui/src/main.tsx` 只是身份、`QueryClient`、`SyncController` 的装配代码，渲染 `@lens/ui-core` 的 `App`。
 - `packages/ui-core/src/App.tsx`（392 行）是一个**通用 Route 驱动诊断工作台**：侧栏列出 Task/Agent/Message/Call/Context/Config/Capability/History/Result/Artifact 等资源页面，另有 Route Catalog、Event Stream、Request Log 三个诊断页。它不是占位实现，而是与本次 UI 设计完全不同的产品形态。
 - `packages/api-client`、`packages/domain`、`packages/contracts-types` 已经实现了传输层、幂等、SSE、状态机，且与 facet 当前 API 快照一致。这些包在本次重设计中应尽量复用，不重写。
-- `UI /` 目录中的五张图展示的是一个**会话/聊天式**产品（类 DeepSeek Harness）：左侧 Session/Workspace 列表、聊天输入框 + Mode 选择器、Settings 弹窗含 General/Models/Plugins/Agent presets 四个 Tab。
+- `UI /` 目录中的五张图展示的是一个**会话/聊天式**产品（类 DeepSeek Harness）：左侧 Session/Project 列表、聊天输入框 + Mode 选择器、Settings 弹窗含 General/Models/Plugins/Agent presets 四个 Tab。
 
 ## 2. 关键映射结论（含证据）
 
 | Mockup 概念 | 对应后端合同 | 证据 | 结论 |
 |---|---|---|---|
 | Session（会话） | 一个 `Task` 下的一个（root）`Agent` 及其 Message/Run | `frontend-api-requirements.md` TASK-05、AG-02~04、MSG-01/02 | 采用 |
-| Workspace 选择器 | **无对应字段**。`tasks` 表只有 `task_id, title, agent_seq_high_water, archived_at, purge_after, created_at, updated_at, revision` | `lens-core-main/docs/architecture/harness-level3/03-sqlite-schema-and-content-store.md:47-55` | 当前后端 Schema 不含 Workspace/cwd 字段。Workspace 资源、选择和创建进入 [backend-collaboration-requirements.md](../architecture/backend-collaboration-requirements.md) 的 Workspace 需求。当前 UI 使用本地起始目录和兼容 Task 列表。 |
+| Project 选择器 | **无对应字段**。`tasks` 表只有 `task_id, title, agent_seq_high_water, archived_at, purge_after, created_at, updated_at, revision` | `lens-core-main/docs/architecture/harness-level3/03-sqlite-schema-and-content-store.md:47-55` | 当前后端 Schema 不含 Project/cwd 字段。Project 资源、选择和创建进入 [backend-collaboration-requirements.md](../architecture/backend-collaboration-requirements.md) 的 Project 需求。当前 UI 使用本地起始目录和兼容 Task 列表。 |
 | Mode 选择器（Standard/Code/Minimal/Creator） | `policy_preset`（`TASK-05` Agent 创建请求字段）；`CORE-15 ConfigOptions` 中的 Policy preset 说明 | `frontend-api-requirements.md` 5.3、9.1 CORE-15 | 当前创建流程使用 `roles.agent` 默认值。Mode、Policy preset 和 Agent presets 的目录与写入合同进入统一后端需求总表。实现前使用 `GET /api/v1/config/options` 核对真实预设目录，不硬编码固定文案。 |
 | Settings → Models（输入 API Key） | `CFG-01` 读取整份 JSONC、`CFG-03` 校验并用 `expected_file_digest` CAS 写回 | `frontend-api-requirements.md` 5.1、2.8 | **采用：Read-Modify-Write 整份 Config**。UI 表单只针对已知 provider 字段做**结构化定点替换**（不做通用 JSONC 自由解析/猜测），流程为 `GET /config` → 在内存中定点替换目标 provider 字段 → `PUT /config`（带 CAS digest）。必须处理 `409 CONFIG_CONFLICT`/`422 CONFIG_INVALID` 并要求用户重新读取，不允许静默覆盖。`CORE-15` 只读且明确不返回 secret，不能用来读取已保存的 Key 明文；已保存 Key 在 UI 中只能以“已设置/未设置”状态展示，不回显明文。 |
 | Settings → Plugins（Shell/Agent loop/Web search 等） | Capability Catalog（只读，`CAP-01`、`CORE-13/14`），Agent 级 Assignment/Load（`AG-05~08`） | `frontend-api-requirements.md` 8.1 A3、9.1 CORE-13/14 | **当前采用：只读目录视图**。本期 Plugins Tab 展示已安装 Capability 及其 effect scope/说明。全局开关、安装和持久化需求进入后端协作总表。若某个 Capability 在当前 Agent 的 Assignment 中，页面显示“已分配”。 |
@@ -63,7 +63,7 @@
 
 ### Phase 2 — 落地页 / 输入区（已实现并完成端到端验证，见下方说明）
 - 空状态（“Into the Unknown”）、消息输入框。
-- 当前落地页使用本地 Workspace 浏览器和后端默认 Mode。Workspace 选择、Mode 下拉和 Agent presets 依赖后端协作合同。
+- 当前落地页使用本地 Project 浏览器和后端默认 Mode。Project 选择、Mode 下拉和 Agent presets 依赖后端协作合同。
 - 提交流程：`POST /tasks`（新建 Session 时自动创建 Task，标题可用默认或自动生成值）→ `POST /tasks/:id/agents`（`TASK-05`，当前使用后端默认值；可选 `initial_prompt`）。
 - 新增 `packages/ui-core/src/SessionComposer.tsx`：替换 Phase 1 的静态落地页占位，实现文本框 + 圆形提交按钮（Enter 提交、Shift+Enter 换行；未连接/提交中/空文本时禁用）。Task 标题取消息前 80 字符自动生成（`deriveTitle`）。独立命名输入框和元数据编辑进入后端协作总表。
 - 显式处理部分失败：`TASK-02` 成功但 `TASK-05` 失败时，仍然跳转到已创建的 Task（避免产生用户不可见的孤儿 Task），并通过复用的 `ErrorDetail`（来自 `RouteRunner.tsx`）展示错误。
@@ -112,7 +112,7 @@
 - **真实端到端验证**（针对 `/lens-core-u-xiaoqing` 后端容器）：
   1. `GET /api/v1/config`（`CFG-01`）确认响应字段与新增的 `ConfigDocument` 类型完全一致。
   2. 在 dev 容器内用与 `SettingsModels.tsx` 完全相同的 `modify`/`applyEdits` 调用序列，把 `providers.openai.options.apiKey` 从 `{env:"OPENAI_API_KEY"}` 改为 `{env:"OPENAI_API_KEY_FROM_SETTINGS_TAB"}`，确认：`CFG-03` 在单次 PUT 中完成校验并以正确的 `expected_file_digest` CAS 成功写入，返回新 `file_digest`，`pending_restart:[]`（热更新生效，不需要重启）；文件其余内容（`listen`、`roles`、`tokenizer` 等）逐字节保持不变，只有目标字段被替换（证实“定点结构化替换”而非整体重写/重新格式化）。之后用同样的方式改回 `OPENAI_API_KEY`，恢复原状。
-  3. `GET /api/v1/capabilities`（`CAP-01`）确认返回的 8 个真实 Capability（`command_run`、`system_echo`、`capability_search`、`subagent_broadcast`、`subagent_create`、`subagent_message`、`workspace_file_read`、`workspace_file_write`）与新增的 `CapabilityCatalogEntry` 类型完全一致。
+  3. `GET /api/v1/capabilities`（`CAP-01`）确认返回的 8 个真实 Capability（`command_run`、`system_echo`、`capability_search`、`subagent_broadcast`、`subagent_create`、`subagent_message`、`project_file_read`、`project_file_write`）与新增的 `CapabilityCatalogEntry` 类型完全一致。
 - **修复了一个 Docker Compose 陷阱**：新增 `jsonc-parser` 依赖后，`docker compose up -d --build` 未能让 dev 容器看到新依赖——Compose 默认在容器重建时复用已存在的匿名卷（`node_modules` 覆盖卷），必须加 `-V`/`--renew-anon-volumes` 才会用新镜像内容重新填充；已在 `docker-compose.dev.yml` 加注释记录。同时把 `dev` stage 的启动命令从 `pnpm --dir apps/webui exec vite ...` 改为直接 `node .../vite/bin/vite.js ...`：前者的依赖新鲜度检查会在无 TTY 的 `docker compose up -d` 下尝试交互式确认 `node_modules` 清理并失败。
 - 未验证：浏览器手动交互（同样只验证了等价的 HTTP/脚本调用序列）；`pending_restart` 非空时 UI 提示文案在真实触发场景下的表现（本次验证命中的是 `applied_hot` 分支）。
 
@@ -123,7 +123,7 @@
 
 ## 4. 当前阶段记录与后续需求
 
-- 当前后端 Schema 不包含 Workspace/cwd 字段。Workspace 资源和作用域需求见 [backend-collaboration-requirements.md](../architecture/backend-collaboration-requirements.md)。
+- 当前后端 Schema 不包含 Project/cwd 字段。Project 资源和作用域需求见 [backend-collaboration-requirements.md](../architecture/backend-collaboration-requirements.md)。
 - 当前 Plugins 页面读取 Capability Catalog。全局开关、安装、更新和回滚需要后端合同，已登记为后续候选。
 - Config 写入使用结构化定点替换和 CAS。后续配置编辑能力必须继续遵守 Schema、secret 和 revision 合同。
 - Pair 管理、Recovery、维护、Operation、Call 审批、Attention Inspector、Subagent Tree、Run/Step History、Provider 管理和 Agent presets 都可以进入后续实现。每项需求都需要独立合同和验收。
@@ -132,7 +132,7 @@
 
 ## 5. 待确认/待运行验证清单
 
-- Capability Catalog 中哪些条目对应 mockup 中的 “Shell”“Agent loop”“Web search”，需要用真实部署的 Catalog 数据核对，不能假设名称一一对应（本次真实核对到的是 `command_run`/`system_echo`/`capability_search`/`subagent_broadcast`/`subagent_create`/`subagent_message`/`workspace_file_read`/`workspace_file_write` 这 8 个，与 mockup 命名不直接对应）。
+- Capability Catalog 中哪些条目对应 mockup 中的 “Shell”“Agent loop”“Web search”，需要用真实部署的 Catalog 数据核对，不能假设名称一一对应（本次真实核对到的是 `command_run`/`system_echo`/`capability_search`/`subagent_broadcast`/`subagent_create`/`subagent_message`/`project_file_read`/`project_file_write` 这 8 个，与 mockup 命名不直接对应）。
 - `GET /api/v1/config/options` 的 `policy_preset` 目录与 Mode/Agent presets 的映射仍待运行验证，并进入后续 Settings 需求。
 - `SettingsModels.tsx` 尚未验证 `409 CONFIG_CONFLICT`（并发修改冲突）路径——本次验证只覆盖了顺序成功写入；`ErrorDetail` 组件本身已有 revision-conflict 提示文案（复用自 Phase 1），但未针对 Config 场景单独走查。
 - `pending_restart` 非空（真正需要重启才生效的配置项）时的 UI 提示尚未在真实触发场景下验证；本次验证命中的是 `applied_hot`（热更新）分支。
@@ -145,7 +145,7 @@
 
 - 新增侧栏导航项“API & Tools”（`App.tsx`），进入 `ReferencePage.tsx`，含两个子 Tab：
   - **APIs**：直接复用 `@lens/api-client` 的 `ROUTES`（77 条），支持按 ID/路径/描述搜索和按 Method 过滤。已核实 `ROUTES` 与真实后端 `lens-core-u-xiaoqing/apps/server/src/http/server.ts` 完全一致——74 条通过字面量 `.get/.post/...` 注册，另外 3 条（`/api/v1/calls/:call_id/{approve,reject,cancel}`）通过模板字符串循环注册（`for (const decision of ['approve','reject','cancel'])`），朴素 grep 会漏掉，需要专门核实。
-  - **Tools**：`CAP-01` Capability Catalog，与 Settings → Plugins 使用同一个新提取的共享 hook `capability-catalog.ts`（避免两处数据源漂移），核实到真实后端注册了 8 个 Capability（`command_run`、`system_echo`、`capability_search`、`subagent_broadcast`、`subagent_create`、`subagent_message`、`workspace_file_read`、`workspace_file_write`，与 `apps/server/src/modules/capability/core.ts` 的 8 处 `registry.register()` 调用一致）。
+  - **Tools**：`CAP-01` Capability Catalog，与 Settings → Plugins 使用同一个新提取的共享 hook `capability-catalog.ts`（避免两处数据源漂移），核实到真实后端注册了 8 个 Capability（`command_run`、`system_echo`、`capability_search`、`subagent_broadcast`、`subagent_create`、`subagent_message`、`project_file_read`、`project_file_write`，与 `apps/server/src/modules/capability/core.ts` 的 8 处 `registry.register()` 调用一致）。
 - 验证状态：容器四项脚本全部通过；真实后端 `GET /api/v1/capabilities` 返回与预期完全一致的 8 个 Capability。
 
 ### 6.2 Context 查看与编辑（2026-08-17，已实现并完成端到端验证）
@@ -169,7 +169,7 @@
 
 **验证状态（2026-08-17）**：
 - 容器四项脚本全部通过。
-- 真实端到端验证：创建一个 Root Agent 后用 `CORE-10` 创建一个 Subagent，确认 `AgentSummary` 各字段（含新增的 `subagent_list`/`model_reference` 等）与真实响应完全一致；用同一个不带 `parent_agent_id` 的 `TASK-04` 调用确认一次性拿到 Root+Subagent（各自的 `parent_agent_id`/`subagent_list` 互相印证父子关系）；`AG-05`（assigned/loaded 两个 view）返回 7 个已分配 Capability、5 个已加载；调用 `AG-07` 加载 `workspace_file_read` 后确认已加载数变为 6、`agent_revision` 从 0 正确推进到 1。
+- 真实端到端验证：创建一个 Root Agent 后用 `CORE-10` 创建一个 Subagent，确认 `AgentSummary` 各字段（含新增的 `subagent_list`/`model_reference` 等）与真实响应完全一致；用同一个不带 `parent_agent_id` 的 `TASK-04` 调用确认一次性拿到 Root+Subagent（各自的 `parent_agent_id`/`subagent_list` 互相印证父子关系）；`AG-05`（assigned/loaded 两个 view）返回 7 个已分配 Capability、5 个已加载；调用 `AG-07` 加载 `project_file_read` 后确认已加载数变为 6、`agent_revision` 从 0 正确推进到 1。
 - 用真实端到端调用补充验证了 `Settings → Models` 新增的 Roles 区块：先尝试写入非法值（`contextStrategy:"default-e2e-check"`、`fallback` 指向不存在的模型），`CFG-03` 正确返回 `422 CONFIG_INVALID` 及具体错误（`role_context_strategy`、`model_not_found`）——证明整次 PUT 在校验失败时不会写文件；再用合法值（`contextStrategy:"default"`、`providerRouting.retryMaxAttempts:3`）走通完整 `CFG-01→CFG-03` 流程并确认 `pending_restart:[]`（热更新），随后改回 `retryMaxAttempts:2` 恢复原状。**由此发现并修正**：`config/runtime.ts:308-317` 显示 `agent`/`subagent`/`compactor` 三个 Role 的 `contextStrategy` 在 v1 强制必须是字面量 `"default"`，只有 `auto-review` 允许其他值；`RoleCard` 已改为对前三种 Role 禁用该输入框并显示原因，不再展示成一个可自由输入的字段误导用户。
 - 未验证：`AG-06`（Refresh assignment）真实触发（需要 Agent 处于空闲/无非终态 Run 状态，本次测试环境未构造该场景）；浏览器手动交互。
 
@@ -269,10 +269,10 @@
 **第一次核实的失误**：最初只做了 `app.*` Route 提取 + 对照 `routes.ts`，误报"77/77 完全匹配，零缺失"。这个结论后来被证明是错的——本节末尾的重新核实找到了 3 个真实存在、之前漏掉的 Route。教训：静态提取脚本本身没有交叉验证，第一次的"确认"不能当作最终结论，必须在真正改动前用真实运行的后端重新核实一遍。
 
 **Capability（Tools 标签页）扩容核实**：`apps/server/src/modules/capability/core.ts` 从 8 个 Capability 增长到 20 个，并新增两个动态子系统：
-- 3 个 ID 改名：`workspace_file_read`→`read_file`、`workspace_file_write`→`write_file`、`command_run`→`terminal_command_run`（且 `defaultAssignment` 从 `'none'` 改成了 `'configured'`）。
+- 3 个 ID 改名：`project_file_read`→`read_file`、`project_file_write`→`write_file`、`command_run`→`terminal_command_run`（且 `defaultAssignment` 从 `'none'` 改成了 `'configured'`）。
 - 新增 10 个：`programmatic_tool_run`、`edit_file`、`glob`、`grep`、`update_plan`、`update_todo`、`ask_user`、`slash_command_list`、`slash_command_run`、`subagent_wait`。
 - 新增 `compact`（`kind:'command'`，`modelSurfaces:['prompt_instruction']`）——模型侧通过 `slash_command_run` 调用的"/compact"，与 §6.8 我们自己 UI 里基于 `CTX-13` 的 `/compact` 是两个独立入口，但核实了两者最终都调用同一个 `agentRuntime.compact()`（`apps/lens/src/launch.ts` 里 `compactContext` 依赖注入），不存在冲突。
-- 新增 `lsp_request`（`kind:'lsp'`，`defaultAssignment:'configured'`）和一套真实的 553 行 MCP 客户端实现（`apps/server/src/modules/mcp/adapter.ts`，`registerMcpCapabilities`）；Skill 也从纯类型定义变成真的会在启动时从 workspace 扫描发现（`discoverWorkspaceSkills`）。
+- 新增 `lsp_request`（`kind:'lsp'`，`defaultAssignment:'configured'`）和一套真实的 553 行 MCP 客户端实现（`apps/server/src/modules/mcp/adapter.ts`，`registerMcpCapabilities`）；Skill 也从纯类型定义变成真的会在启动时从 project 扫描发现（`discoverProjectSkills`）。
 - 用重建后的真实容器验证：`GET /api/v1/capabilities` 返回 20 条，kind/model_surfaces/defaultAssignment 与静态读取结果逐条一致。
 - `SettingsTools.tsx` 本身不需要为新增条目改代码——它一直是完全动态渲染 `CAP-01` 返回的任何数据，没有硬编码 ID 列表或 kind 过滤。唯一的改动是加了 `model_surfaces` 徽标（Overview 卡片 + List 表格新列），因为这是第一次出现 `prompt_instruction`-only 的条目（`compact`），之前这个字段从来没有意义过。
 
@@ -290,75 +290,75 @@
 
 **新增 Settings → Integrations 标签页**（`SettingsIntegrations.tsx`，`SettingsModal.tsx` 新增 `'integrations'` Tab）：给 `mcpServers`/`lspServers`（新增的两个可选 `config/lens.jsonc` 顶层字段，之前没有任何编辑入口）做完整的增/改/删界面，复用同一套 `CFG-01→CFG-03` 校验和 CAS 写入流程。与 `SettingsModels.tsx` 里固定存在的 Provider/Role 卡片不同，这两个字段默认是空的 `Record<id,config>`，需要真正的"新增任意命名条目"交互，不只是编辑已有项。
 - MCP 卡片字段：`endpoint`、`timeoutMs`、`outputLimitBytes`、`headers`（动态增删的 header 名→环境变量名列表，复用 `ProviderCard` 的 `{env:"VAR"}` 输入模式）。
-- LSP 卡片字段：`command`、`args`（每行一个 → 字符串数组）、`workspace`、`maxFrameBytes`、`maxBufferBytes`、`initializationOptions`（无固定 Schema 的原始 JSON，客户端 `JSON.parse` 校验通过才提交，避免把明显无效的 JSON 发到 `CFG-03` 才失败）。
+- LSP 卡片字段：`command`、`args`（每行一个 → 字符串数组）、`project`、`maxFrameBytes`、`maxBufferBytes`、`initializationOptions`（无固定 Schema 的原始 JSON，客户端 `JSON.parse` 校验通过才提交，避免把明显无效的 JSON 发到 `CFG-03` 才失败）。
 - Server ID 用真实 Schema 正则（`^[a-z0-9][a-z0-9._-]{0,63}$`）在客户端校验——**这不只是"快速失败"的体验优化**：实测发现 `CFG-03` 并不会真的校验这个正则（提交 ID 为 `"Bad ID!"` 的候选配置，`CFG-03` 返回成功），而同一个请求里遗漏必填字段、多出 `additionalProperties:false` 禁止的字段都被正确拒绝——像是 TypeBox `Type.Record(<带 pattern 的 key>, ...)` 转 JSON Schema 时没有把 key pattern 转成 `patternProperties` 强制校验的一个后端侧缺口。这意味着客户端这层校验目前是这个约束唯一真正生效的地方，不是锦上添花。
 - 成功/失败反馈复用了和 `RoleCard`/`ProviderCard` 一样的 `pending_restart` 展示——实测确认 `mcpServers`/`lspServers` 都需要重启才生效（`CFG-03` 响应里 `applied_hot` 从不包含这两个字段，`pending_restart` 总是包含刚写入的那个字段名），不像 Providers/Roles 那样能热更新。
 - **验证状态**：容器四项脚本全部通过（`typecheck`/`lint`/`test` 9/9/`build`）。真实端到端验证：对 MCP 和 LSP 各做了一次完整的"新增→（MCP 额外做了一次）编辑→删除"回放，每一步都用 `CFG-03` 在同一个 PUT 中完成校验和写入，用重建后的真实 `lens-core-run` 容器全程验证；确认 `CAP-01` 在写入后（未重启前）仍然是 20 条，没有凭空冒出新 Capability，符合"需要重启"的预期；最后把 `mcpServers`/`lspServers` 整个字段都清理掉，确认配置文件回到了测试前的原始状态。未验证：浏览器里真实的增删表单交互、多个 header 行的增删 UI；`lens-core-run` 真的重启一次后 MCP/LSP Capability 是否如预期出现在 `CAP-01`（本次验证到"写入生效 + pending_restart 标记正确"为止，没有再重启一次容器去看 restart 之后的效果，因为那会让 fingerprint 再失效一轮，且不是这次改动本身要验证的范围）。
 
-### 6.14 "Open Workspace"（2026-08-21）
+### 6.14 "Open Project"（2026-08-21）
 
-用户在 §6.13 核实完 `lens-core` 新增了 `glob`/`grep`/`edit_file` 等 Capability 之后，重新提出了本次会话更早被拒绝的"Open Workspace"入口——当时的结论是"没有目录列举能力，无法做"；`glob` 的出现直接改变了这个前提，用户据此要求实现。
+用户在 §6.13 核实完 `lens-core` 新增了 `glob`/`grep`/`edit_file` 等 Capability 之后，重新提出了本次会话更早被拒绝的"Open Project"入口——当时的结论是"没有目录列举能力，无法做"；`glob` 的出现直接改变了这个前提，用户据此要求实现。
 
 - 新增共享 Hook `packages/ui-core/src/direct-call.ts`（`useDirectCall`）：封装完整的 `CALL-02`（创建）→ 轮询 `CALL-03` 直到 canonical `state==='TERMINAL'`（每 250ms 一次，最多 40 次，超时抛 `CALL_TIMEOUT`）→ 成功则读 `RES-01` 拿 Result；失败则用 `CallSummary.error_code` 而不是 Result 里那句通用的 "The Capability execution failed." 文本作为错误信息（真实验证过失败态：`read_file` 读不存在的文件，`state` 依然会到 `TERMINAL`，`outcome:'failed'`，`error_code:'INTERNAL_ERROR'`，且依然有 `result_id`）。这是 Direct Call（`CALL-02`）机制第一次在本仓库前端被真正消费——之前只在文档/讨论里出现过，没有落地代码。
 - 新增类型 `CallSummary`、`CallDetail`、`ResultDocument`（`packages/contracts-types/src/index.ts`），字段核对自 `harness-level3/02a-http-route-schemas.md` 和真实响应。
-- 新增 `WorkspaceModal.tsx`：两个子 Tab——
+- 新增 `ProjectModal.tsx`：两个子 Tab——
   - Browse：`glob`（默认 pattern `**/*`，`max_results:500`），点击某个匹配项调用 `read_file` 查看内容。
   - Search：`grep`（文本/正则，可选 `glob` 过滤范围），点击某个匹配项同样跳转到 `read_file` 查看该文件。
-  - 当前只读——`write_file`/`edit_file` 的写入 UI 需要冲突处理、未保存提醒和 Workspace 文件合同，进入后续需求。
+  - 当前只读——`write_file`/`edit_file` 的写入 UI 需要冲突处理、未保存提醒和 Project 文件合同，进入后续需求。
 - 入口放在侧边栏底部，紧挨着 Settings 按钮，而不是挂在某个 Session 视图里——因为 Direct Call 天生不需要 Task/Agent/Session（`CallDetail.agent_id` 全程是 `null`），跟"当前选中哪个 Session"没有关系。
 - **过程中发现并修复了一个真实 bug**：最初把 `glob`/`grep` 的 `structured` 响应体误当成"本身就是一个数组"来解析；真实响应其实是 `{ matches: [...], count, truncated }`（`grep` 的 `matches` 是 `{path,line,text}[]`，`glob` 的 `matches` 是 `string[]`）。用完全复现 `BrowseTab`/`SearchTab` 请求参数的真实 curl 回放发现了这个问题（文件列表本会一直是空的），修好后重新走了一遍相同的回放确认字段解析正确。
 - **验证状态**：容器四项脚本全部通过（`typecheck`/`lint`/`test` 9/9/`build`）。真实端到端验证：完整复现了 `BrowseTab`（`glob` pattern `**/*` + `max_results:500`，真实返回 291 个匹配，字段解析修复后核对无误）、`SearchTab`（`grep` pattern `registerCoreCapabilities`，真实返回 5 条 `{path,line,text}` 匹配，字段形状与 `GrepMatch` 类型一致）、点击文件后 `read_file` 的完整取值路径（复用 §6.13 已经验证过的 `read_file` 调用）；也验证了失败路径（`read_file` 读不存在文件）的 `error_code` 提取逻辑。未验证：浏览器里真实的点击/输入交互、超时路径（40 次轮询后 `CALL_TIMEOUT`，本地测试从未真正跑满过，因为所有测试调用都在 1 次轮询内就到了 `TERMINAL`）。
 
-**入口位置调整（同日）**：用户要求把"Open Workspace"入口从侧边栏底部（紧挨 Settings）移到 `SessionComposer.tsx`"Start a new session below"文案下方的输入框正下方——也就是只在新建 Session 的落地页出现，不再是全局侧边栏常驻入口。`App.tsx` 的 `SidebarFooter` 恢复成只有 Settings 一个按钮；`workspaceOpen` state 和 `<WorkspaceModal>` 渲染仍在 `App.tsx`，只是触发入口（`onOpenWorkspace`）现在传给 `SessionComposer` 而不是 `SidebarFooter`。新增 `.composer-below-link` 样式（复用 `.session-landing` 现有的居中 flex 布局，不需要额外定位）。容器四项脚本全部通过；纯前端布局改动，未涉及后端调用，未做浏览器实测。
+**入口位置调整（同日）**：用户要求把"Open Project"入口从侧边栏底部（紧挨 Settings）移到 `SessionComposer.tsx`"Start a new session below"文案下方的输入框正下方——也就是只在新建 Session 的落地页出现，不再是全局侧边栏常驻入口。`App.tsx` 的 `SidebarFooter` 恢复成只有 Settings 一个按钮；`projectOpen` state 和 `<ProjectModal>` 渲染仍在 `App.tsx`，只是触发入口（`onOpenProject`）现在传给 `SessionComposer` 而不是 `SidebarFooter`。新增 `.composer-below-link` 样式（复用 `.session-landing` 现有的居中 flex 布局，不需要额外定位）。容器四项脚本全部通过；纯前端布局改动，未涉及后端调用，未做浏览器实测。
 
-**"Default permission" 从 Settings → General 移到 Workspace 入口旁边（同日）**：用户要求把这个本地偏好放到 "Open Workspace" 旁边。`local-preferences.ts` 的 `defaultPermission` 默认值为 `workspace_write`。它目前没有连接到 Session 创建请求。Session Mode、Policy preset 和 Workspace 权限继承需求进入统一后端需求总表。`SessionComposer.tsx` 在 "Open Workspace" 按钮旁边提供紧凑的 `<select>`，并保留当前本地偏好行为。容器四项脚本全部通过；纯前端布局改动，未涉及后端调用，未做浏览器实测。
+**"Default permission" 从 Settings → General 移到 Project 入口旁边（同日）**：用户要求把这个本地偏好放到 "Open Project" 旁边。`local-preferences.ts` 的 `defaultPermission` 默认值为 `project_write`。它目前没有连接到 Session 创建请求。Session Mode、Policy preset 和 Project 权限继承需求进入统一后端需求总表。`SessionComposer.tsx` 在 "Open Project" 按钮旁边提供紧凑的 `<select>`，并保留当前本地偏好行为。容器四项脚本全部通过；纯前端布局改动，未涉及后端调用，未做浏览器实测。
 
-**样式改为胶囊徽标，参照截图（同日）**：用户给了一张类似 opencode 落地页的截图（标题下方一行"Choose workspace ⌄ / Standard mode ⌄"胶囊，输入框内再有一行"Workspace Write ⌄"+模型信息），要求"Open Workspace"和"Default permission"照这个风格改。
+**样式改为胶囊徽标，参照截图（同日）**：用户给了一张类似 opencode 落地页的截图（标题下方一行"Choose project ⌄ / Standard mode ⌄"胶囊，输入框内再有一行"Project Write ⌄"+模型信息），要求"Open Project"和"Default permission"照这个风格改。
 
-- 把这两个控件从"输入框下方"整体挪到了"输入框上方"（紧跟在"Start a new session below"提示文字后面），位置上更贴近截图里"Choose workspace / Standard mode"胶囊行的位置，而不是截图里输入框内部左下角的"Workspace Write"胶囊——因为我们的 composer 目前只是一个纯文本框，没有截图里那种输入框内部工具栏行，这次只做视觉样式改动，没有为了完全复刻截图去重构 composer 内部布局。
-- 新增 `.composer-pill`（药丸形状：`border-radius:999px`，深色描边背景，圆角胶囊按钮）和 `.composer-pill--select`（专门给"Default permission”这个 `<select>` 用——原生 `<select>` 套一层 `appearance:none` 去掉默认箭头，胶囊内部再叠一个 `ChevronDown` 图标模拟下拉箭头，视觉上和"Open Workspace"按钮胶囊保持一致）。删除了上一版的 `.composer-below-link`/`.composer-below-row`/`.composer-below-permission` 及其亮色模式覆盖规则。
-- "Open Workspace" 胶囊用 `FolderTree` 图标（对应截图的文件夹图标），"Default permission" 胶囊用 `ShieldCheck` 图标（因为这个字段本质是 Policy/Effect Scope 的默认值，用锁/盾类图标比文件夹更贴切，截图里对应位置是"Workspace Write"文字本身没有太明确的图标语义，这里没有照抄截图图标）。
-- **验证状态**：容器四项脚本全部通过（`typecheck`/`lint`/`test` 9/9/`build`）。纯 CSS/布局/图标改动，没有涉及任何后端调用或数据流变化——`onOpenWorkspace`/`defaultPermission`/`setPreferences` 的实际调用逻辑和上一条记录完全一样，只是外观和位置变了。未做浏览器里的真实截图对比或点击验证。
+- 把这两个控件从"输入框下方"整体挪到了"输入框上方"（紧跟在"Start a new session below"提示文字后面），位置上更贴近截图里"Choose project / Standard mode"胶囊行的位置，而不是截图里输入框内部左下角的"Project Write"胶囊——因为我们的 composer 目前只是一个纯文本框，没有截图里那种输入框内部工具栏行，这次只做视觉样式改动，没有为了完全复刻截图去重构 composer 内部布局。
+- 新增 `.composer-pill`（药丸形状：`border-radius:999px`，深色描边背景，圆角胶囊按钮）和 `.composer-pill--select`（专门给"Default permission”这个 `<select>` 用——原生 `<select>` 套一层 `appearance:none` 去掉默认箭头，胶囊内部再叠一个 `ChevronDown` 图标模拟下拉箭头，视觉上和"Open Project"按钮胶囊保持一致）。删除了上一版的 `.composer-below-link`/`.composer-below-row`/`.composer-below-permission` 及其亮色模式覆盖规则。
+- "Open Project" 胶囊用 `FolderTree` 图标（对应截图的文件夹图标），"Default permission" 胶囊用 `ShieldCheck` 图标（因为这个字段本质是 Policy/Effect Scope 的默认值，用锁/盾类图标比文件夹更贴切，截图里对应位置是"Project Write"文字本身没有太明确的图标语义，这里没有照抄截图图标）。
+- **验证状态**：容器四项脚本全部通过（`typecheck`/`lint`/`test` 9/9/`build`）。纯 CSS/布局/图标改动，没有涉及任何后端调用或数据流变化——`onOpenProject`/`defaultPermission`/`setPreferences` 的实际调用逻辑和上一条记录完全一样，只是外观和位置变了。未做浏览器里的真实截图对比或点击验证。
 
-### 6.15 "Choose workspace" 真实文件夹导航（2026-08-21）
+### 6.15 "Choose project" 真实文件夹导航（2026-08-21）
 
-用户给了一张截图，问点击"Choose workspace"能不能像那样弹出原生 Finder/系统目录选择对话框。核实后明确告知不可能，原因是两条独立的硬约束，不是可以绕过的 UI 限制：
+用户给了一张截图，问点击"Choose project"能不能像那样弹出原生 Finder/系统目录选择对话框。核实后明确告知不可能，原因是两条独立的硬约束，不是可以绕过的 UI 限制：
 
 1. 浏览器沙箱：无论是老式 `<input type="file" webkitdirectory>` 还是现代 File System Access API 的 `showDirectoryPicker()`，选到的都只能是"运行浏览器这台机器"上的目录，压根碰不到"运行 `lens-core` 这台机器"的文件系统——这是两个不同的文件系统，Direct Call 操作的是后者。
-2. 后端没有任何"运行时更换 workspaceRoot"的入口：核实过 `workspaceRoot` 是进程启动时传入的一个固定字面量参数（我们的 Docker 场景里就是容器的 `/workspace`），根本不在 `config/lens.jsonc` 里，没有对应 Route，20 个 Capability 里也没有一个能让客户端指定"以后用另一个目录当 workspaceRoot"。**每个运行中的 `lens-core` 实例只有一个、且运行期不可切换的 workspace 根目录**——这不是本 UI 的限制，是这个后端本身目前的设计。
+2. 后端没有任何"运行时更换 projectRoot"的入口：核实过 `projectRoot` 是进程启动时传入的一个固定字面量参数（我们的 Docker 场景里就是容器的 `/project`），根本不在 `config/lens.jsonc` 里，没有对应 Route，20 个 Capability 里也没有一个能让客户端指定"以后用另一个目录当 projectRoot"。**每个运行中的 `lens-core` 实例只有一个、且运行期不可切换的 project 根目录**——这不是本 UI 的限制，是这个后端本身目前的设计。
 
 用户确认后选择的当前方案：在现有唯一固定根目录内做真实的"进到子文件夹"导航。原生选择器可以在后续平台和后端能力合同明确后接入。
 
-- 核实了另一个容易想当然的假设：**没有真正的"列出这个目录直接子项"能力**——`glob`/`grep` 内部的 `workspaceFiles()`（`apps/server/src/modules/capability/core.ts:1178`）永远是递归遍历，且只返回文件，从不返回目录本身。用真实请求验证过：`glob(pattern:'**/*')` 在根目录返回 291 个文件的扁平列表，`glob(pattern:'**/*', path:'config')` 返回的 4 个匹配路径仍然带着 `config/` 前缀（不是相对 `config/` 去掉前缀的路径）。
+- 核实了另一个容易想当然的假设：**没有真正的"列出这个目录直接子项"能力**——`glob`/`grep` 内部的 `projectFiles()`（`apps/server/src/modules/capability/core.ts:1178`）永远是递归遍历，且只返回文件，从不返回目录本身。用真实请求验证过：`glob(pattern:'**/*')` 在根目录返回 291 个文件的扁平列表，`glob(pattern:'**/*', path:'config')` 返回的 4 个匹配路径仍然带着 `config/` 前缀（不是相对 `config/` 去掉前缀的路径）。
 - 因此 `BrowseTab` 改成了客户端推导"直接子项"：对 `path: currentPath` 的递归 `glob` 结果，按 `currentPath/` 前缀切掉后再看剩余部分有没有下一个 `/`——有就是子目录（去重后作为文件夹显示，点击可以再往下钻），没有就是当前目录下的叶子文件。这是一个近似值，不是真正的 `readdir`：如果某层子树的文件数超过 `max_results`（5000），会静默漏掉更深层的部分内容，文档注释里明确写了这一点，没有假装它是完整的目录列表。
 - UI 从"输入 glob pattern 手动点 List"改成了自动导航：面包屑（Home 图标 + 每级路径可点击跳转）+ 文件夹/文件列表（文件夹在前，点击文件夹用 `setCurrentPath` 下钻，点击文件沿用已有的 `read_file` 查看逻辑）。原来的自由文本 glob pattern 输入框整个移除了，改成完全由导航状态驱动的自动请求（`useEffect` 依赖 `currentPath`）。
 - **验证状态**：容器四项脚本全部通过（`typecheck`/`lint`/`test` 9/9/`build`）。真实端到端验证：对根目录和 `config` 子目录各发起一次真实 `glob` 调用（`path` 分别为省略和 `"config"`），把返回的真实 matches 数组喂给和 `deriveChildren()` 完全一致的推导逻辑——根目录正确推出 `apps/config/data/dist/migrations/packages` 六个目录和 6 个文件（与真实仓库结构吻合），`config` 子目录正确推出 0 个子目录和 `lens.example.jsonc/lens.jsonc/pair.example.json/pair.json` 4 个文件，且确认了"子目录查询结果仍然带完整前缀路径"这一关键假设成立。未验证：浏览器里真实的点击下钻/面包屑跳转交互；超过 `max_results` 上限的深层子树截断行为（本地测试仓库规模远小于 5000）。
 
 ### 6.16 "New Folder"（2026-08-21）
 
-用户问能不能在 Open Workspace 里新建文件夹。核实后：真实后端 20 个 Capability 里没有任何一个是 `mkdir` 语义的——但 `write_file`（`FileWriteAdapter`，`apps/server/src/modules/capability/core.ts:716-725`）在写入前会 `mkdir(dirname(path), {recursive:true})`，也就是说"写一个新路径下的文件"天然会把中间目录都建出来。这是目前唯一能创建"新目录"的手段，因此 `BrowseTab` 新增的"New Folder"功能，实际做的是：写入 `<新文件夹名>/placeholder.txt`。
+用户问能不能在 Open Project 里新建文件夹。核实后：真实后端 20 个 Capability 里没有任何一个是 `mkdir` 语义的——但 `write_file`（`FileWriteAdapter`，`apps/server/src/modules/capability/core.ts:716-725`）在写入前会 `mkdir(dirname(path), {recursive:true})`，也就是说"写一个新路径下的文件"天然会把中间目录都建出来。这是目前唯一能创建"新目录"的手段，因此 `BrowseTab` 新增的"New Folder"功能，实际做的是：写入 `<新文件夹名>/placeholder.txt`。
 
-- **验证过程中发现一个会直接导致这个功能"看起来失败"的真实坑**：最初想用 git 惯用的 `.gitkeep` 当占位文件名。真实验证发现——`workspaceFiles()`（`core.ts:1178`）在递归遍历时，只要某一层的 entry 名字以 `.` 开头就直接跳过，不递归、不收录；这意味着如果占位文件叫 `.gitkeep`，那么整个新建的文件夹在默认（`include_hidden` 不传即为 `false`）的 `glob` 结果里会完全不存在——不是"文件夹是空的"，而是"文件夹本身都搜不到"，因为它下面唯一的文件被过滤掉了，导致这个文件夹从未出现在任何父级目录的递归匹配结果里，我们自己 `deriveChildren()` 的目录推导逻辑也就永远不会把它识别成一个子目录。这个问题是先用 `.gitkeep` 真实验证复现过（新建文件夹后用同样不传 `include_hidden` 的 `glob(pattern:'**/*')` 查询根目录，确认目标文件夹完全不出现在结果里），确认问题后才改成不带前导点的 `placeholder.txt`，改完再验证一遍确认文件夹和占位文件都正确出现在结果里。
+- **验证过程中发现一个会直接导致这个功能"看起来失败"的真实坑**：最初想用 git 惯用的 `.gitkeep` 当占位文件名。真实验证发现——`projectFiles()`（`core.ts:1178`）在递归遍历时，只要某一层的 entry 名字以 `.` 开头就直接跳过，不递归、不收录；这意味着如果占位文件叫 `.gitkeep`，那么整个新建的文件夹在默认（`include_hidden` 不传即为 `false`）的 `glob` 结果里会完全不存在——不是"文件夹是空的"，而是"文件夹本身都搜不到"，因为它下面唯一的文件被过滤掉了，导致这个文件夹从未出现在任何父级目录的递归匹配结果里，我们自己 `deriveChildren()` 的目录推导逻辑也就永远不会把它识别成一个子目录。这个问题是先用 `.gitkeep` 真实验证复现过（新建文件夹后用同样不传 `include_hidden` 的 `glob(pattern:'**/*')` 查询根目录，确认目标文件夹完全不出现在结果里），确认问题后才改成不带前导点的 `placeholder.txt`，改完再验证一遍确认文件夹和占位文件都正确出现在结果里。
 - UI：面包屑行右侧新增一个 `FolderPlus` 图标按钮，点击展开一个内联的"文件夹名输入框 + Create 按钮"（Enter 提交、Escape 取消）；提交后调用 `write_file`，成功后收起表单、清空输入、重新拉取当前目录列表（复用同一个 `refresh(currentPath)` 函数，从 `useEffect` 里抽出来，创建成功后手动调用一次）。文件夹名做了最基本的客户端校验（非空、不含 `/`、不是 `.`/`..`），依赖 `write_file` 的路径合法性校验兜底其余情况。
-- **验证状态**：容器四项脚本全部通过（`typecheck`/`lint`/`test` 9/9/`build`）。真实端到端验证：完整复现了"新建 `My New Folder/placeholder.txt`" → `write_file` 成功（`state:TERMINAL`，`outcome:success`）→ 不带 `include_hidden` 的根目录 `glob` 查询确认 `My New Folder` 正确出现在推导出的目录集合里 → 用 `docker exec rm -rf` 清理测试产物，确认没有在真实 workspace 里留下残留文件/文件夹。也复现并验证了 `.gitkeep` 方案会导致文件夹完全不可见的失败路径，这是本次修复的直接依据。未验证：浏览器里真实的展开表单/输入/Enter 提交交互。
+- **验证状态**：容器四项脚本全部通过（`typecheck`/`lint`/`test` 9/9/`build`）。真实端到端验证：完整复现了"新建 `My New Folder/placeholder.txt`" → `write_file` 成功（`state:TERMINAL`，`outcome:success`）→ 不带 `include_hidden` 的根目录 `glob` 查询确认 `My New Folder` 正确出现在推导出的目录集合里 → 用 `docker exec rm -rf` 清理测试产物，确认没有在真实 project 里留下残留文件/文件夹。也复现并验证了 `.gitkeep` 方案会导致文件夹完全不可见的失败路径，这是本次修复的直接依据。未验证：浏览器里真实的展开表单/输入/Enter 提交交互。
 
 ### 6.17 "Confirm" 按钮记住选中的文件夹（2026-08-21）
 
-用户要求：新建或进入一个文件夹之后，要有一个"确认/保留"按钮。核实过这只能是一个纯客户端本地的"记住这个路径"动作——和 §6.15 说明的一样，没有任何机制能真的改变后端固定的 `workspaceRoot`，所以"Confirm"不改变服务端行为，只是：
+用户要求：新建或进入一个文件夹之后，要有一个"确认/保留"按钮。核实过这只能是一个纯客户端本地的"记住这个路径"动作——和 §6.15 说明的一样，没有任何机制能真的改变后端固定的 `projectRoot`，所以"Confirm"不改变服务端行为，只是：
 
-- 把 `BrowseTab` 原来自己持有的 `currentPath` state 提到 `WorkspaceModal` 组件本身（新增 `currentPath`/`onNavigate`/`onConfirm` props 往下传），因为"Confirm"需要能拿到当前路径并且能调用 `onClose`。
-- `local-preferences.ts` 新增字段 `workspaceScopePath: string`（默认空字符串 = 从根目录开始）。点击面包屑行右侧新增的"Confirm"按钮（`Check` 图标）会把当前 `currentPath` 写入这个偏好并关闭弹窗；下次打开 Workspace 弹窗时，Browse 起始路径直接从这个偏好值恢复，不用每次都从根目录重新点进去。
-- `SessionComposer.tsx` 的"Open Workspace"胶囊文案跟着联动：设置过 `workspaceScopePath` 后，胶囊文字从固定的"Open Workspace"变成该路径的最后一段目录名（`workspaceLabel()`，完整路径放在 `title` tooltip 里，胶囊本身空间有限不适合放完整路径）。
-- 文档注释和帮助 tooltip 里都明确写了这只是"记住下次从哪打开"，不是切换后端 workspace 根目录——避免用户看到"Confirm"以为这是在做和 §6.15 讨论过的原生目录选择器等价的事情。
+- 把 `BrowseTab` 原来自己持有的 `currentPath` state 提到 `ProjectModal` 组件本身（新增 `currentPath`/`onNavigate`/`onConfirm` props 往下传），因为"Confirm"需要能拿到当前路径并且能调用 `onClose`。
+- `local-preferences.ts` 新增字段 `projectScopePath: string`（默认空字符串 = 从根目录开始）。点击面包屑行右侧新增的"Confirm"按钮（`Check` 图标）会把当前 `currentPath` 写入这个偏好并关闭弹窗；下次打开 Project 弹窗时，Browse 起始路径直接从这个偏好值恢复，不用每次都从根目录重新点进去。
+- `SessionComposer.tsx` 的"Open Project"胶囊文案跟着联动：设置过 `projectScopePath` 后，胶囊文字从固定的"Open Project"变成该路径的最后一段目录名（`projectLabel()`，完整路径放在 `title` tooltip 里，胶囊本身空间有限不适合放完整路径）。
+- 文档注释和帮助 tooltip 里都明确写了这只是"记住下次从哪打开"，不是切换后端 project 根目录——避免用户看到"Confirm"以为这是在做和 §6.15 讨论过的原生目录选择器等价的事情。
 - **验证状态**：容器四项脚本全部通过（`typecheck`/`lint`/`test` 9/9/`build`）。这一步纯粹是客户端 state/偏好存储改动，唯一会调用后端的部分（文件夹导航本身）复用的是 §6.15/§6.16 已经用真实 `glob` 调用反复验证过的逻辑，没有引入任何新的后端交互，因此没有再重复做 curl 回放。未验证：浏览器里真实点击 Confirm、重新打开弹窗确认起始路径是否正确恢复、胶囊文案联动更新的真实渲染效果。
 
-### 6.18 Workspace / Task / Session 关系澄清 + 草稿持久化（2026-08-21）
+### 6.18 Project / Task / Session 关系澄清 + 草稿持久化（2026-08-21）
 
-用户先问清楚了 Workspace/Task/Session 三者的真实关系（核实：一个运行中的 `lens-core` 只有一个固定 `workspaceRoot`，不是数据库实体；`tasks.task_id` 是 `agents.task_id` 的父级，一对多；`agent_sessions.agent_id` 是 `UNIQUE` 外键，和 Agent 是一对一，不是一对多——本仓库前端把 `Task` 重命名成了侧边栏里的"Session"，这和后端真实的 `AgentSession` 实体是两个不同的东西，容易混淆）。
+用户先问清楚了 Project/Task/Session 三者的真实关系（核实：一个运行中的 `lens-core` 只有一个固定 `projectRoot`，不是数据库实体；`tasks.task_id` 是 `agents.task_id` 的父级，一对多；`agent_sessions.agent_id` 是 `UNIQUE` 外键，和 Agent 是一对一，不是一对多——本仓库前端把 `Task` 重命名成了侧边栏里的"Session"，这和后端真实的 `AgentSession` 实体是两个不同的东西，容易混淆）。
 
-在此基础上，用户提出一个更大的设计诉求：侧边栏列出"用过的所有 workspace"，多个 Task 像多个 tab 一样并行工作，每个 Task 里用 Agent 来"规划或构建 Agent"。核实并与用户确认范围：
+在此基础上，用户提出一个更大的设计诉求：侧边栏列出"用过的所有 project"，多个 Task 像多个 tab 一样并行工作，每个 Task 里用 Agent 来"规划或构建 Agent"。核实并与用户确认范围：
 
-- **"列出所有 workspace" 不可行，已放弃**：和 §6.15 结论一致——一个运行中的服务器只有一个固定 `workspaceRoot`，没有任何机制能注册、列出或切换多个 workspace 根目录，这不是前端能绕过的限制。
+- **"列出所有 project" 不可行，已放弃**：和 §6.15 结论一致——一个运行中的服务器只有一个固定 `projectRoot`，没有任何机制能注册、列出或切换多个 project 根目录，这不是前端能绕过的限制。
 - **"Task 当 tab 并行工作"和"Agent 规划/构建 Agent"其实已经是现有架构真实支持的能力**：`agents.task_id` 允许一个 Task 下有多个 Root Agent；"每个 Agent 独立管理 Run，Parent 完成/失败/取消不会自动结束 Child"（`harness-level1-architecture.md`），意味着不同 Task/Agent 之间本来就没有串行化限制；Root Agent 本来就能在对话中自己调用 `subagent_create`/`subagent_message`/`subagent_broadcast`/`subagent_wait` 来创建和协调 Subagent，`AgentsPanel`/`SessionSidePanel` 已经能看到这棵树。用户确认这部分维持"模型驱动 + 现有可见性"即可，不需要额外的手动"新建 Subagent"按钮。
 - 唯一确认的真实缺口：切换 Task 或者用 `/agent` 切换 Agent 时，`ChatView` 会因为 `key={activeAgentId}`（`App.tsx`）整个被 React 卸载重建，导致正在输入还没发送的草稿被直接丢弃——这和"多个 Task 应该像 tab 一样可以随便切换查看"的直觉相悖（真正的浏览器 tab 不会因为你切走了就清空你正在输入的内容）。`SessionComposer.tsx`（新建 Session 的落地页composer）有完全相同的问题。
 
@@ -426,21 +426,21 @@
 
 ### 6.22 修复 `glob`/`read_file` 等对不存在路径返回 `INTERNAL_ERROR`，前端优雅恢复失效的已确认路径（2026-08-21）
 
-用户在 Workspace 弹窗里点进之前确认过的 `/test` 文件夹，看到一个红色的 `INTERNAL_ERROR: The "glob" call did not succeed.` 报错。核实原因：`/workspace/test` 这个文件夹在这几轮 `lens-core-run` 容器重建（§6.19/§6.20 期间多次 `docker rm -f` + `docker run` 重建镜像）之后已经不存在了——但用户之前用 §6.17 的"Confirm"功能把 `/test` 存成了 `workspaceScopePath` 本地偏好，这个偏好存在 `localStorage`，不会因为后端容器重建而失效，所以再次打开 Workspace 弹窗时前端会自动尝试导航回这个已经不存在的路径。
+用户在 Project 弹窗里点进之前确认过的 `/test` 文件夹，看到一个红色的 `INTERNAL_ERROR: The "glob" call did not succeed.` 报错。核实原因：`/project/test` 这个文件夹在这几轮 `lens-core-run` 容器重建（§6.19/§6.20 期间多次 `docker rm -f` + `docker run` 重建镜像）之后已经不存在了——但用户之前用 §6.17 的"Confirm"功能把 `/test` 存成了 `projectScopePath` 本地偏好，这个偏好存在 `localStorage`，不会因为后端容器重建而失效，所以再次打开 Project 弹窗时前端会自动尝试导航回这个已经不存在的路径。
 
-用真实请求复现（`glob(pattern:'**/*', path:'test')`，`/workspace/test` 确认不存在）确认了两个可以修的真实问题：
+用真实请求复现（`glob(pattern:'**/*', path:'test')`，`/project/test` 确认不存在）确认了两个可以修的真实问题：
 
-- **`lens-core` 后端**：`apps/server/src/modules/capability/core.ts` 的 `withinWorkspace(root, path, allowMissing)`——当 `allowMissing=false`（`glob`/`grep`/`read_file`/`terminal_command_run` 的 cwd 都是这个模式）且路径不存在时，原来直接把 Node 原生的 `ENOENT` 错误对象原样往外抛，这不是一个 `LensError`，最终被兜底成了对用户完全没有意义的 `INTERNAL_ERROR`。修成了显式 `lensError('CALL_ARGUMENTS_INVALID', 'The path does not exist under the workspace.', 422, {cause: error})`。`allowMissing=true` 的调用方（`write_file`，需要一路往上找到最近的已存在祖先目录再 `mkdir`）行为完全不变，只是把"missing 是正常预期"和"missing 是真错误"这两种情况的报错分开处理。
-- **`lens-facet` 前端**：`WorkspaceModal.tsx` 的 `BrowseTab` 新增一个恢复用的 `useEffect`——检测到 `listCall.error` 是 `CALL_ARGUMENTS_INVALID`（也就是刚才后端修好之后会返回的那个具体错误码）且当前不在根目录时，自动导航回根目录、同时清空 `local-preferences.ts` 里过期的 `workspaceScopePath`，避免用户困在一个永久报错的界面里，也避免下次打开弹窗时又自动跳回这个已经不存在的路径。
+- **`lens-core` 后端**：`apps/server/src/modules/capability/core.ts` 的 `withinProject(root, path, allowMissing)`——当 `allowMissing=false`（`glob`/`grep`/`read_file`/`terminal_command_run` 的 cwd 都是这个模式）且路径不存在时，原来直接把 Node 原生的 `ENOENT` 错误对象原样往外抛，这不是一个 `LensError`，最终被兜底成了对用户完全没有意义的 `INTERNAL_ERROR`。修成了显式 `lensError('CALL_ARGUMENTS_INVALID', 'The path does not exist under the project.', 422, {cause: error})`。`allowMissing=true` 的调用方（`write_file`，需要一路往上找到最近的已存在祖先目录再 `mkdir`）行为完全不变，只是把"missing 是正常预期"和"missing 是真错误"这两种情况的报错分开处理。
+- **`lens-facet` 前端**：`ProjectModal.tsx` 的 `BrowseTab` 新增一个恢复用的 `useEffect`——检测到 `listCall.error` 是 `CALL_ARGUMENTS_INVALID`（也就是刚才后端修好之后会返回的那个具体错误码）且当前不在根目录时，自动导航回根目录、同时清空 `local-preferences.ts` 里过期的 `projectScopePath`，避免用户困在一个永久报错的界面里，也避免下次打开弹窗时又自动跳回这个已经不存在的路径。
 
-**验证状态**：`lens-core` 侧改动通过容器内 `tsc -p tsconfig.build.json` 类型检查；`lens-facet` 容器四项脚本全部通过（`typecheck`/`lint`/`test` 9/9/`build`）。真实端到端验证：确认 `/workspace/test` 确实不存在，对 `glob(path:'test')` 发起真实 Direct Call，验证响应从 `INTERNAL_ERROR` 变成了 `CALL_ARGUMENTS_INVALID` + 明确的 `"The path does not exist under the workspace."` 文本。未验证：浏览器里真实打开 Workspace 弹窗、亲眼看到自动回退到根目录并清空偏好的完整交互效果（这次改动的判定逻辑本身足够简单直接，用真实 API 响应验证了触发条件成立，没有再额外打开浏览器复现整个 UI 流程）。
+**验证状态**：`lens-core` 侧改动通过容器内 `tsc -p tsconfig.build.json` 类型检查；`lens-facet` 容器四项脚本全部通过（`typecheck`/`lint`/`test` 9/9/`build`）。真实端到端验证：确认 `/project/test` 确实不存在，对 `glob(path:'test')` 发起真实 Direct Call，验证响应从 `INTERNAL_ERROR` 变成了 `CALL_ARGUMENTS_INVALID` + 明确的 `"The path does not exist under the project."` 文本。未验证：浏览器里真实打开 Project 弹窗、亲眼看到自动回退到根目录并清空偏好的完整交互效果（这次改动的判定逻辑本身足够简单直接，用真实 API 响应验证了触发条件成立，没有再额外打开浏览器复现整个 UI 流程）。
 
-### 6.23 侧边栏文案 "Session" → "Task"，新增当前 Workspace 指示器（2026-08-22）
+### 6.23 侧边栏文案 "Session" → "Task"，新增当前 Project 指示器（2026-08-22）
 
-用户给了一张侧边栏截图，要求把"Session"相关文案统一改成"Task"，并把当前 workspace 信息加进侧边栏。这直接呼应了 §6.18 记录过的真实命名冲突——后端真实实体叫 `Task`，前端从 Phase 2 重设计开始就一直把它在 UI 里显示成"Session"，而后端还有一个完全不同的真实实体也叫 `AgentSession`（`agent_sessions` 表，和 Agent 一对一）。这次改动范围明确限定为**用户可见的文案**，不是全仓库重命名：
+用户给了一张侧边栏截图，要求把"Session"相关文案统一改成"Task"，并把当前 project 信息加进侧边栏。这直接呼应了 §6.18 记录过的真实命名冲突——后端真实实体叫 `Task`，前端从 Phase 2 重设计开始就一直把它在 UI 里显示成"Session"，而后端还有一个完全不同的真实实体也叫 `AgentSession`（`agent_sessions` 表，和 Agent 一对一）。这次改动范围明确限定为**用户可见的文案**，不是全仓库重命名：
 
 - 保留不变：内部组件/文件名（`SessionComposer.tsx`、`SessionOverview`、`SessionList`、`SessionSidePanel.tsx`）、CSS 类名（`.session-rail`、`.session-list`、`.session-overview` 等）、prop 名（`onSwitchSession`、`onSessionSelected`）、以及任何引用后端真实字段的代码（`agentQuery.data?.data.session.context_revision`——这是真实的 `AgentSessionRuntimeSummary.context_revision` 字段，不是"文案"，绝对不能碰）。这是刻意的范围收窄：把内部实现全部重命名是一个大得多、风险高得多的重构，且不是这次被明确要求的东西。
 - 改的都是真正会展示给用户看的字符串：侧边栏"New Session"→"New Task"、"SESSIONS"→"TASKS"、"Search sessions"→"Search tasks"；各处空状态"Loading session(s)…"/"Could not load (this) session(s)."/"No sessions yet"/"No sessions match your search"→对应的 task 版本；`AgentsPanel`/`ContextPanel`/`SessionSidePanel` 里"This session has no.../This session does not have..."→"This task...";`SessionComposer.tsx` 里"Start a new session below"、"Send a message to start a session…"、`aria-label`/`title="Start session"`、`deriveTitle` 兜底文案"New session"、"Intended default policy for new sessions"。
 - **`/session` 斜杠命令本身重命名为 `/task`**——不只是显示文案，是 `useSlashCommand` 用来匹配输入和插入文本的真实 `id` 字段（`ChatView.tsx`、`SessionComposer.tsx` 两处 `topCommands`/`categories` 定义都改了，`id:'session'`→`id:'task'`，因为 `slash-command.ts` 内部是用 `command.id` 拼出实际插入的 `/${command.id} ` 文本的，只改 `label` 不改 `id` 会导致点了"Switch to a task"分类之后，输入框里实际出现的还是 `/session `，和显示的分类名对不上）。
-- **新增侧边栏 Workspace 指示器**（`SidebarWorkspaceInfo`，`App.tsx`）：品牌头下方新增一个可点击的条目，读 `local-preferences.ts` 的 `workspaceScopePath`（`§6.17` "Confirm" 功能写入的同一个偏好），显示"Workspace root"或具体确认过的路径，点击打开 `WorkspaceModal`。之前这个信息只在"新建 Task"落地页的 composer 胶囊里可见（§6.14），现在放进侧边栏是因为 workspace 是和当前选中哪个 Task 完全无关的全局概念（每个运行中的 `lens-core` 只有一个固定 workspaceRoot），理应无论当前在看哪个 Task 都能看到，不该只在新建 Task 的那一屏才可见。
-- **验证状态**：容器四项脚本全部通过（`typecheck`/`lint`/`test` 9/9/`build`）。这次是纯前端文案和一个新增的只读展示组件，`SidebarWorkspaceInfo` 复用的是已经验证过的 `usePreferences()`/`workspaceScopePath` 偏好读取逻辑（§6.17 已经用真实交互验证过这个偏好的写入路径），没有引入新的后端调用，因此没有再做新的 curl 回放。用 `grep` 对全部 `.tsx` 文件做了排除已知内部标识符/字段名之后的穷举检查，确认没有遗漏的用户可见"session"文案（唯一剩下的是 `SessionComposer.tsx` 里一句纯代码注释，不影响任何渲染输出，保留不改）。未验证：浏览器里真实点击侧边栏 Workspace 指示器、确认标题超长时的截断/tooltip 效果。
+- **新增侧边栏 Project 指示器**（`SidebarProjectInfo`，`App.tsx`）：品牌头下方新增一个可点击的条目，读 `local-preferences.ts` 的 `projectScopePath`（`§6.17` "Confirm" 功能写入的同一个偏好），显示"Project root"或具体确认过的路径，点击打开 `ProjectModal`。之前这个信息只在"新建 Task"落地页的 composer 胶囊里可见（§6.14），现在放进侧边栏是因为 project 是和当前选中哪个 Task 完全无关的全局概念（每个运行中的 `lens-core` 只有一个固定 projectRoot），理应无论当前在看哪个 Task 都能看到，不该只在新建 Task 的那一屏才可见。
+- **验证状态**：容器四项脚本全部通过（`typecheck`/`lint`/`test` 9/9/`build`）。这次是纯前端文案和一个新增的只读展示组件，`SidebarProjectInfo` 复用的是已经验证过的 `usePreferences()`/`projectScopePath` 偏好读取逻辑（§6.17 已经用真实交互验证过这个偏好的写入路径），没有引入新的后端调用，因此没有再做新的 curl 回放。用 `grep` 对全部 `.tsx` 文件做了排除已知内部标识符/字段名之后的穷举检查，确认没有遗漏的用户可见"session"文案（唯一剩下的是 `SessionComposer.tsx` 里一句纯代码注释，不影响任何渲染输出，保留不改）。未验证：浏览器里真实点击侧边栏 Project 指示器、确认标题超长时的截断/tooltip 效果。

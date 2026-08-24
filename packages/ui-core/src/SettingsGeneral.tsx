@@ -22,7 +22,7 @@ const LANGUAGE_OPTIONS: ReadonlyArray<{ readonly value: string; readonly label: 
  * contracts are tracked in the backend collaboration requirements.
  *
  * "Default permission" moved out of this tab (2026-08-21) to sit next to the
- * "Open Workspace" link in `SessionComposer.tsx` — see that file's doc comment.
+ * "Open Project" link in `SessionComposer.tsx` — see that file's doc comment.
  */
 export function SettingsGeneral() {
   const preferences = usePreferences()

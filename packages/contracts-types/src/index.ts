@@ -36,8 +36,8 @@ export interface Page<T> {
   readonly collection_revision: string
 }
 
-export interface WorkspaceSummary extends WireRecord {
-  readonly workspace_id: Id
+export interface ProjectSummary extends WireRecord {
+  readonly project_id: Id
   readonly name: string
   readonly root: string
   readonly archived_at: Rfc3339Utc | null
@@ -46,8 +46,8 @@ export interface WorkspaceSummary extends WireRecord {
   readonly revision: Revision
 }
 
-export interface WorkspaceDetail extends WireRecord {
-  readonly workspace: WorkspaceSummary
+export interface ProjectDetail extends WireRecord {
+  readonly project: ProjectSummary
   readonly task_count: number
   readonly active_task_count: number
   readonly session_count: number
@@ -55,7 +55,7 @@ export interface WorkspaceDetail extends WireRecord {
 
 export interface TaskSummary extends WireRecord {
   readonly task_id: Id
-  readonly workspace_id: Id
+  readonly project_id: Id
   readonly title: string
   readonly revision: Revision
   readonly archived_at: Rfc3339Utc | null
@@ -67,7 +67,7 @@ export interface TaskSummary extends WireRecord {
 /** Agent metadata is editable through CORE-25 while the Agent has no active Run. */
 export interface AgentSummary extends WireRecord {
   readonly agent_id: Id
-  readonly workspace_id: Id
+  readonly project_id: Id
   readonly task_id: Id
   readonly session_id: Id
   readonly parent_agent_id: Id | null
@@ -162,7 +162,7 @@ export interface AgentDetail extends WireRecord {
 
 export interface SessionSummary extends WireRecord {
   readonly session_id: Id
-  readonly workspace_id: Id
+  readonly project_id: Id
   readonly task_id: Id
   readonly title: string
   readonly root_agent_id: Id
@@ -480,7 +480,7 @@ export interface RuntimeSnapshot extends WireRecord {
 export type RuntimeEventPublication =
   | {
       readonly kind: 'stream.delta'
-      readonly workspace_id: Id
+      readonly project_id: Id
       readonly task_id: Id
       readonly session_id: Id
       readonly agent_id: Id
@@ -504,7 +504,7 @@ export type RuntimeEventPublication =
       readonly code: string
       readonly entity_type: string
       readonly entity_id: Id
-      readonly workspace_id?: Id
+      readonly project_id?: Id
       readonly task_id?: Id
       readonly session_id?: Id
       readonly agent_id?: Id
@@ -535,7 +535,7 @@ export type RuntimeEvent = RuntimeEventPublication & RuntimeEventEnvelope
 
 export interface ChangedEntityRef {
   readonly entity_type:
-    | 'workspace'
+    | 'project'
     | 'task'
     | 'agent'
     | 'session'
@@ -557,7 +557,7 @@ export interface ChangedEntityRef {
   readonly read_route: string
   readonly revision: Revision | null
   readonly change: 'created' | 'updated' | 'deleted'
-  readonly workspace_id?: Id
+  readonly project_id?: Id
   readonly task_id?: Id
   readonly session_id?: Id
   readonly agent_id?: Id
@@ -575,8 +575,8 @@ export interface CallSummary extends WireRecord {
   readonly attempt_id: Id | null
   readonly requested_capability: string
   readonly capability_id: Id | null
-  readonly policy_value: 'read_only' | 'workspace_write' | 'external' | 'ask' | 'auto_approve' | null
-  readonly effect_scope: 'read_only' | 'workspace_write' | 'external' | 'full' | null
+  readonly policy_value: 'read_only' | 'project_write' | 'external' | 'ask' | 'auto_approve' | null
+  readonly effect_scope: 'read_only' | 'project_write' | 'external' | 'full' | null
   readonly parent_call_id: Id | null
   readonly state: 'WAITING' | 'QUEUED' | 'RUNNING' | 'TERMINAL'
   readonly wait_reason: 'user_input' | 'policy_review' | null
@@ -610,7 +610,7 @@ export interface ResultDocument extends WireRecord {
 export interface ArtifactMetadata extends WireRecord {
   readonly artifact_id: Id
   readonly producer_call_id: Id | null
-  readonly workspace_id: Id | null
+  readonly project_id: Id | null
   readonly task_id: Id | null
   readonly session_id: Id | null
   readonly agent_id: Id | null
@@ -690,7 +690,7 @@ export const ERROR_CODES = [
   'RESERVED_FIELD_FORBIDDEN', 'SCHEMA_INVALID', 'CONFIG_INVALID', 'CONFIG_CONFLICT',
   'ADAPTER_INCOMPATIBLE', 'CAPABILITY_DEFINITION_INVALID', 'CAPABILITY_CONFLICT',
   'CAPABILITY_UNAVAILABLE', 'CAPABILITY_NOT_ASSIGNED', 'CAPABILITY_NOT_LOADED',
-  'WORKSPACE_NOT_FOUND', 'WORKSPACE_ARCHIVED', 'WORKSPACE_NOT_ARCHIVABLE',
+  'PROJECT_NOT_FOUND', 'PROJECT_ARCHIVED', 'PROJECT_NOT_ARCHIVABLE',
   'SESSION_NOT_FOUND', 'SESSION_ARCHIVED', 'SESSION_NOT_ARCHIVABLE',
   'SLASH_COMMAND_NOT_FOUND',
   'TASK_NOT_FOUND', 'AGENT_NOT_FOUND', 'RUN_NOT_FOUND', 'STEP_NOT_FOUND',

@@ -15,7 +15,7 @@ export function OperationsDashboard({
   onOpenTasks
 }: {
   readonly client: LensApiClient
-  readonly onOpenTasks: (workspaceId: string, taskId: string) => void
+  readonly onOpenTasks: (projectId: string, taskId: string) => void
 }) {
   const phase = useStore(connectionStore, (state) => state.phase)
   const sequence = useStore(connectionStore, (state) => state.sequence)
@@ -49,7 +49,7 @@ export function OperationsDashboard({
         <header><div><h3>Recent Tasks</h3><p>Select a Task to open its conversation workbench.</p></div></header>
         <div className="record-grid">
           {(tasks.data?.data.items ?? []).slice(0, 12).map((task) => (
-            <UnstyledButton className="record-tile" key={task.task_id} onClick={() => onOpenTasks(task.workspace_id, task.task_id)} type="button">
+            <UnstyledButton className="record-tile" key={task.task_id} onClick={() => onOpenTasks(task.project_id, task.task_id)} type="button">
               <strong>{task.title}</strong>
               <span>{task.archived_at === null ? 'Active' : `Archived ${new Date(task.archived_at).toLocaleDateString()}`}</span>
               <code>{compactId(task.task_id)}</code>

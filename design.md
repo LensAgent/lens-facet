@@ -12,10 +12,10 @@ surface for the Lens runtime, not a marketing site.
 
 - Primary app: Harness-first Session workbench. New Task and the active Session
   conversation are the first surface; the persistent left rail shows only
-  Workspace -> Task -> Session.
+  Project -> Task -> Session.
 - Session inspector: Session runtime, Context, Agents/Subagents, Runs and Calls
   stay beside the active conversation. Agent management never appears as a
-  fourth level in the left rail. Workspace Files remain a Workspace concern.
+  fourth level in the left rail. Project Files remain a Project concern.
 - Control center: Runtime, Tasks, History, Results, Config, Capabilities,
   Integrations and APIs remain bounded secondary pages for full backend
   coverage and diagnosis.

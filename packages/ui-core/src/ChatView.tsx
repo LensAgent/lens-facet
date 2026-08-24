@@ -86,7 +86,7 @@ export function ChatView({
   readonly agentId: string
   readonly agents: readonly AgentSummary[]
   readonly onSwitchAgent: (agentId: string) => void
-  readonly onSwitchSession: (workspaceId: string, taskId: string) => void
+  readonly onSwitchSession: (projectId: string, taskId: string) => void
   readonly onOpenSettingsTab: (tab: 'models') => void
 }) {
   const phase = useStore(connectionStore, (state) => state.phase)
@@ -260,7 +260,7 @@ export function ChatView({
       items: (taskListQuery.data?.data.items ?? []).map((task) => ({ id: task.task_id, label: task.title })),
       onPick: (item) => {
         const task = taskListQuery.data?.data.items.find((candidate) => candidate.task_id === item.id)
-        if (task !== undefined) onSwitchSession(task.workspace_id, task.task_id)
+        if (task !== undefined) onSwitchSession(task.project_id, task.task_id)
       }
     }
   ], [agents, agentId, onSwitchAgent, taskListQuery.data, onSwitchSession])

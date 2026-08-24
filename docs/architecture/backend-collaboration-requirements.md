@@ -23,37 +23,37 @@
 前端必须以以下资源关系作为主模型：
 
 ```text
-Workspace
+Project
   Task
     Session
       Root Agent
         Subagent
 ```
 
-左侧导航只展示 `Workspace -> Task -> Session`。Agent 和 Subagent 在所选 Session 的 Inspector 中管理。Workspace 文件属于 Workspace。Session Transcript、Context、Runs、Calls 和 Agent Tree 属于 Session。
+左侧导航只展示 `Project -> Task -> Session`。Agent 和 Subagent 在所选 Session 的 Inspector 中管理。Project 文件属于 Project。Session Transcript、Context、Runs、Calls 和 Agent Tree 属于 Session。
 
 后端返回的实体引用必须在适用时包含以下归属字段：
 
 ```ts
 interface OwnershipScope {
-  workspace_id: string
+  project_id: string
   task_id: string
   session_id: string
   agent_id?: string
 }
 ```
 
-所有跨层读取、写入、权限判断、事件失效和审计记录都必须使用同一归属链。客户端不能通过选中的 Root Agent 猜测 Session 或 Workspace 的所有权。
+所有跨层读取、写入、权限判断、事件失效和审计记录都必须使用同一归属链。客户端不能通过选中的 Root Agent 猜测 Session 或 Project 的所有权。
 
 ## 3. 当前后端合同与协作能力
 
-### 3.1 Workspace 身份和作用域（已采用）
+### 3.1 Project 身份和作用域（已采用）
 
-当前后端已经提供稳定的 `workspace_id` 和 Workspace 资源。Workspace 摘要包含：
+当前后端已经提供稳定的 `project_id` 和 Project 资源。Project 摘要包含：
 
 ```ts
-interface WorkspaceSummary {
-  workspace_id: string
+interface ProjectSummary {
+  project_id: string
   name: string
   root: string
   revision: number
@@ -65,9 +65,9 @@ interface WorkspaceSummary {
 
 | Route | 需求 |
 |---|---|
-| `WS-01` 至 `WS-08` | Workspace 列表、创建、详情、名称 CAS 更新、归档、恢复、Task 列表和 Workspace 内创建 Task。 |
+| `PRJ-01` 至 `PRJ-08` | Project 列表、创建、详情、名称 CAS 更新、归档、恢复、Task 列表和 Project 内创建 Task。 |
 
-当前前端的 `workspaceScopePath` 只是本地起始目录。它不能代替服务端 Workspace 身份，也不能改变 Server 实际操作根目录。
+当前前端的 `projectScopePath` 只是本地起始目录。它不能代替服务端 Project 身份，也不能改变 Server 实际操作根目录。
 
 ### 3.2 First-class Session（已采用）
 
@@ -76,7 +76,7 @@ interface WorkspaceSummary {
 ```ts
 interface SessionSummary {
   session_id: string
-  workspace_id: string
+  project_id: string
   task_id: string
   title: string
   root_agent_id: string
@@ -98,7 +98,7 @@ Session 列表必须直接表达状态、Root Agent、运行数量和更新时�
 
 ### 3.3 Agent 和 Subagent 归属（已采用基础合同）
 
-每个 Agent 必须同时保存 `workspace_id`、`task_id` 和 `session_id`。Root Agent 的所有者是 Session。Subagent 与 Root Agent 共享 Session，并通过 `parent_agent_id` 建立父子关系。
+每个 Agent 必须同时保存 `project_id`、`task_id` 和 `session_id`。Root Agent 的所有者是 Session。Subagent 与 Root Agent 共享 Session，并通过 `parent_agent_id` 建立父子关系。
 
 当前已注册 Route：
 
@@ -127,19 +127,19 @@ Session 页面不能依赖单个 Agent 才能读取当前 Session 的运行事�
 - Session 中任意 Agent 产生的流式输出和最终 Assistant Message。
 - Session 内的错误、attention 和恢复摘要。
 
-现有 Agent Route 继续作为细粒度读取合同。新增集合 Route 必须支持 `session_id`，并让每条记录带有必要的 Workspace、Task、Session、Agent 归属字段。
+现有 Agent Route 继续作为细粒度读取合同。新增集合 Route 必须支持 `session_id`，并让每条记录带有必要的 Project、Task、Session、Agent 归属字段。
 
 ### 3.5 事件、流和缓存作用域
 
-SSE `entity.changed`、`attention.required`、`runtime.notice` 和 `stream.delta` 必须携带适用的 `workspace_id`、`task_id`、`session_id`、`agent_id`、`run_id`、`step_id` 和 `attempt_id`。
+SSE `entity.changed`、`attention.required`、`runtime.notice` 和 `stream.delta` 必须携带适用的 `project_id`、`task_id`、`session_id`、`agent_id`、`run_id`、`step_id` 和 `attempt_id`。
 
-Session 更新只能失效当前 Session 的 Query。它不能要求客户端重新读取整个 Workspace。流式 delta 必须能定位产生它的 Session、Agent、Run、Step 和 Attempt。
+Session 更新只能失效当前 Session 的 Query。它不能要求客户端重新读取整个 Project。流式 delta 必须能定位产生它的 Session、Agent、Run、Step 和 Attempt。
 
 事件必须公开集合或对象的 revision。事件不能替代对象读取，也不能让客户端把事件内容直接当作最终实体事实。
 
 ### 3.6 兼容适配与迁移
 
-Workspace 和 Session Route 已可用。旧 Task/Agent Route 仍作为兼容适配保留，用于旧页面、低频操作和逐 Agent 细节读取：
+Project 和 Session Route 已可用。旧 Task/Agent Route 仍作为兼容适配保留，用于旧页面、低频操作和逐 Agent 细节读取：
 
 | 当前合同 | 兼容用途 |
 |---|---|
@@ -148,7 +148,7 @@ Workspace 和 Session Route 已可用。旧 Task/Agent Route 仍作为兼容适�
 | `AG-01` | 保留为单 Agent detail、Runtime 和 active Run 读取。 |
 | `SES-08`、`SES-09` | Session 页面使用的 Agent Tree 和 Subagent 管理合同。 |
 
-兼容适配必须独立封装并在诊断中标记。它不能改变资源模型，也不能把 Agent 暴露成 Workspace 导航的第四层。
+兼容适配必须独立封装并在诊断中标记。它不能改变资源模型，也不能把 Agent 暴露成 Project 导航的第四层。
 
 ### 3.7 前端页面归属
 
@@ -163,7 +163,7 @@ Workspace 和 Session Route 已可用。旧 Task/Agent Route 仍作为兼容适�
 | `Runs` | 当前 Session 的 Run 历史。 | `SES-07`、`HIST-*` |
 | `Calls` | 当前 Session 的 Call 队列、审批、回答和取消。 | `SES-07`、`CALL-03` 至 `CALL-07` |
 
-左侧导航只显示 Workspace、Task、Session 三层。Agent/Subagent 不得出现在左侧树中。Settings 承载全局配置、Model、Capability、Integration、API Reference 和日志；Control Center 承载跨 Session 的 Dashboard、History、Results、Runtime 和低频 Route Console。后续能力可以增加标签页或设置页，但必须保持这条归属链，或者在变更合同中明确新的归属。
+左侧导航只显示 Project、Task、Session 三层。Agent/Subagent 不得出现在左侧树中。Settings 承载全局配置、Model、Capability、Integration、API Reference 和日志；Control Center 承载跨 Session 的 Dashboard、History、Results、Runtime 和低频 Route Console。后续能力可以增加标签页或设置页，但必须保持这条归属链，或者在变更合同中明确新的归属。
 
 ## 4. 已采用的后端合同覆盖
 
@@ -175,7 +175,7 @@ Workspace 和 Session Route 已可用。旧 Task/Agent Route 仍作为兼容适�
 | Runtime Snapshot/SSE | `RT-01` 至 `RT-02` | 2 | Snapshot、订阅、心跳、事件顺序和重同步。 |
 | Config | `CFG-01`、`CFG-03`、`CORE-15` | 3 | 配置读取、校验、CAS 写入、热加载和结构化选择项。 |
 | Capability | `CAP-01`、`CORE-13` 至 `CORE-14` | 3 | Catalog、Assignment detail、Schema 和安全 Adapter 元数据。 |
-| Workspace | `WS-01` 至 `WS-08` | 8 | Workspace 归属、Task 列表、创建、名称 CAS、归档和恢复。 |
+| Project | `PRJ-01` 至 `PRJ-08` | 8 | Project 归属、Task 列表、创建、名称 CAS、归档和恢复。 |
 | Task | `TASK-01` 至 `TASK-08`、`CORE-24` | 9 | 列表、创建、metadata CAS、Agent、归档、恢复和清理。 |
 | Session | `SES-01` 至 `SES-09`、`CORE-30` | 10 | Session 列表、创建、详情、Snapshot、聚合 Message timeline、Agent Tree、归档和恢复。 |
 | Agent/Message | `AG-01` 至 `AG-08`、`MSG-01` 至 `MSG-02`、`CORE-10` 至 `CORE-12`、`CORE-25` 至 `CORE-29` | 18 | Agent metadata CAS、消息、PendingMessage 队列、取消、重试、Capability assignment、Subagent 创建、单播和广播。 |
@@ -191,7 +191,7 @@ Workspace 和 Session Route 已可用。旧 Task/Agent Route 仍作为兼容适�
 1. Route ID、HTTP 方法、路径和注册表。
 2. Request、Response、Schema、Envelope 和状态码。
 3. Error code、`retryable`、`details` 和 correlation ID 语义。
-4. 身份、Pair、Workspace、Task、Session、Agent 权限范围。
+4. 身份、Pair、Project、Task、Session、Agent 权限范围。
 5. revision、CAS、幂等和网络不确定处理。
 6. SSE 事件、Snapshot、Query 失效和重连行为。
 7. 数据库迁移、回滚策略、并发不变量和清理策略。
@@ -322,9 +322,9 @@ SSE 不依赖 replay。`Last-Event-ID` 可以校验，但不能让客户端假�
 | FUT-07 | Adapter、Plugin 和 Registry 生命周期 | 安装、更新、启用、禁用、版本兼容、Conformance Test、权限和回滚 API。 |
 | FUT-08 | Policy Runtime 控制 | Policy 版本、规则、模拟、回放、人工覆盖、审批和策略审计 API。 |
 | FUT-09 | Model、Mode 和 Provider Routing | Session/Agent 级模型切换、Mode、Policy preset、路由、Fallback、Provider 健康和成本摘要。 |
-| FUT-10 | Workspace 文件与能力管理 | Workspace 文件索引、搜索、变更、权限、Workspace-scoped Capability 和版本化操作。 |
+| FUT-10 | Project 文件与能力管理 | Project 文件索引、搜索、变更、权限、Project-scoped Capability 和版本化操作。 |
 | FUT-11 | Session 协作与权限 | 多用户、角色、共享 Session、邀请、锁、评论、协作事件和审计。 |
-| FUT-12 | 历史搜索、导出和删除 | 跨 Workspace/Task/Session 搜索、导出、保留策略、用户删除和合规审计。 |
+| FUT-12 | 历史搜索、导出和删除 | 跨 Project/Task/Session 搜索、导出、保留策略、用户删除和合规审计。 |
 | FUT-13 | API 版本与兼容窗口 | `contract_version`、版本协商、迁移提示、弃用通知和兼容期验证。 |
 | FUT-14 | 浏览器跨源与部署能力 | CORS、OPTIONS、反向代理、TLS、证书轮换、LAN 暴露策略和部署诊断。 |
 | FUT-15 | GUI/TUI 平台能力 | Native identity、keyring、系统通知、托盘、更新器、离线队列和平台后台 SSE。 |
@@ -347,7 +347,7 @@ SSE 不依赖 replay。`Last-Event-ID` 可以校验，但不能让客户端假�
 1. 资源模型和归属字段。
 2. HTTP 方法、路径、Request Schema 和 Response Schema。
 3. 成功状态码、错误码、`retryable` 和 `details`。
-4. 身份、权限、Pair、Workspace、Task、Session 和 Agent 作用域。
+4. 身份、权限、Pair、Project、Task、Session 和 Agent 作用域。
 5. revision、CAS、幂等、事务边界和并发冲突行为。
 6. SQLite migration、数据回滚或兼容读取策略。
 7. SSE event、Snapshot、Query invalidation 和断线重同步规则。
@@ -360,12 +360,12 @@ SSE 不依赖 replay。`Last-Event-ID` 可以校验，但不能让客户端假�
 
 ## 10. 验收标准
 
-- [ ] 用户可以进入 Workspace，展开 Task，并选择 Session。
+- [ ] 用户可以进入 Project，展开 Task，并选择 Session。
 - [ ] 左侧导航不显示 Agent 或 Subagent。
 - [ ] 选择 Session 后，Transcript 能展示 Message、流、Run、Step、Call、审批和输入请求。
 - [ ] Session Inspector 能读取和管理 Agent Tree、Context、Runs、Calls、Results 和 Runtime。
-- [ ] Workspace、Task、Session、Agent、Run、Step、Call、Context、Result 和 Artifact 的归属字段一致。
-- [ ] Session 级事件只失效相关 Query，不触发整个 Workspace 的无界刷新。
+- [ ] Project、Task、Session、Agent、Run、Step、Call、Context、Result 和 Artifact 的归属字段一致。
+- [ ] Session 级事件只失效相关 Query，不触发整个 Project 的无界刷新。
 - [ ] SSE 先订阅再读取 Snapshot。断线、gap、epoch、digest 和 `snapshot_required` 会触发完整重同步。
 - [ ] 网络不确定的写请求使用持久化 Idempotency-Key，revision 冲突不会静默覆盖。
 - [ ] 所有 108 条已注册 Route 有页面入口或受控 Route Console。`MAINT-01` 有 required 状态和明确错误展示。
@@ -376,12 +376,12 @@ SSE 不依赖 replay。`Last-Event-ID` 可以校验，但不能让客户端假�
 
 当前代码能够证明以下合同快照：
 
-- `packages/api-client/src/routes.ts:75-94` 注册 `WS-01..WS-08` 和 `SES-01..SES-09`。
+- `packages/api-client/src/routes.ts:75-94` 注册 `PRJ-01..PRJ-08` 和 `SES-01..SES-09`。
 - `packages/contracts-types/src/index.ts:1-11` 记录 `lens-core@5c41aeb857f7a330c7eab3a60779dc90bf420f25`、108 条显式 Route、1 条 required Route 和 96 个错误码。
-- `packages/contracts-types/src/index.ts:40-67` 定义 Workspace、WorkspaceDetail 和 Task 的归属字段。
+- `packages/contracts-types/src/index.ts:40-67` 定义 Project、ProjectDetail 和 Task 的归属字段。
 - `packages/contracts-types/src/index.ts:174-269` 定义 Session、SessionDetail、SessionSnapshot、SessionCreateResponse 和 SessionAgentCreateResponse。
 
-独立 Workspace、Session collection、Session-scoped Agent 和有界 Session Snapshot 已进入当前客户端合同；真实 HTTP/SSE、Pair、Config CAS、Provider、Artifact Range、长时间重连、高频流式负载、平台能力和候选需求仍按实际验证结果更新。
+独立 Project、Session collection、Session-scoped Agent 和有界 Session Snapshot 已进入当前客户端合同；真实 HTTP/SSE、Pair、Config CAS、Provider、Artifact Range、长时间重连、高频流式负载、平台能力和候选需求仍按实际验证结果更新。
 
 相关当前规范：
 

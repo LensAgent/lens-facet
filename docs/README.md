@@ -21,7 +21,7 @@
 | WebUI 当前实现合同 | [webui-implementation.md](./architecture/webui-implementation.md) | 已实现，动态后端交互部分待运行验证 |
 | WebUI 组件系统决策 | [ui-component-system-decision.md](./architecture/ui-component-system-decision.md) | 已采纳。Mantine 9 默认主题和 Facet CSS 边界 |
 | UI 术语表 | [ui-terminology.md](./architecture/ui-terminology.md) | 当前 UI 术语和定义 |
-| Workspace/Task/Session 层级需求 | [session-hierarchy-requirements.md](./architecture/session-hierarchy-requirements.md) | 当前前端资源层级和界面归属合同 |
+| Project/Task/Session 层级需求 | [session-hierarchy-requirements.md](./architecture/session-hierarchy-requirements.md) | 当前前端资源层级和界面归属合同 |
 | 后端协作与演进需求 | [backend-collaboration-requirements.md](./architecture/backend-collaboration-requirements.md) | 当前后端协作需求总表；包含后续候选需求 |
 
 当前已确认 WebUI 实现架构。Tauri GUI 和 Ink TUI 仍只有设计基线。后续实现必须在文件中写明状态，并把入口加入本页；不得因为 `lens-core` 存在同名概念就直接复制其合同。

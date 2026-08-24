@@ -32,7 +32,7 @@
 - 表单控件、按钮、Modal、Tabs、Table、Accordion、Badge、Alert、Loader 和 Tooltip 使用 Mantine。
 - 空状态、加载状态、HTTP Method 和业务状态使用基于 Mantine 的共享表示。
 - 真正需要边框的工具面板或重复记录可以使用 Mantine `Paper`。
-- 页面分区、Workspace、树、Trace、列表和其他领域布局可以继续使用语义 HTML 和 Facet CSS。
+- 页面分区、Project、树、Trace、列表和其他领域布局可以继续使用语义 HTML 和 Facet CSS。
 
 迁移期间必须保留请求、轮询、状态机、导航、焦点语义和提交行为。不得在该阶段顺便优化交互。
 
@@ -43,7 +43,7 @@
 1. 业务源码不再直接渲染 `button`、`input`、`select`、`textarea`、`dialog`、`table`、`details` 或 `summary`。
 2. 标准状态、提示、加载和空状态不再由自定义视觉类模拟。
 3. `pnpm run typecheck`、`pnpm run lint`、`pnpm test` 和 `pnpm run build` 全部通过。
-4. Pair、Workspace、Task、Session、Chat、Run/Call 和 Settings 的桌面与移动视口通过检查。
+4. Pair、Project、Task、Session、Chat、Run/Call 和 Settings 的桌面与移动视口通过检查。
 5. 深色和浅色模式不得出现遮挡、越界、空白渲染或不可辨认的状态。
 
 ## 第二阶段：Kimi K3 交互审查
@@ -51,7 +51,7 @@
 Kimi K3 先以只读方式检查当前文档、组件库化后的代码、测试和运行中的前后端。审查范围包括：
 
 - Pair。
-- Workspace、Task 和 Session 导航。
+- Project、Task 和 Session 导航。
 - Chat、Run 和 Call。
 - Session Tabs。
 - 移动端核心路径。
