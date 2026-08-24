@@ -6,6 +6,7 @@ import { EyeOff, GitBranch, RotateCcw, ShieldCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Disclosure, EmptyState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
+import { ResizableSplit } from './ResizableSplit.js'
 import {
   QueryCard,
   SelectionList,
@@ -107,7 +108,7 @@ export function OperationsContext({
 
   const busy = action.isPending || contextRevision === null
   return (
-    <div className="operations-panel operations-panel--split">
+    <ResizableSplit className="operations-panel operations-panel--split" initialSize={336} maxSize={544} minSize={288} storageKey="operations-context">
       <section className="operation-card operation-card--wide">
         <header>
           <div><h3>Context controls</h3><p>Inspect canonical Context and apply revision-controlled changes.</p></div>
@@ -340,7 +341,7 @@ export function OperationsContext({
           </Disclosure>
         )}
       </div>
-    </div>
+    </ResizableSplit>
   )
 }
 

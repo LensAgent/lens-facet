@@ -22,6 +22,7 @@ import {
   useOperationQuery
 } from './OperationsPrimitives.js'
 import { ErrorDetail } from './RouteRunner.js'
+import { ResizableSplit } from './ResizableSplit.js'
 
 export function OperationsAgents({
   client,
@@ -62,7 +63,7 @@ export function OperationsAgents({
   useEffect(() => setTaskId(defaultTaskId), [defaultTaskId])
 
   return (
-    <div className="operations-panel operations-panel--split">
+    <ResizableSplit className="operations-panel operations-panel--split" initialSize={336} maxSize={544} minSize={288} storageKey="operations-agents">
       <section className="operation-card operation-card--wide">
         <header><div><h3>Agents and Subagents</h3><p>Operate Runs, Capabilities, Subagents and pending Messages.</p></div></header>
         <form className="operation-toolbar" onSubmit={(event) => event.preventDefault()}>
@@ -146,7 +147,7 @@ export function OperationsAgents({
         />
         <PendingMessageLookup client={client} />
       </div>
-    </div>
+    </ResizableSplit>
   )
 }
 

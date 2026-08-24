@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { useStore } from 'zustand'
 import { JsonView } from './JsonView.js'
 import { EmptyState, MethodBadge, StatusBadge, type StatusTone } from './presentation.js'
+import { ResizableSplit } from './ResizableSplit.js'
 
 type LogsTab = 'requests' | 'events'
 
@@ -51,7 +52,7 @@ function RequestLogTab() {
           Clear
         </Button>
       </div>
-      <div className="log-split">
+      <ResizableSplit className="log-split" initialSize={320} maxSize={544} minSize={288} storageKey="logs-requests">
         <div className="log-list">
           {logs.length === 0 && <EmptyState>No requests recorded yet.</EmptyState>}
           {logs.map((log, index) => (
@@ -78,7 +79,7 @@ function RequestLogTab() {
             </>
           )}
         </div>
-      </div>
+      </ResizableSplit>
     </>
   )
 }
@@ -93,7 +94,7 @@ function EventLogTab() {
         <span>{events.length} / 200</span>
         <span className="settings-note"><RefreshCw size={12} /> Live — updates as SSE events arrive</span>
       </div>
-      <div className="log-split">
+      <ResizableSplit className="log-split" initialSize={320} maxSize={544} minSize={288} storageKey="logs-events">
         <div className="log-list">
           {events.length === 0 && <EmptyState>No SSE events received yet.</EmptyState>}
           {events.map((event, index) => (
@@ -113,7 +114,7 @@ function EventLogTab() {
           ))}
         </div>
         <JsonView value={current} label="Event detail" />
-      </div>
+      </ResizableSplit>
     </>
   )
 }

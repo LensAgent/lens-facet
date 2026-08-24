@@ -14,6 +14,7 @@ import {
   useOperationQuery
 } from './OperationsPrimitives.js'
 import { ErrorDetail } from './RouteRunner.js'
+import { ResizableSplit } from './ResizableSplit.js'
 
 type ArchiveFilter = 'active' | 'archived' | 'all'
 
@@ -70,7 +71,7 @@ export function OperationsTasks({
   }
 
   return (
-    <div className="operations-panel operations-panel--split">
+    <ResizableSplit className="operations-panel operations-panel--split" initialSize={336} maxSize={544} minSize={288} storageKey="operations-tasks">
       <section className="operation-card operation-card--wide">
         <header>
           <div>
@@ -157,7 +158,7 @@ export function OperationsTasks({
           )}
         </QueryCard>
       </div>
-    </div>
+    </ResizableSplit>
   )
 }
 

@@ -14,6 +14,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from 'zustand'
 import { JsonView } from './JsonView.js'
 import { EmptyState, LoadingState, MethodBadge, StatusBadge } from './presentation.js'
+import { ResizableSplit } from './ResizableSplit.js'
 
 interface ExecutionResult {
   readonly data: unknown
@@ -40,7 +41,7 @@ export function RouteWorkbench({
   const selected = ROUTE_BY_ID.get(selectedId) ?? routes[0]
   if (selected === undefined) return <EmptyState>No registered Routes in this area.</EmptyState>
   return (
-    <div className="workbench">
+    <ResizableSplit className="workbench" initialSize={288} maxSize={416} minSize={224} storageKey={`route-workbench-${area}`}>
       <aside className="route-list" aria-label={`${area} Routes`}>
         {routes.map((item) => (
           <UnstyledButton
@@ -58,7 +59,7 @@ export function RouteWorkbench({
         ))}
       </aside>
       <RouteRunner key={selected.id} client={client} route={selected} />
-    </div>
+    </ResizableSplit>
   )
 }
 

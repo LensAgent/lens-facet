@@ -37,12 +37,12 @@ interface ParsedLspServer {
 const formatting = { formattingOptions: { insertSpaces: true, tabSize: 2, eol: '\n' } }
 
 /**
- * Integrations tab (2026-08-21) — configures the two config sections added to the
+ * MCP and LSP capability pages (2026-08-21) — configure the two config sections added to the
  * `lens-core` backend alongside its Capability system expansion (8 → 20 entries,
  * verified live): `mcpServers` (real MCP HTTP client, `kind: 'mcp'` Capabilities) and
  * `lspServers` (`kind: 'lsp'`, `lsp_request` Capability). Both are optional
  * `Record<id, config>` maps that start **empty** — unlike Providers/Roles in
- * `SettingsModels.tsx` (fixed pre-existing entries you only edit), this tab needs
+ * `SettingsModels.tsx` (fixed pre-existing entries you only edit), these pages need
  * full add/edit/remove of arbitrarily-named entries, still via the same
  * `CFG-01 → CFG-03 validate-and-replace (CAS)` flow.
  *
@@ -69,7 +69,15 @@ const formatting = { formattingOptions: { insertSpaces: true, tabSize: 2, eol: '
  * not something this UI can rely on the server to catch. The client-side check here
  * is therefore the only real enforcement of this constraint today.
  */
-export function SettingsIntegrations({ client }: { readonly client: LensApiClient }) {
+export type SettingsIntegrationSection = 'mcp' | 'lsp'
+
+export function SettingsIntegrations({
+  client,
+  section
+}: {
+  readonly client: LensApiClient
+  readonly section: SettingsIntegrationSection
+}) {
   const configQuery = useQuery({
     queryKey: CONFIG_QUERY_KEY,
     queryFn: async ({ signal }) => client.request<ConfigDocument>({ route: requireRoute('CFG-01'), signal }),
@@ -96,21 +104,31 @@ export function SettingsIntegrations({ client }: { readonly client: LensApiClien
 
   return (
     <div className="settings-section">
-      <p className="settings-intro">
-        Configure MCP and LSP servers available to <code>lens-core</code>.
-      </p>
+      <header className="settings-section__header">
+        <div>
+          <span className="settings-kicker">Capability</span>
+          <h2>{section === 'mcp' ? 'MCP' : 'LSP'}</h2>
+          <p className="settings-intro">
+            Configure {section === 'mcp' ? 'MCP servers' : 'LSP servers'} available to <code>lens-core</code>.
+          </p>
+        </div>
+      </header>
 
-      <h3 className="settings-subheading">MCP Servers</h3>
-      {mcpServers.map((server) => (
-        <McpServerCard key={server.id} client={client} document={document} server={server} />
-      ))}
-      <AddMcpServerForm client={client} document={document} existingIds={mcpServers.map((s) => s.id)} />
+      {section === 'mcp' && <>
+        <h3 className="settings-subheading">MCP Servers</h3>
+        {mcpServers.map((server) => (
+          <McpServerCard key={server.id} client={client} document={document} server={server} />
+        ))}
+        <AddMcpServerForm client={client} document={document} existingIds={mcpServers.map((s) => s.id)} />
+      </>}
 
-      <h3 className="settings-subheading">LSP Servers</h3>
-      {lspServers.map((server) => (
-        <LspServerCard key={server.id} client={client} document={document} server={server} />
-      ))}
-      <AddLspServerForm client={client} document={document} existingIds={lspServers.map((s) => s.id)} />
+      {section === 'lsp' && <>
+        <h3 className="settings-subheading">LSP Servers</h3>
+        {lspServers.map((server) => (
+          <LspServerCard key={server.id} client={client} document={document} server={server} />
+        ))}
+        <AddLspServerForm client={client} document={document} existingIds={lspServers.map((s) => s.id)} />
+      </>}
     </div>
   )
 }

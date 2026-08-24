@@ -13,6 +13,7 @@ import { Check, Download, Play, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Disclosure, EmptyState, LoadingState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
+import { ResizableSplit } from './ResizableSplit.js'
 import {
   QueryCard,
   SelectionList,
@@ -87,7 +88,7 @@ export function OperationsCalls({ client }: { readonly client: LensApiClient }) 
   }
 
   return (
-    <div className="operations-panel operations-panel--split">
+    <ResizableSplit className="operations-panel operations-panel--split" initialSize={336} maxSize={544} minSize={288} storageKey="operations-calls">
       <section className="operation-card operation-card--wide">
         <header>
           <div><h3>Call queue</h3><p>Global policy reviews, user inputs, execution states and terminal outcomes.</p></div>
@@ -223,7 +224,7 @@ export function OperationsCalls({ client }: { readonly client: LensApiClient }) 
         </section>
         {parseIdList(batchText).length > 0 && <CallBatch client={client} ids={parseIdList(batchText)} />}
       </div>
-    </div>
+    </ResizableSplit>
   )
 }
 

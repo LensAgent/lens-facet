@@ -1564,6 +1564,19 @@ pre {
   gap: var(--space-md);
 }
 
+.settings-section__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+
+.settings-section__header h2 {
+  margin: var(--space-2xs) 0 0;
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+}
+
 .settings-section > p.settings-intro {
   margin: 0 0 var(--space-xs);
   color: var(--color-rule);
@@ -1888,9 +1901,410 @@ pre {
   font-size: var(--text-sm);
 }
 
+.settings-capability-card > header > div:first-child {
+  display: grid;
+  gap: var(--space-2xs);
+}
+
+.settings-capability-card__controls,
+.settings-capability-card__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.settings-capability-card__controls {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.settings-capability-card__meta {
+  justify-content: space-between;
+  color: var(--color-rule);
+  font-size: var(--text-xs);
+}
+
+.settings-capability-card__mode {
+  color: var(--color-accent-strong);
+  font-family: var(--font-mono);
+}
+
+.settings-policy-add {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-xs);
+}
+
+.settings-policy-add .mantine-Input-wrapper {
+  min-width: 13rem;
+}
+
+.settings-policy-layout {
+  display: grid;
+  grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-md);
+}
+
+.settings-policy-editor {
+  display: grid;
+  gap: var(--space-md);
+  min-width: 0;
+}
+
+.settings-policy-editor__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.settings-policy-editor__header > div {
+  display: grid;
+  gap: var(--space-2xs);
+}
+
+.settings-policy-capability {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2xs) var(--space-xs);
+  min-width: 13rem;
+}
+
+.settings-policy-capability code,
+.settings-policy-capability small {
+  grid-column: 1 / -1;
+}
+
+.settings-policy-capability > .mantine-ActionIcon-root {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.settings-policy-capability small {
+  color: var(--color-rule);
+  font-size: var(--text-xs);
+}
+
+.settings-policy-choice {
+  width: 7rem;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.settings-policy-choice input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--color-accent);
+}
+
+.settings-command-list {
+  display: grid;
+  gap: var(--space-sm);
+  padding-top: var(--space-md);
+  border-top: var(--rule-thin) solid var(--color-rule-strong);
+}
+
+.settings-command-list__items {
+  display: grid;
+  gap: var(--space-sm);
+}
+
+.settings-command-list__item {
+  display: grid;
+  gap: var(--space-xs);
+  padding: var(--space-sm);
+  border: var(--rule-thin) solid var(--color-rule-strong);
+  border-radius: var(--radius-sm);
+}
+
+.settings-command-list__item > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.settings-command-list__item > header > div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.settings-command-list__item p {
+  margin: 0;
+  color: var(--color-rule);
+}
+
+.settings-command-list__schemas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-sm);
+}
+
+.settings-command-list__schemas > div {
+  display: grid;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+
+.settings-command-list__schemas span {
+  color: var(--color-rule);
+  font-size: var(--text-xs);
+}
+
+.settings-command-list__schemas pre {
+  min-width: 0;
+  max-height: 14rem;
+  margin: 0;
+  padding: var(--space-xs);
+  overflow: auto;
+  color: inherit;
+  background: var(--color-ink-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 35rem) {
   .settings-row {
     flex-direction: column;
+  }
+}
+
+/* Resizable split panes. The handle stays wider than the visible rule so it is
+   usable with a pointer without changing the visual density of the layout. */
+.resizable-split {
+  --resizable-handle-size: 0.5rem;
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+}
+
+.resizable-split--horizontal {
+  grid-template-columns: minmax(var(--resizable-min-size), var(--resizable-first-size)) var(--resizable-handle-size) minmax(0, 1fr);
+}
+
+.resizable-split--vertical {
+  grid-template-rows: minmax(var(--resizable-min-size), var(--resizable-first-size)) var(--resizable-handle-size) minmax(0, 1fr);
+}
+
+.resizable-split > :not(.resizable-split__handle) {
+  min-width: 0;
+  min-height: 0;
+}
+
+.resizable-split__handle {
+  position: relative;
+  z-index: 2;
+  display: block;
+  margin: 0;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.resizable-split__handle::after {
+  position: absolute;
+  content: '';
+  background: var(--color-rule-strong);
+  transition: background var(--dur-fast) var(--ease-out);
+}
+
+.resizable-split__handle--horizontal {
+  grid-column: 2;
+  min-width: var(--resizable-handle-size);
+}
+
+.resizable-split__handle--horizontal::after {
+  inset: 0 0.2rem;
+}
+
+.resizable-split__handle--vertical {
+  grid-row: 2;
+  min-height: var(--resizable-handle-size);
+  cursor: row-resize;
+}
+
+.resizable-split__handle--vertical::after {
+  inset: 0.2rem 0;
+}
+
+.resizable-split__handle:hover::after,
+.resizable-split__handle:focus-visible::after {
+  background: var(--color-accent-strong);
+}
+
+.resizable-split__handle:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -1px;
+}
+
+body.is-resizing-panel {
+  user-select: none;
+}
+
+body.is-resizing-panel-horizontal,
+body.is-resizing-panel-horizontal * {
+  cursor: col-resize !important;
+}
+
+body.is-resizing-panel-vertical,
+body.is-resizing-panel-vertical * {
+  cursor: row-resize !important;
+}
+
+.app-shell {
+  grid-template-columns: var(--facet-sidebar-width, 18rem) minmax(0, 1fr);
+}
+
+.sidebar {
+  position: relative;
+}
+
+.sidebar__resize-handle {
+  position: absolute;
+  top: 0;
+  right: -0.25rem;
+  bottom: 0;
+  width: 0.5rem;
+  height: auto;
+}
+
+.sidebar__resize-handle::after {
+  inset: 0 0.2rem;
+}
+
+.resizable-split.facet-settings-tabs,
+.resizable-split.workspace-modal__body,
+.resizable-split.log-split {
+  width: 100%;
+  flex: 1 1 auto;
+}
+
+.resizable-split.facet-settings-tabs > .facet-settings-nav {
+  width: auto;
+  flex: none;
+}
+
+.resizable-split.facet-settings-tabs > .facet-settings-content {
+  flex: none;
+}
+
+.resizable-split.operations-panel--split {
+  grid-template-columns: minmax(var(--resizable-min-size), var(--resizable-first-size)) var(--resizable-handle-size) minmax(0, 1fr);
+  gap: 0;
+  overflow: hidden;
+}
+
+.resizable-split.operations-panel--split > .operation-card--wide {
+  grid-column: auto;
+  overflow: auto;
+}
+
+.resizable-split.operations-panel--split > .operation-stack {
+  max-height: 100%;
+  overflow: auto;
+  padding-left: var(--space-md);
+}
+
+.resizable-split.workbench {
+  grid-template-columns: minmax(var(--resizable-min-size), var(--resizable-first-size)) var(--resizable-handle-size) minmax(0, 1fr);
+}
+
+.resizable-split.workbench > .route-list {
+  max-height: none;
+}
+
+.resizable-split.workbench > .route-runner {
+  overflow: auto;
+}
+
+@media (max-width: 64rem) {
+  .resizable-split.operations-panel--split {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .resizable-split.operations-panel--split > .operation-card--wide,
+  .resizable-split.operations-panel--split > .operation-stack {
+    width: 100%;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .resizable-split.operations-panel--split > .operation-stack {
+    padding-left: 0;
+  }
+
+  .resizable-split.operations-panel--split > .resizable-split__handle {
+    display: none;
+  }
+}
+
+@media (max-width: 52rem) {
+  .sidebar__resize-handle {
+    display: none;
+  }
+}
+
+@media (max-width: 48rem) {
+  .resizable-split.workbench,
+  .resizable-split.workspace-modal__body {
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+  }
+
+  .resizable-split.workbench > .route-list,
+  .resizable-split.workspace-modal__body > .workspace-modal__panel {
+    width: 100%;
+    max-height: 20rem;
+    border-right: 0;
+    border-bottom: var(--rule-thin) solid var(--color-rule);
+  }
+
+  .resizable-split.workbench > .resizable-split__handle,
+  .resizable-split.workspace-modal__body > .resizable-split__handle {
+    display: none;
+  }
+}
+
+@media (max-width: 35rem) {
+  .resizable-split.facet-settings-tabs {
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+  }
+
+  .resizable-split.facet-settings-tabs > .facet-settings-nav {
+    width: 100%;
+    max-height: 15rem;
+  }
+
+  .resizable-split.facet-settings-tabs > .resizable-split__handle,
+  .resizable-split.log-split > .resizable-split__handle {
+    display: none;
+  }
+
+  .resizable-split.log-split {
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+  }
+
+  .resizable-split.log-split > .log-list {
+    max-height: 16rem;
+    border-right: 0;
+    border-bottom: var(--rule-thin) solid var(--color-rule-strong);
   }
 }
 
@@ -4657,12 +5071,14 @@ pre {
   }
 
   .settings-page-header,
-  .settings-subheading-row {
+  .settings-subheading-row,
+  .settings-section__header {
     flex-direction: column;
   }
 
   .settings-model-layout,
   .settings-profile-layout,
+  .settings-policy-layout,
   .settings-form-grid,
   .settings-form-grid--model,
   .settings-model-facts {
@@ -4678,7 +5094,51 @@ pre {
     justify-content: center;
   }
 
+  .settings-policy-add {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .settings-policy-add .mantine-Input-wrapper {
+    min-width: 0;
+  }
+
+  .settings-command-list__schemas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .session-landing .composer-pills-row {
     justify-content: center;
+  }
+}
+
+/* Keep the resizable variants authoritative over legacy fixed-grid rules. */
+.app-shell {
+  grid-template-columns: var(--facet-sidebar-width, 18rem) minmax(0, 1fr);
+}
+
+.resizable-split.facet-settings-tabs {
+  display: grid;
+}
+
+@media (max-width: 52rem) {
+  .resizable-split.workbench,
+  .resizable-split.log-split {
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+  }
+
+  .resizable-split.workbench > .route-list,
+  .resizable-split.log-split > .log-list {
+    width: 100%;
+    max-height: 20rem;
+    border-right: 0;
+    border-bottom: var(--rule-thin) solid var(--color-rule-strong);
+  }
+
+  .resizable-split.workbench > .resizable-split__handle,
+  .resizable-split.log-split > .resizable-split__handle {
+    display: none;
   }
 }

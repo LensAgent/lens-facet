@@ -1846,7 +1846,7 @@ interface UpdaterPort {
 - [ ] Context Inspector 能读取 TurnGroup、Projection Decision 和有界 Goal detail，并保留 context revision 和 source digest。
 - [ ] Run/Step 页面能通过 CORE-04 区分 SSE 临时增量、partial output 和最终 Assistant Message。
 - [ ] Dashboard 通过只读 Runtime Diagnostics 显示运行摘要，不暴露日志、Prompt、路径或 secret。
-- [ ] 首屏导航只显示 Workspace -> Task -> Session；Session Inspector 能进入 Agents/Subagents、Context、Runs 和 Calls；Control Center 能进入 Dashboard、Tasks、History、Results、Runtime 和 APIs，Settings 能进入 Models、Capabilities、Integrations 和 Logs；移动宽度为单列且焦点顺序稳定。
+- [ ] 首屏导航只显示 Workspace -> Task -> Session；Session Inspector 能进入 Agents/Subagents、Context、Runs 和 Calls；Control Center 能进入 Dashboard、Tasks、History、Results、Runtime 和 APIs，Settings 能进入 General、Agents、Capabilities 和 Diagnostics，其中 Capabilities 包含 Policy、Tools、MCP 和 LSP；移动宽度为单列且焦点顺序稳定。
 - [ ] Runtime 页的 `MAINT-01` 显示 required 状态，要求显式 `{confirm:true}`，禁用自动重试，并把后端未采用时的 `ROUTE_NOT_FOUND` 呈现给用户。
 - [ ] UI 不直接读取 SQLite、Pair 文件、Artifact 路径或 Provider secret。
 - [ ] Artifact 只使用 GET，不使用派生 HEAD，并正确处理 200、206、404 和 416。

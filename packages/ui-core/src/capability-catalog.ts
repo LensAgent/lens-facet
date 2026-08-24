@@ -9,12 +9,15 @@ import { useQuery } from '@tanstack/react-query'
  * duplication: the "API & Tools" reference page used to show this same data as a
  * second "Tools" tab, removed 2026-08-17).
  */
-export function useCapabilityCatalog(client: LensApiClient) {
+export function useCapabilityCatalog(
+  client: LensApiClient,
+  kind?: CapabilityCatalogEntry['kind']
+) {
   return useQuery({
-    queryKey: ['lens-reference', 'capabilities'],
+    queryKey: ['lens-reference', 'capabilities', kind ?? 'all'],
     queryFn: async ({ signal }) => client.request<Page<CapabilityCatalogEntry>>({
       route: requireRoute('CAP-01'),
-      query: { limit: 100 },
+      query: { limit: 100, ...(kind === undefined ? {} : { kind }) },
       signal
     }),
     meta: { readRoute: '/api/v1/capabilities' }

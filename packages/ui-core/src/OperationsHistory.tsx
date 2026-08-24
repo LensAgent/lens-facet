@@ -4,6 +4,7 @@ import { Checkbox, Input, NativeSelect } from '@mantine/core'
 import { useState } from 'react'
 import { Disclosure, EmptyState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
+import { ResizableSplit } from './ResizableSplit.js'
 import {
   QueryCard,
   SelectionList,
@@ -75,7 +76,7 @@ export function OperationsHistory({
   )
 
   return (
-    <div className="operations-panel operations-panel--split">
+    <ResizableSplit className="operations-panel operations-panel--split" initialSize={336} maxSize={544} minSize={288} storageKey="operations-history">
       <section className="operation-card operation-card--wide">
         <header>
           <div><h3>Execution history</h3><p>Trace committed Runs, Steps, Attempts, Partitions and Calls.</p></div>
@@ -180,7 +181,7 @@ export function OperationsHistory({
 
         <QueryCard query={agentAttemptsQuery} subtitle="All Agent or compaction Attempts" title="Agent attempts" />
       </div>
-    </div>
+    </ResizableSplit>
   )
 }
 

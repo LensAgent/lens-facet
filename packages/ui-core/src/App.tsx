@@ -25,7 +25,7 @@ import {
   Unplug,
   X
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { useStore } from 'zustand'
 import { ChatView } from './ChatView.js'
 import { OperationsApi } from './OperationsApi.js'
@@ -41,6 +41,7 @@ import { SessionComposer } from './SessionComposer.js'
 import { useSessionAgents } from './session-agents.js'
 import { SessionTabBar, SessionTabContent, type SessionTab } from './SessionSidePanel.js'
 import { SettingsModal, type SettingsTab } from './SettingsModal.js'
+import { ResizeHandle, useResizableSize } from './ResizableSplit.js'
 import { TaskTree } from './TaskTree.js'
 import { WorkspaceModal } from './WorkspaceModal.js'
 import { useWorkspaceList } from './workspace-list.js'
@@ -87,6 +88,7 @@ function AppContent({
   readonly resetIdentity: () => void
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const sidebarResize = useResizableSize({ direction: 'horizontal', initialSize: 288, minSize: 240, maxSize: 384, storageKey: 'app-sidebar' })
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>('general')
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(null)
@@ -134,8 +136,9 @@ function AppContent({
     <AppShell
       className="app-shell"
       layout="alt"
-      navbar={{ width: '18rem', breakpoint: '52rem', collapsed: { mobile: !sidebarOpen } }}
+      navbar={{ width: sidebarResize.size, breakpoint: '52rem', collapsed: { mobile: !sidebarOpen } }}
       padding={0}
+      style={{ '--facet-sidebar-width': `${sidebarResize.size}px` } as CSSProperties}
     >
       <Tooltip label="Open navigation">
         <Burger className="facet-mobile-menu" aria-label="Open navigation" onClick={() => setSidebarOpen(true)} opened={sidebarOpen} />
@@ -208,6 +211,7 @@ function AppContent({
           }}
         />
         {controlCenterOpen && <ControlCenterMenu activeView={view} onNavigate={navigate} />}
+        <ResizeHandle className="sidebar__resize-handle" direction="horizontal" label="Resize navigation" {...sidebarResize} />
       </AppShell.Navbar>
 
       <AppShell.Main className="session-main">

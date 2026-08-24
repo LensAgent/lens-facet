@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import { useDirectCall } from './direct-call.js'
 import { setPreferences, usePreferences } from './local-preferences.js'
 import { EmptyState, LoadingState } from './presentation.js'
+import { ResizableSplit } from './ResizableSplit.js'
 import { ErrorDetail } from './RouteRunner.js'
 
 type WorkspaceTab = 'browse' | 'search'
@@ -88,7 +89,7 @@ export function WorkspaceModal({ client, onClose }: { readonly client: LensApiCl
       size="min(94vw, 88rem)"
       title="Workspace"
     >
-        <div className="workspace-modal__body">
+        <ResizableSplit className="workspace-modal__body" initialSize={320} maxSize={480} minSize={256} storageKey="workspace-browser">
           <div className="workspace-modal__panel">
             <Tabs onChange={(value) => value !== null && setTab(value as WorkspaceTab)} value={tab}>
               <Tabs.List>
@@ -111,7 +112,7 @@ export function WorkspaceModal({ client, onClose }: { readonly client: LensApiCl
           <div className="workspace-modal__viewer">
             <FileViewer path={selectedPath} call={fileCall} />
           </div>
-        </div>
+        </ResizableSplit>
     </Modal>
   )
 }

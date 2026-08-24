@@ -19,7 +19,11 @@
 | 状态 | `packages/domain` 保存连接、同步、事件、请求日志和流式 ring buffer |
 | UI | `packages/ui-core` 保存 Mantine Provider、Dashboard、领域操作页、会话工作台、设置和诊断组件 |
 
-主要入口是 `packages/ui-core/src/App.tsx`。默认入口是 `SessionComposer`；已选 Session 由 `ChatView.tsx` 和 `SessionSidePanel.tsx` 的标签页组件组成 Harness 工作台。Agent/Subagent 运行时管理位于 Session 的 `Agents` 标签；可复用 Agent Profile 配置位于 Settings → Runtime → Agent Profiles。Dashboard、Tasks、Calls、History、Context、Results、Runtime 和 APIs 仍由控制中心导航进入；Models、Capabilities、Integrations、Logs 位于 Settings。
+主要入口是 `packages/ui-core/src/App.tsx`。默认入口是 `SessionComposer`；已选 Session 由 `ChatView.tsx` 和 `SessionSidePanel.tsx` 的标签页组件组成 Harness 工作台。Agent/Subagent 运行时管理位于 Session 的 `Agents` 标签；可复用 Agent Profile 配置位于 Settings → Agents → Agent Profiles。Settings 使用 General、Agents、Capabilities、Diagnostics 四个可折叠顶层分组；Agents 下包含 Models 和 Agent Profiles，Capabilities 下包含 Policy、Tools、MCP 和 LSP，Logs 位于 Diagnostics 下。
+
+Tools 页面按 `kind=tool` 读取 Capability Catalog，并为每个工具提供 `eager`/`deferred` 选择。当前选择保存为浏览器本地偏好；它不会伪装成后端运行时配置，直到 `lens-core` 提供对应的配置覆盖合同。MCP 与 LSP 页面继续通过现有 `CFG-01`/`CFG-03` 配置文件 CAS 流程管理服务器。
+
+Policy 页面选择一个 `policyPresets` 预设，按 Capability 行编辑 `read_only`、`workspace_write`、`external`、`ask` 或 `auto_approve`。空选择会删除该 Capability 的映射，因此不会把它提供给 LLM。`kind=command` 的 Capability 保持在同一策略表中，并通过现有 Capability catalog/detail 合同提供 schema/描述，再由 `slash_command_list` 发现、由 `slash_command_run` 调用。
 
 ## 2. Route 覆盖
 

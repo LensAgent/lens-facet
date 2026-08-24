@@ -10,6 +10,7 @@ export interface LocalPreferences {
   readonly defaultPermission: DefaultPermission
   readonly language: string
   readonly workspaceScopePath: string
+  readonly capabilityLoadModes: Readonly<Record<string, 'eager' | 'deferred'>>
 }
 
 /**
@@ -37,7 +38,8 @@ const DEFAULT_PREFERENCES: LocalPreferences = {
   enterBehavior: 'send',
   defaultPermission: 'workspace_write',
   language: 'en',
-  workspaceScopePath: ''
+  workspaceScopePath: '',
+  capabilityLoadModes: {}
 }
 
 const STORAGE_KEY = 'lens-facet.preferences.v1'
