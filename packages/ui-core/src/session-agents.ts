@@ -11,7 +11,7 @@ import { useStore } from 'zustand'
 export function useTaskAgents(client: LensApiClient, taskId: string | null) {
   const phase = useStore(connectionStore, (state) => state.phase)
   return useQuery({
-    queryKey: queryKeys.route(client.identity.clientId, 'TASK-04', { task_id: taskId ?? '' }, { limit: 10 }),
+    queryKey: queryKeys.route(client.scopeKey, 'TASK-04', { task_id: taskId ?? '' }, { limit: 10 }),
     queryFn: async ({ signal }) => {
       if (taskId === null) throw new Error('No Task is selected.')
       const route = ROUTE_BY_ID.get('TASK-04')
@@ -27,7 +27,7 @@ export function useTaskAgents(client: LensApiClient, taskId: string | null) {
 export function useSessionAgents(client: LensApiClient, sessionId: string | null) {
   const phase = useStore(connectionStore, (state) => state.phase)
   return useQuery({
-    queryKey: queryKeys.route(client.identity.clientId, 'SES-08', { session_id: sessionId ?? '' }, { limit: 200 }),
+    queryKey: queryKeys.route(client.scopeKey, 'SES-08', { session_id: sessionId ?? '' }, { limit: 200 }),
     queryFn: async ({ signal }) => {
       if (sessionId === null) throw new Error('No Session is selected.')
       const route = ROUTE_BY_ID.get('SES-08')

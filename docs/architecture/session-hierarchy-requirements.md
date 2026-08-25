@@ -10,25 +10,27 @@ The frontend must present the following resource relationship:
 
 ```text
 Project
+  Workspace (one or more OS folder paths)
   Task
     Session
-      Root Agent
-        Subagent
+      Root Agent -> Workspace
+        Subagent -> inherited Workspace
 ```
 
 The left navigation shows only the first three levels: Project, Task and
-Session. Root Agents and Subagents are managed inside the selected Session
-view. Settings contains global configuration and integration controls.
+Session. The active Workspace is a Project-owned execution-environment selector,
+not a fourth navigation level. Root Agents and Subagents are managed inside the
+selected Session view. Settings contains global configuration and integration controls.
 
 ## Frontend Ownership Rules
 
 | Surface | Owns |
 | --- | --- |
-| Project rail | Project picker, Task list, Session list and New Task |
+| Project rail | Project picker, active Workspace selector, Task list, Session list and New Task |
 | Session transcript | Messages, streaming output, Run state, tool Calls, approval and input requests |
 | Session tabs | Session runtime, Context, Agents/Subagents, Runs and Calls |
-| Project browser | Files and Project-scoped capabilities |
-| Settings | Appearance, Agent Profiles, provider/model catalogs, capabilities, MCP/LSP integrations, API reference and logs |
+| Project browser | Workspace-scoped files and Project Workspace management |
+| Settings | Appearance, Runtime Role defaults, provider/model catalogs, capabilities, MCP/LSP integrations, API reference and logs |
 | Control center | Cross-Session diagnostics, history, results, runtime and route console |
 
 These ownership rules describe the current presentation model. They do not
@@ -42,9 +44,10 @@ Project and Session are now first-class backend resources. The frontend uses
 the following routes as the primary source; legacy Task/Agent routes remain an
 isolated compatibility layer for older low-frequency views:
 
-- `PRJ-01` and `PRJ-07` supply Project and Project-scoped Task rows.
+- `PRJ-01..PRJ-09` supply Project creation, selection, metadata, lifecycle, Project-scoped Task rows and the pre-creation server-folder browser.
+- `WSP-01..WSP-05` supply each Project's Workspace records and ordered OS folder paths.
 - `SES-01` supplies the Session rows under each Task.
-- `SES-02` and `SES-03` create and read first-class Sessions.
+- `SES-02` creates a Session whose Root Agent is bound to the selected `workspace_id`; `SES-03` reads that relationship.
 - `SES-07` supplies the bounded Session Snapshot for runtime tabs.
 - `SES-08` and `SES-09` supply Agent Tree and Subagent management inside the Session tabs.
 - `TASK-01`, `TASK-04` and `AG-01` remain available for legacy or detail-specific views.
@@ -57,8 +60,11 @@ not expose Agent or Subagent rows in the Project rail.
 1. A user can enter a Project, expand a Task and select a Session without seeing Agent or Subagent rows in the left rail.
 2. Selecting a Session opens one transcript with its Run, stream and Call lifecycle visible.
 3. Agent and Subagent creation, tree inspection and capability management are available from the selected Session.
-4. Global Agent Profile, provider, model, capability, integration, API and log controls are available from Settings or the bounded Control Center.
+4. Runtime Role defaults, provider, model, capability, integration, API and log controls are available from Settings or the bounded Control Center.
 5. Diagnostics labels compatibility-derived Session data as a fallback, while the primary visual model remains Project -> Task -> Session.
+6. Switching Project clears Project-scoped navigation/cache state and repeats the SSE -> Snapshot handshake before reading Task or Session data.
+7. New Session, Direct Call, Browse, Search and file actions show or submit the selected Workspace explicitly.
+8. A user can create a Project from the first screen, select one or more server-side folders for its default Workspace and continue directly into New Task.
 
 ## Evidence Boundary
 

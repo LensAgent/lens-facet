@@ -84,7 +84,7 @@ function SessionTimelineInspector({ client, sessionId }: { readonly client: Lens
     ...(search.trim().length === 0 ? {} : { query: search.trim() })
   }), [agentId, role, search])
   const query = useInfiniteQuery({
-    queryKey: queryKeys.route(client.identity.clientId, 'CORE-30', { session_id: sessionId }, filters),
+    queryKey: queryKeys.route(client.scopeKey, 'CORE-30', { session_id: sessionId }, filters),
     queryFn: async ({ pageParam, signal }) => client.request<Page<SessionTimelineEntry>>({
       route: requireRoute('CORE-30'),
       path: { session_id: sessionId },
@@ -190,7 +190,7 @@ function TraceInspector({ client, sessionId }: { readonly client: LensApiClient;
                     <header>
                       <div>
                         <strong>{step.status.replaceAll('_', ' ')}</strong>
-                        <span>{agents.get(snapshot.agent_sessions.find((session) => session.session_id === run.session_id)?.agent_id ?? '') ?? 'Agent'}</span>
+                        <span>{agents.get(snapshot.agent_sessions.find((session) => session.agent_session_id === run.agent_session_id)?.agent_id ?? '') ?? 'Agent'}</span>
                       </div>
                       <Code title={step.step_id}>{compactId(step.step_id)}</Code>
                     </header>
@@ -221,7 +221,7 @@ function RunsInspector({ client, sessionId }: { readonly client: LensApiClient; 
   const snapshot = query.data?.data
   if (snapshot === undefined || snapshot.runs.length === 0) return <EmptyState className="session-view-empty">No Runs recorded for this Session.</EmptyState>
   const agentNames = new Map(snapshot.agents.map((agent) => [agent.agent_id, agent.name]))
-  const runtimeAgents = new Map(snapshot.agent_sessions.map((runtime) => [runtime.session_id, runtime.agent_id]))
+  const runtimeAgents = new Map(snapshot.agent_sessions.map((runtime) => [runtime.agent_session_id, runtime.agent_id]))
   return (
     <section className="session-record-view">
       <header className="session-record-view__header">
@@ -231,7 +231,7 @@ function RunsInspector({ client, sessionId }: { readonly client: LensApiClient; 
       <div className="session-record-list">
         {[...snapshot.runs].reverse().map((run) => (
           <article className="session-record" key={run.run_id}>
-            <div className="session-record__leading"><span className={`run-status run-status--${run.status.toLowerCase()}`} /><div><strong>{run.status}</strong><span>{agentNames.get(runtimeAgents.get(run.session_id) ?? '') ?? 'Agent'}</span></div></div>
+            <div className="session-record__leading"><span className={`run-status run-status--${run.status.toLowerCase()}`} /><div><strong>{run.status}</strong><span>{agentNames.get(runtimeAgents.get(run.agent_session_id) ?? '') ?? 'Agent'}</span></div></div>
             <Code title={run.run_id}>{compactId(run.run_id)}</Code>
             <time>{new Date(run.created_at).toLocaleString()}</time>
             {run.error_code !== null && <em>{run.error_code}</em>}

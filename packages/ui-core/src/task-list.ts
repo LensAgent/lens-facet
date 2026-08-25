@@ -14,7 +14,7 @@ export function useTaskList(client: LensApiClient) {
   const phase = useStore(connectionStore, (state) => state.phase)
   const queryParams = { limit: 50, archive: 'active' as const }
   return useQuery({
-    queryKey: queryKeys.route(client.identity.clientId, 'TASK-01', {}, queryParams),
+    queryKey: queryKeys.route(client.scopeKey, 'TASK-01', {}, queryParams),
     queryFn: async ({ signal }) => {
       const route = ROUTE_BY_ID.get('TASK-01')
       if (route === undefined) throw new Error('Missing TASK-01 Route Catalog entry.')

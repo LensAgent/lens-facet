@@ -1,15 +1,18 @@
 import { ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
 import { connectionStore, queryKeys, type SyncController } from '@lens/domain'
-import type { SessionDetail, TaskDetail } from '@lens/contracts-types'
-import { ActionIcon, Alert, AppShell, Badge, Burger, Button, Code, Group, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
-import { useQuery } from '@tanstack/react-query'
+import type { ProjectSummary, SessionDetail, TaskDetail, WorkspaceSummary } from '@lens/contracts-types'
+import { ActionIcon, Alert, AppShell, Badge, Burger, Button, Code, Group, Menu, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity,
   Cable,
+  Check,
   ChevronRight,
+  ChevronsUpDown,
   CircleAlert,
   Braces,
   BookOpen,
+  FolderPlus,
   FolderTree,
   Gauge,
   History,
@@ -39,14 +42,15 @@ import { OperationsResults } from './OperationsResults.js'
 import { OperationsRuntime } from './OperationsRuntime.js'
 import { OperationsTasks } from './OperationsTasks.js'
 import { usePreferences } from './local-preferences.js'
+import { setPreferences } from './local-preferences.js'
 import { SessionComposer } from './SessionComposer.js'
 import { useSessionAgents } from './session-agents.js'
 import { SessionTabBar, SessionTabContent, type SessionTab } from './SessionSidePanel.js'
 import { SettingsModal, type SettingsTab } from './SettingsModal.js'
 import { ResizeHandle, useResizableSize } from './ResizableSplit.js'
 import { TaskTree } from './TaskTree.js'
-import { ProjectModal } from './ProjectModal.js'
-import { useProjectList } from './project-list.js'
+import { ProjectCreateModal, ProjectModal } from './ProjectModal.js'
+import { useProjectList, useProjectWorkspaces } from './project-list.js'
 import { FacetThemeProvider } from './theme.js'
 
 type AppView =
@@ -91,10 +95,13 @@ function AppContent({
   readonly resetIdentity: () => void
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const queryClient = useQueryClient()
+  const preferences = usePreferences()
   const sidebarResize = useResizableSize({ direction: 'horizontal', initialSize: 288, minSize: 240, maxSize: 384, storageKey: 'app-sidebar' })
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>('general')
-  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null)
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(preferences.activeProjectId)
+  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(null)
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null)
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null)
@@ -102,13 +109,17 @@ function AppContent({
   const [view, setView] = useState<AppView>('new')
   const [search, setSearch] = useState('')
   const [projectOpen, setProjectOpen] = useState(false)
+  const [projectCreateOpen, setProjectCreateOpen] = useState(false)
   const [controlCenterOpen, setControlCenterOpen] = useState(false)
 
   const projectsQuery = useProjectList(client)
   const projects = projectsQuery.data?.data.items ?? []
-  const selectedProject = projects.find((project) => project.project_id === selectedProjectId) ?? projects[0] ?? null
-  const defaultProjectId = selectedProject?.project_id ?? null
+  const selectedProject = projects.find((project) => project.project_id === selectedProjectId) ?? null
+  const activeProjectId = selectedProject?.project_id ?? null
   const projectName = selectedProject?.name ?? null
+  const workspacesQuery = useProjectWorkspaces(client, activeProjectId)
+  const workspaces = workspacesQuery.data?.data.items ?? []
+  const selectedWorkspace = workspaces.find((workspace) => workspace.workspace_id === selectedWorkspaceId) ?? null
 
   const openSettingsTab = (tabToOpen: SettingsTab): void => {
     setSettingsInitialTab(tabToOpen)
@@ -121,8 +132,48 @@ function AppContent({
     setSidebarOpen(false)
   }
 
-  const openTask = (projectId: string, taskId: string, sessionId: string | null = null): void => {
+  const activateProject = (projectId: string, resetNavigation: boolean): void => {
+    if (projectId === selectedProjectId && client.projectId === projectId) return
+    const previousScope = client.scopeKey
+    client.setProjectId(projectId)
+    void queryClient.cancelQueries({ queryKey: ['lens', previousScope] }).finally(() => {
+      queryClient.removeQueries({ queryKey: ['lens', previousScope] })
+    })
+    setPreferences({ activeProjectId: projectId })
     setSelectedProjectId(projectId)
+    setSelectedWorkspaceId(null)
+    setSelectedTaskId(null)
+    setSelectedSessionId(null)
+    setSelectedAgentId(null)
+    setSessionTab('chat')
+    if (resetNavigation) navigate('new')
+    sync.reconnect()
+  }
+
+  const activateWorkspace = (workspaceId: string): void => {
+    if (activeProjectId === null) return
+    setSelectedWorkspaceId(workspaceId)
+    setPreferences({
+      activeWorkspaceByProject: {
+        ...preferences.activeWorkspaceByProject,
+        [activeProjectId]: workspaceId
+      }
+    })
+  }
+
+  const openProject = (workspaceToOpen: string | null = selectedWorkspaceId): void => {
+    if (workspaceToOpen !== null) activateWorkspace(workspaceToOpen)
+    setProjectOpen(true)
+    setSidebarOpen(false)
+  }
+
+  const openProjectCreate = (): void => {
+    setProjectCreateOpen(true)
+    setSidebarOpen(false)
+  }
+
+  const openTask = (projectId: string, taskId: string, sessionId: string | null = null): void => {
+    activateProject(projectId, false)
     setSelectedTaskId(taskId)
     setSelectedSessionId(sessionId)
     setSelectedAgentId(null)
@@ -135,7 +186,32 @@ function AppContent({
     return () => sync.stop()
   }, [sync])
 
-  const mainViewKey = `${view}:${selectedTaskId ?? ''}:${selectedSessionId ?? ''}`
+  useEffect(() => {
+    if (projects.length === 0) return
+    const desired = projects.find((project) => project.project_id === selectedProjectId)
+      ?? projects.find((project) => project.project_id === preferences.activeProjectId)
+      ?? projects[0]
+    if (desired === undefined) return
+    if (selectedProjectId !== desired.project_id || client.projectId !== desired.project_id) {
+      activateProject(desired.project_id, false)
+    }
+  }, [client, preferences.activeProjectId, projects, selectedProjectId])
+
+  useEffect(() => {
+    if (activeProjectId === null || workspaces.length === 0) {
+      setSelectedWorkspaceId(null)
+      return
+    }
+    if (selectedWorkspaceId !== null
+      && workspaces.some((workspace) => workspace.workspace_id === selectedWorkspaceId)) return
+    const preferred = preferences.activeWorkspaceByProject[activeProjectId]
+    const next = workspaces.find((workspace) => workspace.workspace_id === preferred)
+      ?? workspaces.find((workspace) => workspace.is_default)
+      ?? workspaces[0]
+    if (next !== undefined) activateWorkspace(next.workspace_id)
+  }, [activeProjectId, preferences.activeWorkspaceByProject, selectedWorkspaceId, workspaces])
+
+  const mainViewKey = `${selectedProjectId ?? ''}:${view}:${selectedTaskId ?? ''}:${selectedSessionId ?? ''}`
 
   return (
     <AppShell
@@ -187,10 +263,14 @@ function AppContent({
             </Button>
           </div>
 
-          <SidebarProjectInfo onOpenProject={() => {
-            setProjectOpen(true)
-            setSidebarOpen(false)
-          }} />
+          <SidebarProjectInfo
+            projects={projects}
+            selectedProject={selectedProject}
+            selectedWorkspace={selectedWorkspace}
+            onSelectProject={(projectId) => activateProject(projectId, true)}
+            onOpenProject={() => openProject()}
+            onCreateProject={openProjectCreate}
+          />
 
           <div className="session-rail__label"><span>Tasks</span></div>
           <TextInput
@@ -208,6 +288,7 @@ function AppContent({
             selectedProjectId={selectedProjectId}
             selectedTaskId={selectedTaskId}
             onSelect={openTask}
+            onSelectProject={(projectId) => activateProject(projectId, true)}
           />
         </div>
 
@@ -231,12 +312,18 @@ function AppContent({
           {view === 'new' && (
             <SessionComposer
               client={client}
-              projectId={defaultProjectId}
+              projectId={activeProjectId}
               projectName={projectName}
+              projects={projects}
+              workspaceId={selectedWorkspaceId}
+              workspaces={workspaces}
+              onProjectSelected={(projectId) => activateProject(projectId, true)}
+              onWorkspaceSelected={activateWorkspace}
               onSessionSelected={openTask}
               onTaskSelected={openTask}
               onOpenSettingsTab={openSettingsTab}
-              onOpenProject={() => setProjectOpen(true)}
+              onOpenProject={() => openProject()}
+              onCreateProject={openProjectCreate}
             />
           )}
           {view === 'task' && selectedTaskId !== null && (
@@ -247,17 +334,26 @@ function AppContent({
               sessionId={selectedSessionId}
               selectedAgentId={selectedAgentId}
               sessionTab={sessionTab}
+              activeWorkspaceId={selectedWorkspaceId}
+              workspaces={workspaces}
               onSelectAgent={setSelectedAgentId}
               onSwitchTask={(projectId, taskId) => openTask(projectId, taskId)}
               onChangeTab={setSessionTab}
               onOpenSettingsTab={openSettingsTab}
-              onOpenProject={() => setProjectOpen(true)}
+              onOpenProject={openProject}
             />
           )}
           {view === 'tasks' && <OperationsTasks client={client} defaultTaskId={selectedTaskId ?? ''} />}
           {view === 'agents' && <OperationsAgents client={client} defaultTaskId={selectedTaskId ?? ''} />}
           {view === 'dashboard' && <OperationsDashboard client={client} onOpenTasks={(projectId, taskId) => openTask(projectId, taskId)} />}
-          {view === 'calls' && <OperationsCalls client={client} />}
+          {view === 'calls' && (
+            <OperationsCalls
+              client={client}
+              onWorkspaceSelected={activateWorkspace}
+              workspaceId={selectedWorkspaceId}
+              workspaces={workspaces}
+            />
+          )}
           {view === 'history' && <OperationsHistory client={client} />}
           {view === 'context' && <OperationsContext client={client} />}
           {view === 'results' && <OperationsResults client={client} />}
@@ -274,7 +370,21 @@ function AppContent({
         />
       )}
       {projectOpen && (
-        <ProjectModal client={client} onClose={() => setProjectOpen(false)} projectId={defaultProjectId} />
+        <ProjectModal
+          client={client}
+          onClose={() => setProjectOpen(false)}
+          projectId={activeProjectId}
+          projectName={projectName}
+          workspaceId={selectedWorkspaceId}
+          onWorkspaceSelected={activateWorkspace}
+        />
+      )}
+      {projectCreateOpen && (
+        <ProjectCreateModal
+          client={client}
+          onClose={() => setProjectCreateOpen(false)}
+          onCreated={(project) => activateProject(project.project_id, true)}
+        />
       )}
     </AppShell>
   )
@@ -287,6 +397,8 @@ function SessionOverview({
   sessionId,
   selectedAgentId,
   sessionTab,
+  activeWorkspaceId,
+  workspaces,
   onSelectAgent,
   onSwitchTask,
   onChangeTab,
@@ -299,15 +411,17 @@ function SessionOverview({
   readonly sessionId: string | null
   readonly selectedAgentId: string | null
   readonly sessionTab: SessionTab
+  readonly activeWorkspaceId: string | null
+  readonly workspaces: readonly WorkspaceSummary[]
   readonly onSelectAgent: (agentId: string | null) => void
   readonly onSwitchTask: (projectId: string, taskId: string) => void
   readonly onChangeTab: (tab: SessionTab) => void
   readonly onOpenSettingsTab: (tab: SettingsTab) => void
-  readonly onOpenProject: () => void
+  readonly onOpenProject: (workspaceId?: string | null) => void
 }) {
   const phase = useStore(connectionStore, (state) => state.phase)
   const taskQuery = useQuery({
-    queryKey: queryKeys.route(client.identity.clientId, 'TASK-03', { task_id: taskId }, {}),
+    queryKey: queryKeys.route(client.scopeKey, 'TASK-03', { task_id: taskId }, {}),
     queryFn: async ({ signal }) => {
       const route = ROUTE_BY_ID.get('TASK-03')
       if (route === undefined) throw new Error('Missing TASK-03 Route Catalog entry.')
@@ -317,7 +431,7 @@ function SessionOverview({
     meta: { readRoute: `/api/v1/tasks/${taskId}` }
   })
   const sessionQuery = useQuery({
-    queryKey: queryKeys.route(client.identity.clientId, 'SES-03', { session_id: sessionId ?? '' }, {}),
+    queryKey: queryKeys.route(client.scopeKey, 'SES-03', { session_id: sessionId ?? '' }, {}),
     queryFn: async ({ signal }) => {
       if (sessionId === null) throw new Error('No Session is selected.')
       const route = ROUTE_BY_ID.get('SES-03')
@@ -341,7 +455,7 @@ function SessionOverview({
         <div className="task-empty-view__icon"><ListChecks size={20} /></div>
         <h1>{taskQuery.data.data.task.title}</h1>
         <p>No Session is selected.</p>
-        <Button leftSection={<FolderTree size={14} />} onClick={onOpenProject} variant="subtle">Project files</Button>
+        <Button leftSection={<FolderTree size={14} />} onClick={() => onOpenProject()} variant="subtle">Project files</Button>
       </section>
     )
   }
@@ -355,6 +469,10 @@ function SessionOverview({
   const requestedAgent = selectedAgentId === null ? null : agents.find((agent) => agent.agent_id === selectedAgentId) ?? null
   const activeAgent = requestedAgent ?? rootAgent
   const activeAgentId = activeAgent?.agent_id ?? null
+  const agentWorkspace = activeAgent.workspace_id === null
+    ? workspaces.find((workspace) => workspace.is_default) ?? null
+    : workspaces.find((workspace) => workspace.workspace_id === activeAgent.workspace_id) ?? null
+  const opensActiveWorkspace = agentWorkspace?.workspace_id === activeWorkspaceId
 
   return (
     <section className="session-overview">
@@ -384,9 +502,15 @@ function SessionOverview({
           <div className="session-overview__facts">
             <span>{agents.length} Agent{agents.length === 1 ? '' : 's'}</span>
             <span>{detail.session.active_run_count} active Run{detail.session.active_run_count === 1 ? '' : 's'}</span>
+            <span title={agentWorkspace?.paths.join('\n')}>Workspace: {agentWorkspace?.name ?? 'Unavailable'}</span>
           </div>
-          <Button leftSection={<FolderTree size={14} />} onClick={onOpenProject} variant="subtle">
-            Files
+          <Button
+            leftSection={<FolderTree size={14} />}
+            onClick={() => onOpenProject(agentWorkspace?.workspace_id ?? null)}
+            title={opensActiveWorkspace ? 'Open Workspace files' : 'Use this Workspace for new work and open its files'}
+            variant="subtle"
+          >
+            {opensActiveWorkspace ? 'Files' : 'Use & open files'}
           </Button>
         </div>
       </header>
@@ -495,24 +619,70 @@ function ControlCenterHeader({ onBack }: { readonly onBack: () => void }) {
  * Current-project indicator (2026-08-22), pinned in the sidebar rather than only
  * inside `SessionComposer.tsx` — the project is a global concept independent of
  * which Task is currently open, so it makes sense to always be visible, not
- * just on the new-Task landing screen. Reads the same `workspaceBrowsePath`
- * preference the "Confirm" action in
- * `ProjectModal.tsx` writes; clicking this opens that same modal.
+ * just on the new-Task landing screen. Clicking it opens the Project modal,
+ * where the active Workspace and per-Workspace browse location are managed.
  */
-function SidebarProjectInfo({ onOpenProject }: { readonly onOpenProject: () => void }) {
-  const { workspaceBrowsePath } = usePreferences()
-  const label = workspaceBrowsePath.length === 0 ? 'Workspace' : workspaceBrowsePath
+function SidebarProjectInfo({
+  projects,
+  selectedProject,
+  selectedWorkspace,
+  onSelectProject,
+  onOpenProject,
+  onCreateProject
+}: {
+  readonly projects: readonly ProjectSummary[]
+  readonly selectedProject: ProjectSummary | null
+  readonly selectedWorkspace: WorkspaceSummary | null
+  readonly onSelectProject: (projectId: string) => void
+  readonly onOpenProject: () => void
+  readonly onCreateProject: () => void
+}) {
   return (
-    <Button
-      fullWidth
-      justify="flex-start"
-      leftSection={<FolderTree size={15} />}
-      onClick={onOpenProject}
-      title={workspaceBrowsePath.length === 0 ? 'Browse the Workspace' : `Workspace path: ${workspaceBrowsePath}`}
-      variant="subtle"
-    >
-      <span>{label}</span>
-    </Button>
+    <div className="project-switcher">
+      <Menu position="bottom-start" shadow="md" width="target">
+        <Menu.Target>
+          <Button
+            aria-label="Switch Project"
+            fullWidth
+            justify="space-between"
+            leftSection={<FolderTree size={15} />}
+            rightSection={<ChevronsUpDown size={14} />}
+            variant="subtle"
+          >
+            <span className="project-switcher__project">{selectedProject?.name ?? 'Choose Project'}</span>
+          </Button>
+        </Menu.Target>
+        <Menu.Dropdown>
+          <Menu.Label>Active Project</Menu.Label>
+          {projects.map((project) => (
+            <Menu.Item
+              key={project.project_id}
+              leftSection={project.project_id === selectedProject?.project_id ? <Check size={14} /> : <FolderTree size={14} />}
+              onClick={() => onSelectProject(project.project_id)}
+            >
+              {project.name}
+            </Menu.Item>
+          ))}
+          {projects.length === 0 && <Menu.Item disabled>No Projects available</Menu.Item>}
+          <Menu.Divider />
+          <Menu.Item leftSection={<FolderPlus size={14} />} onClick={onCreateProject}>New Project</Menu.Item>
+        </Menu.Dropdown>
+      </Menu>
+      <Button
+        className="project-switcher__workspace"
+        fullWidth
+        justify="flex-start"
+        onClick={selectedProject === null ? onCreateProject : onOpenProject}
+        title={selectedProject === null
+          ? 'Create a Project'
+          : selectedWorkspace === null
+            ? 'Choose or manage Project Workspaces'
+            : selectedWorkspace.paths.join('\n')}
+        variant="subtle"
+      >
+        <span>{selectedProject === null ? 'New Project' : selectedWorkspace?.name ?? 'Choose Workspace'}</span>
+      </Button>
+    </div>
   )
 }
 

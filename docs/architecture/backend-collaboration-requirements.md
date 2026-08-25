@@ -4,7 +4,7 @@
 >
 > 日期：2026-08-24
 >
-> 当前后端基线：`lens-core@5c41aeb857f7a330c7eab3a60779dc90bf420f25`
+> 当前后端基线：`lens-core@89899a63083700f84f5b6e3fba2dc1a496f09bc8`
 >
 > 适用范围：`lens-facet` WebUI、GUI、TUI 与 `lens-core` 的资源模型、HTTP、SSE、数据、权限、运行时和平台协作。
 
@@ -67,7 +67,7 @@ interface ProjectSummary {
 |---|---|
 | `PRJ-01` 至 `PRJ-08` | Project 列表、创建、详情、名称 CAS 更新、归档、恢复、Task 列表和 Project 内创建 Task。 |
 
-当前前端的 `workspaceBrowsePath` 只是文件浏览器的本地起始位置。它不能代替服务端 Project/Workspace 身份，也不能改变服务端保存的 Workspace 路径。
+当前前端的 `workspaceBrowsePaths[JSON.stringify([project_id, workspace_id])]` 只是文件浏览器在各 Project/Workspace pair 内的本地绝对起始位置。读取时兼容旧的 `workspaceBrowsePaths[workspace_id]`，首次保存或错误恢复后迁移到复合键并删除旧键。多根 Workspace 先显式选择一个 folder，再以绝对路径调用文件 Capability，避免不同根目录中的同名相对路径产生歧义。该偏好不能代替服务端 Project/Workspace 身份，也不能改变服务端保存的 Workspace 路径。
 
 ### 3.1.1 Project-owned Workspace（已采用）
 
@@ -184,7 +184,7 @@ Project 和 Session Route 已可用。旧 Task/Agent Route 仍作为兼容适配
 
 ## 4. 已采用的后端合同覆盖
 
-当前 facet 目标 Catalog 包含 113 条已在 `lens-core` 当前工作树注册的显式 Route，以及 1 条待后端采用的 `MAINT-01`。Fastify 派生 `HEAD` 不计入业务能力。
+当前 facet 目标 Catalog 包含 115 条已在 `lens-core` 当前工作树注册的显式 Route，以及 1 条待后端采用的 `MAINT-01`。Fastify 派生 `HEAD` 不计入业务能力。
 
 | 领域 | Route 范围 | 数量 | 后端协作重点 |
 |---|---|---:|---|
@@ -386,7 +386,7 @@ SSE 不依赖 replay。`Last-Event-ID` 可以校验，但不能让客户端假�
 - [ ] Session 级事件只失效相关 Query，不触发整个 Project 的无界刷新。
 - [ ] SSE 先订阅再读取 Snapshot。断线、gap、epoch、digest 和 `snapshot_required` 会触发完整重同步。
 - [ ] 网络不确定的写请求使用持久化 Idempotency-Key，revision 冲突不会静默覆盖。
-- [ ] 所有 113 条已注册 Route 有页面入口或受控 Route Console。`MAINT-01` 有 required 状态和明确错误展示。
+- [ ] 所有 115 条已注册 Route 有页面入口或受控 Route Console。`MAINT-01` 有 required 状态和明确错误展示。
 - [ ] 后续候选需求可以通过唯一需求 ID、合同、迁移和验收进入实现，不需要修改产品资源模型。
 - [ ] 未完成真实服务、Provider、TLS、平台或性能验证的结论保持“待运行验证”。
 
@@ -394,8 +394,8 @@ SSE 不依赖 replay。`Last-Event-ID` 可以校验，但不能让客户端假�
 
 当前代码能够证明以下合同快照：
 
-- `packages/api-client/src/routes.ts:75-94` 注册 `PRJ-01..PRJ-08` 和 `SES-01..SES-09`。
-- `packages/contracts-types/src/index.ts:1-11` 记录 113 条显式 Route、1 条 required Route 和 96 个错误码。
+- `packages/api-client/src/routes.ts` 注册 `PRJ-01..PRJ-09`、`WSP-01..WSP-05` 和 `SES-01..SES-09`。
+- `packages/contracts-types/src/index.ts` 记录 115 条显式 Route、1 条 required Route 和 107 个错误码。
 - `packages/contracts-types/src/index.ts:40-67` 定义 Project、Workspace、ProjectDetail 和 Task 的归属字段。
 - `packages/contracts-types/src/index.ts:174-269` 定义 Session、SessionDetail、SessionSnapshot、SessionCreateResponse 和 SessionAgentCreateResponse。
 

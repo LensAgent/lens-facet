@@ -301,7 +301,7 @@ export function RouteSummary({
   const route = ROUTE_BY_ID.get(routeId)
   const connectionPhase = useStore(connectionStore, (state) => state.phase)
   const query = useQuery({
-    queryKey: queryKeys.route(client.identity.clientId, routeId, {}, route?.queryTemplate ?? {}),
+    queryKey: queryKeys.route(client.scopeKey, routeId, {}, route?.queryTemplate ?? {}),
     queryFn: async ({ signal }) => {
       if (route === undefined) throw new Error(`Unknown Route ${routeId}`)
       return client.request({
@@ -322,7 +322,7 @@ export function RouteSummary({
             aria-label={query.isFetching ? 'Cancel' : 'Refresh'}
             disabled={connectionPhase !== 'synced'}
             onClick={() => query.isFetching
-              ? void queryClient.cancelQueries({ queryKey: queryKeys.route(client.identity.clientId, routeId, {}, route?.queryTemplate ?? {}) })
+              ? void queryClient.cancelQueries({ queryKey: queryKeys.route(client.scopeKey, routeId, {}, route?.queryTemplate ?? {}) })
               : void query.refetch()}
             variant="subtle"
           >

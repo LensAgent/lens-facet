@@ -15,7 +15,8 @@ export function TaskTree({
   selectedProjectId,
   selectedTaskId,
   selectedSessionId,
-  onSelect
+  onSelect,
+  onSelectProject
 }: {
   readonly client: LensApiClient
   readonly search: string
@@ -23,6 +24,7 @@ export function TaskTree({
   readonly selectedTaskId: string | null
   readonly selectedSessionId: string | null
   readonly onSelect: TaskTreeSelection
+  readonly onSelectProject: (projectId: string) => void
 }) {
   const query = useProjectList(client)
   const [expandedProjects, setExpandedProjects] = useState<ReadonlySet<string>>(new Set())
@@ -50,6 +52,7 @@ export function TaskTree({
           selectedProjectId={selectedProjectId}
           project={project}
           onSelect={onSelect}
+          onSelectProject={onSelectProject}
           onToggle={() => setExpandedProjects((current) => toggle(current, project.project_id))}
         />
       ))}
@@ -66,6 +69,7 @@ function ProjectTreeNode({
   selectedSessionId,
   project,
   onSelect,
+  onSelectProject,
   onToggle
 }: {
   readonly client: LensApiClient
@@ -76,6 +80,7 @@ function ProjectTreeNode({
   readonly selectedSessionId: string | null
   readonly project: ProjectSummary
   readonly onSelect: TaskTreeSelection
+  readonly onSelectProject: (projectId: string) => void
   readonly onToggle: () => void
 }) {
   const query = useProjectTasks(client, project.project_id)
@@ -95,11 +100,17 @@ function ProjectTreeNode({
           {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
         </UnstyledButton>
         </Tooltip>
-        <UnstyledButton className="task-tree__project-button" onClick={onToggle}>
+        <UnstyledButton
+          aria-current={selected ? 'page' : undefined}
+          className="task-tree__project-button"
+          onClick={() => {
+            if (!selected) onSelectProject(project.project_id)
+            if (!expanded) onToggle()
+          }}
+        >
           <Folder size={14} />
           <span className="task-tree__project-copy">
             <strong>{project.name}</strong>
-            <small>Project</small>
           </span>
         </UnstyledButton>
       </div>
@@ -120,6 +131,7 @@ function ProjectTreeNode({
               task={task}
               projectId={project.project_id}
               onSelect={onSelect}
+              onSelectProject={onSelectProject}
             />
           ))}
         </div>
@@ -135,7 +147,8 @@ function TaskTreeTask({
   selectedSessionId,
   task,
   projectId,
-  onSelect
+  onSelect,
+  onSelectProject
 }: {
   readonly client: LensApiClient
   readonly selectedProjectId: string | null
@@ -144,10 +157,12 @@ function TaskTreeTask({
   readonly task: TaskSummary
   readonly projectId: string
   readonly onSelect: TaskTreeSelection
+  readonly onSelectProject: (projectId: string) => void
 }) {
   const selected = task.task_id === selectedTaskId && projectId === selectedProjectId
+  const projectIsActive = projectId === selectedProjectId
   const [expanded, setExpanded] = useState(selected)
-  const sessionsQuery = useTaskSessions(client, expanded || selected ? task.task_id : null)
+  const sessionsQuery = useTaskSessions(client, projectIsActive && (expanded || selected) ? task.task_id : null)
   const sessions = sessionsQuery.data?.data.items ?? []
 
   useEffect(() => {
@@ -161,7 +176,10 @@ function TaskTreeTask({
         <UnstyledButton
           aria-label={expanded ? `Collapse ${task.title}` : `Expand ${task.title}`}
           className="task-tree__disclosure"
-          onClick={() => setExpanded((current) => !current)}
+          onClick={() => {
+            if (!projectIsActive) onSelectProject(projectId)
+            setExpanded((current) => !current)
+          }}
         >
           {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
         </UnstyledButton>

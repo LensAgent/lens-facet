@@ -5,7 +5,8 @@ import type {
   CallSummary,
   CapabilityCatalogEntry,
   Page,
-  ResultDocument
+  ResultDocument,
+  WorkspaceSummary
 } from '@lens/contracts-types'
 import { Button, NativeSelect, Textarea } from '@mantine/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -34,7 +35,17 @@ type SourceFilter = 'ALL' | CallSummary['source']
 const CALL_STATES: readonly CallFilter[] = ['ALL', 'WAITING', 'QUEUED', 'RUNNING', 'TERMINAL']
 const CALL_SOURCES: readonly SourceFilter[] = ['ALL', 'user', 'llm']
 
-export function OperationsCalls({ client }: { readonly client: LensApiClient }) {
+export function OperationsCalls({
+  client,
+  workspaceId,
+  workspaces,
+  onWorkspaceSelected
+}: {
+  readonly client: LensApiClient
+  readonly workspaceId: string | null
+  readonly workspaces: readonly WorkspaceSummary[]
+  readonly onWorkspaceSelected: (workspaceId: string) => void
+}) {
   const queryClient = useQueryClient()
   const [source, setSource] = useState<SourceFilter>('ALL')
   const [state, setState] = useState<CallFilter>('ALL')
@@ -136,6 +147,7 @@ export function OperationsCalls({ client }: { readonly client: LensApiClient }) 
                   <Fact label="Revision" value={String(summary.revision)} />
                   <Fact label="Step" value={compactId(summary.step_id ?? '—')} />
                   <Fact label="Parent" value={compactId(summary.parent_call_id ?? '—')} />
+                  <Fact label="Workspace" value={compactId(summary.workspace_id ?? '—')} />
                 </dl>
               )}
 
@@ -214,7 +226,12 @@ export function OperationsCalls({ client }: { readonly client: LensApiClient }) 
           </QueryCard>
         )}
 
-        <DirectCallForm client={client} />
+        <DirectCallForm
+          client={client}
+          onWorkspaceSelected={onWorkspaceSelected}
+          workspaceId={workspaceId}
+          workspaces={workspaces}
+        />
 
         <section className="operation-card operation-card--wide">
           <header><div><h3>Batch Call read</h3><p>CORE-08 preserves request order and returns revision-bearing details.</p></div></header>
@@ -242,7 +259,17 @@ function CallBatch({ client, ids }: { readonly client: LensApiClient; readonly i
   )
 }
 
-function DirectCallForm({ client }: { readonly client: LensApiClient }) {
+function DirectCallForm({
+  client,
+  workspaceId,
+  workspaces,
+  onWorkspaceSelected
+}: {
+  readonly client: LensApiClient
+  readonly workspaceId: string | null
+  readonly workspaces: readonly WorkspaceSummary[]
+  readonly onWorkspaceSelected: (workspaceId: string) => void
+}) {
   const queryClient = useQueryClient()
   const catalog = useCapabilityCatalog(client)
   const capabilities = catalog.data?.data.items ?? []
@@ -271,13 +298,31 @@ function DirectCallForm({ client }: { readonly client: LensApiClient }) {
         className="inline-form"
         onSubmit={(event) => {
           event.preventDefault()
-          if (parsedArguments === null || capabilityId.length === 0) return
+          if (parsedArguments === null || capabilityId.length === 0 || workspaceId === null) return
           directCall.mutate(
-            { arguments: parsedArguments, capabilityId },
+            { arguments: parsedArguments, capabilityId, workspaceId },
             { onSuccess: () => void queryClient.invalidateQueries() }
           )
         }}
       >
+        <label>
+          <span>Workspace</span>
+          <NativeSelect
+            disabled={directCall.isPending || workspaces.length === 0}
+            onChange={(event) => {
+              if (event.target.value.length > 0) onWorkspaceSelected(event.target.value)
+            }}
+            required
+            value={workspaceId ?? ''}
+          >
+            {workspaces.length === 0 && <option value="">No Workspaces available</option>}
+            {workspaces.map((workspace) => (
+              <option key={workspace.workspace_id} value={workspace.workspace_id}>
+                {workspace.name}{workspace.is_default ? ' (default)' : ''}
+              </option>
+            ))}
+          </NativeSelect>
+        </label>
         <label>
           <span>Capability</span>
           <NativeSelect onChange={(event) => setCapabilityId(event.target.value)} required value={capabilityId}>
@@ -293,7 +338,7 @@ function DirectCallForm({ client }: { readonly client: LensApiClient }) {
         </label>
         {argumentsError !== null && <p className="settings-note">{argumentsError}</p>}
         <div className="action-row">
-          <Button variant="filled" disabled={directCall.isPending || parsedArguments === null || capabilityId.length === 0} type="submit">
+          <Button variant="filled" disabled={directCall.isPending || parsedArguments === null || capabilityId.length === 0 || workspaceId === null} type="submit">
             {directCall.isPending ? 'Calling…' : 'Run direct Call'}
           </Button>
         </div>

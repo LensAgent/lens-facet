@@ -58,11 +58,17 @@ export class SyncController {
   }
 
   #halt(publishDisconnected: boolean): void {
+    const preservePairGate = this.#store.getState().phase === 'pair-gate'
     this.#manualStop = true
     this.#generation += 1
     this.#controller?.abort()
     this.#controller = null
     this.#running = false
+    this.#pendingRoutes.clear()
+    if (this.#invalidationFrame !== null) {
+      cancelFrame(this.#invalidationFrame)
+      this.#invalidationFrame = null
+    }
     if (publishDisconnected) {
       this.#store.getState().setConnection({
         phase: 'disconnected',
@@ -70,8 +76,22 @@ export class SyncController {
         reconnectAttempt: 0,
         nextRetryAt: null
       })
-    } else {
+    } else if (preservePairGate) {
       this.#store.getState().setConnection({ reconnectAttempt: 0, nextRetryAt: null })
+    } else {
+      this.#store.getState().setConnection({
+        phase: 'resyncing',
+        detail: 'Switching Project and reconnecting',
+        reconnectAttempt: 0,
+        nextRetryAt: null,
+        instanceEpoch: null,
+        subscriptionId: null,
+        sequence: null,
+        stateRevision: null,
+        metadataRevision: null,
+        snapshot: null,
+        lastError: null
+      })
     }
   }
 
@@ -81,7 +101,7 @@ export class SyncController {
       const controller = new AbortController()
       this.#controller = controller
       try {
-        await this.#handshake(controller.signal)
+        await this.#handshake(controller.signal, generation)
         attempt = 0
       } catch (error) {
         if (this.#manualStop || generation !== this.#generation) break
@@ -111,7 +131,7 @@ export class SyncController {
     if (generation === this.#generation) this.#running = false
   }
 
-  async #handshake(signal: AbortSignal): Promise<void> {
+  async #handshake(signal: AbortSignal, generation: number): Promise<void> {
     const preservePairGate = this.#store.getState().phase === 'pair-gate'
     this.#lastSequence = null
     this.#lastEventStateRevision = null
@@ -127,6 +147,7 @@ export class SyncController {
       })
     }
     const live = await this.#client.request<WireRecord>({ route: requiredRoute('H-01'), signal })
+    if (!this.#isCurrent(generation, signal)) return
     const liveEpoch = stringField(live.data, 'instance_epoch')
     if (!preservePairGate) {
       this.#store.getState().setConnection({
@@ -138,6 +159,7 @@ export class SyncController {
       })
     }
     const ready = await this.#client.request<WireRecord>({ route: requiredRoute('H-02'), signal })
+    if (!this.#isCurrent(generation, signal)) return
     const readyDigests = digestsFrom(ready.data)
     if (!preservePairGate) {
       this.#store.getState().setConnection({
@@ -152,9 +174,10 @@ export class SyncController {
     }
     await this.#client.events(signal, {
       onOpen: () => {
+        if (!this.#isCurrent(generation, signal)) return
         if (!preservePairGate) this.#store.getState().setConnection({ detail: 'Waiting for subscription.ready' })
       },
-      onEvent: async (event) => this.#onEvent(event, liveEpoch, readyDigests, signal)
+      onEvent: async (event) => this.#onEvent(event, liveEpoch, readyDigests, signal, generation)
     })
   }
 
@@ -162,8 +185,10 @@ export class SyncController {
     event: RuntimeEvent,
     liveEpoch: string,
     readyDigests: { readonly config: string; readonly pair: string; readonly contract: string },
-    signal: AbortSignal
+    signal: AbortSignal,
+    generation: number
   ): Promise<void> {
+    if (!this.#isCurrent(generation, signal)) return
     if (this.#lastSequence !== null && event.sequence !== this.#lastSequence + 1) {
       throw resyncError('SSE sequence gap detected.', { expected: this.#lastSequence + 1, received: event.sequence })
     }
@@ -204,6 +229,7 @@ export class SyncController {
         instanceEpoch: event.instance_epoch
       })
       const response = await this.#client.request<RuntimeSnapshot>({ route: requiredRoute('RT-01'), signal })
+      if (!this.#isCurrent(generation, signal)) return
       this.#acceptSnapshot(response.data, event)
       return
     }
@@ -280,6 +306,10 @@ export class SyncController {
       this.#pendingRoutes.clear()
       this.#invalidate(routes)
     })
+  }
+
+  #isCurrent(generation: number, signal: AbortSignal): boolean {
+    return !signal.aborted && !this.#manualStop && generation === this.#generation
   }
 }
 
@@ -387,4 +417,9 @@ async function abortableDelay(milliseconds: number, signal: AbortSignal): Promis
 function scheduleFrame(callback: FrameRequestCallback): number {
   if (typeof globalThis.requestAnimationFrame === 'function') return globalThis.requestAnimationFrame(callback)
   return Number(globalThis.setTimeout(() => callback(performance.now()), 16))
+}
+
+function cancelFrame(handle: number): void {
+  if (typeof globalThis.cancelAnimationFrame === 'function') globalThis.cancelAnimationFrame(handle)
+  else globalThis.clearTimeout(handle)
 }

@@ -32,7 +32,7 @@ import { ErrorDetail } from './RouteRunner.js'
  */
 export function AgentsPanel({ client, sessionId }: { readonly client: LensApiClient; readonly sessionId: string }) {
   const phase = useStore(connectionStore, (state) => state.phase)
-  const identity = client.identity.clientId
+  const identity = client.scopeKey
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
   const query = useQuery({
@@ -164,7 +164,7 @@ function AgentTreeLevel({
 }
 
 function AgentDetailView({ client, agent }: { readonly client: LensApiClient; readonly agent: AgentSummary }) {
-  const identity = client.identity.clientId
+  const identity = client.scopeKey
   const queryClient = useQueryClient()
 
   const assignedQuery = useQuery({

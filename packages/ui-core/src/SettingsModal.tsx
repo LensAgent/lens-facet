@@ -26,7 +26,7 @@ const GROUPS: ReadonlyArray<{
   {
     id: 'agents', label: 'Agents', icon: UserRound, items: [
       { id: 'models', label: 'Models', icon: Cpu },
-      { id: 'agents', label: 'Agent Profiles', icon: UserRound }
+      { id: 'agents', label: 'Runtime Roles', icon: UserRound }
     ]
   },
   {

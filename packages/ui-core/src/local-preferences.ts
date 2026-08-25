@@ -7,13 +7,15 @@ export interface LocalPreferences {
   readonly appearance: Appearance
   readonly enterBehavior: EnterBehavior
   readonly language: string
-  readonly workspaceBrowsePath: string
+  readonly activeProjectId: string | null
+  readonly activeWorkspaceByProject: Readonly<Record<string, string>>
+  readonly workspaceBrowsePaths: Readonly<Record<string, string>>
   readonly capabilityLoadModes: Readonly<Record<string, 'eager' | 'deferred'>>
 }
 
 /**
  * Client-local UI preferences (Settings → General). None of these are sent to the
- * backend Config API. Server-owned Agent Profile and Policy preset choices are
+ * backend Config API. Server-owned Runtime Role and Policy preset choices are
  * loaded through `CORE-15` where they are needed.
  *
  * The old `defaultPermission` value may remain in existing localStorage records, but
@@ -23,14 +25,16 @@ export interface LocalPreferences {
  * - `enterBehavior` currently submits through the existing `AG-02` message flow.
  *   Queue and interrupt semantics require a backend contract and are future
  *   requirements.
- * - `workspaceBrowsePath` is a client-local starting point for the next time the
- *   Workspace browser opens. It never changes the server-owned Workspace paths.
+ * - `workspaceBrowsePaths` stores a client-local starting point per
+ *   Project/Workspace pair. It never changes the server-owned Workspace paths.
  */
 const DEFAULT_PREFERENCES: LocalPreferences = {
   appearance: 'system',
   enterBehavior: 'send',
   language: 'en',
-  workspaceBrowsePath: '',
+  activeProjectId: null,
+  activeWorkspaceByProject: {},
+  workspaceBrowsePaths: {},
   capabilityLoadModes: {}
 }
 
@@ -45,7 +49,10 @@ function readFromStorage(): LocalPreferences {
     if (raw === null) return DEFAULT_PREFERENCES
     const parsed: unknown = JSON.parse(raw)
     if (typeof parsed !== 'object' || parsed === null) return DEFAULT_PREFERENCES
-    return { ...DEFAULT_PREFERENCES, ...(parsed as Partial<LocalPreferences>) }
+    const stored = parsed as Partial<LocalPreferences> & { readonly workspaceBrowsePath?: unknown }
+    const { workspaceBrowsePath, ...supported } = stored
+    void workspaceBrowsePath
+    return { ...DEFAULT_PREFERENCES, ...supported }
   } catch {
     return DEFAULT_PREFERENCES
   }

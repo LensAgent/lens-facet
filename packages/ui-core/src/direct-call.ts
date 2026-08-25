@@ -1,6 +1,8 @@
 import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
-import type { CallDetail, ResultDocument } from '@lens/contracts-types'
+import type { ArtifactMetadata, CallDetail, ResultDocument } from '@lens/contracts-types'
 import { useMutation } from '@tanstack/react-query'
+
+export type ResultHydration = 'none' | 'structured' | 'text'
 
 /**
  * Shared `CALL-02` (Direct Call) helper, used by `ProjectModal.tsx`.
@@ -19,12 +21,20 @@ import { useMutation } from '@tanstack/react-query'
  * whose Result text is a generic "The Capability execution failed." — the specific
  * `error_code` on the Call summary itself is the more useful signal to surface).
  */
-export function useDirectCall(client: LensApiClient) {
+export function useDirectCall(client: LensApiClient, hydration: ResultHydration = 'none') {
   return useMutation({
-    mutationFn: async (input: { readonly capabilityId: string; readonly arguments: Readonly<Record<string, unknown>> }): Promise<ResultDocument> => {
+    mutationFn: async (input: {
+      readonly capabilityId: string
+      readonly arguments: Readonly<Record<string, unknown>>
+      readonly workspaceId: string
+    }): Promise<ResultDocument> => {
       const created = await client.request<{ readonly call_id: string }>({
         route: requireRoute('CALL-02'),
-        body: { capability_id: input.capabilityId, arguments: input.arguments },
+        body: {
+          capability_id: input.capabilityId,
+          arguments: input.arguments,
+          workspace_id: input.workspaceId
+        },
         idempotencyKey: crypto.randomUUID()
       })
       const callId = created.data.call_id
@@ -43,9 +53,48 @@ export function useDirectCall(client: LensApiClient) {
         route: requireRoute('RES-01'),
         path: { result_id: detail.result_id }
       })
-      return result.data
+      return hydration === 'none' ? result.data : hydrateResult(client, result.data, hydration)
     }
   })
+}
+
+async function hydrateResult(
+  client: LensApiClient,
+  result: ResultDocument,
+  hydration: Exclude<ResultHydration, 'none'>
+): Promise<ResultDocument> {
+  if (result.artifact_ids.length === 0
+    || (hydration === 'structured' && result.structured !== null)
+    || (hydration === 'text' && result.text !== null)) return result
+  const mediaType = hydration === 'structured' ? 'application/json' : 'text/plain'
+  for (const artifactId of result.artifact_ids) {
+    const metadata = await client.request<ArtifactMetadata>({
+      route: requireRoute('CORE-32'),
+      path: { artifact_id: artifactId }
+    })
+    if (!metadata.data.media_type.toLowerCase().startsWith(mediaType)) continue
+    const artifact = await client.artifact({
+      route: requireRoute('ART-01'),
+      path: { artifact_id: artifactId }
+    })
+    const content = await artifact.blob.text()
+    if (hydration === 'text') return { ...result, text: content }
+    try {
+      const parsed: unknown = JSON.parse(content)
+      if (isStructuredValue(parsed)) return { ...result, structured: parsed }
+    } catch (cause) {
+      throw new LensApiError({
+        message: 'The structured Result Artifact is not valid JSON.',
+        code: 'CLIENT_RESPONSE_INVALID',
+        cause
+      })
+    }
+  }
+  return result
+}
+
+function isStructuredValue(value: unknown): value is Readonly<Record<string, unknown>> | readonly unknown[] {
+  return typeof value === 'object' && value !== null
 }
 
 async function pollUntilTerminal(client: LensApiClient, callId: string, maxAttempts = 40): Promise<CallDetail> {

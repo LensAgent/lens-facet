@@ -1,9 +1,9 @@
 import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
-import type { ConfigOptions, SessionCreateResponse, TaskSummary } from '@lens/contracts-types'
+import type { ConfigOptions, ProjectSummary, SessionCreateResponse, TaskSummary, WorkspaceSummary } from '@lens/contracts-types'
 import { connectionStore, queryKeys } from '@lens/domain'
 import { ActionIcon, Badge, Button, Group, NativeSelect, Textarea, Tooltip } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowUp, FolderTree, ShieldCheck, X } from 'lucide-react'
+import { ArrowUp, FolderTree, Plus, ShieldCheck, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useStore } from 'zustand'
 import { getDraft, NEW_SESSION_DRAFT_KEY, setDraft } from './draft-store.js'
@@ -15,8 +15,8 @@ import { useTaskList } from './task-list.js'
 
 /**
  * Raised once `TASK-02` (Task create) has already succeeded, whether the failure that
- * follows is `TASK-05` (Root Agent create) or `AG-02` (send the opening message). The
- * Task (and possibly the Agent) already exist at this point, so the caller still
+ * follows is `SES-02` (Session and Root Agent create) or `AG-02` (send the opening
+ * message). The Task (and possibly the Session) already exist at this point, so the caller still
  * navigates to it instead of leaving the user on a dead landing screen.
  */
 class PartialSessionError extends Error {
@@ -28,8 +28,8 @@ class PartialSessionError extends Error {
 /**
  * Landing / session-creation composer (Phase 2 of the redesign).
  *
- * The Project selector uses the local Project browser. Model, Agent Profile and
- * Policy preset choices come from `CORE-15`; the selected preset is submitted as
+ * Project, Workspace, Model and Policy preset choices come from the current
+ * Project and `CORE-15`; the selected preset is submitted as
  * `SES-02.policy_preset`. The Policy page owns the named presets and their per-
  * Capability values; the composer must not substitute a Policy value such as
  * `project_write` for a preset name.
@@ -39,10 +39,8 @@ class PartialSessionError extends Error {
  * one "new session" composer is ever mounted at a time), so navigating to an
  * existing Task and back doesn't silently drop whatever you'd started typing here.
  *
- * The Agent is created without `TASK-05`'s `initial_prompt`: verified against a real
- * `lens-core` instance, `initial_prompt` only seeds a `system`-role Context item and
- * does not start a Run (`AgentDetail.active_run` stayed `null`). The typed message is
- * instead sent via `AG-02` right after Agent creation, which does create a `user`
+ * The Session is created without `SES-02`'s `initial_prompt`; the typed message is
+ * sent via `AG-02` immediately after Session creation, which creates a `user`
  * Message and kick the Agent — this is what actually produces an assistant reply in
  * the Phase 3 `ChatView` for the first turn.
  *
@@ -59,18 +57,30 @@ export function SessionComposer({
   client,
   projectId,
   projectName,
+  projects,
+  workspaceId,
+  workspaces,
+  onProjectSelected,
+  onWorkspaceSelected,
   onSessionSelected,
   onTaskSelected,
   onOpenSettingsTab,
-  onOpenProject
+  onOpenProject,
+  onCreateProject
 }: {
   readonly client: LensApiClient
   readonly projectId: string | null
   readonly projectName: string | null
+  readonly projects: readonly ProjectSummary[]
+  readonly workspaceId: string | null
+  readonly workspaces: readonly WorkspaceSummary[]
+  readonly onProjectSelected: (projectId: string) => void
+  readonly onWorkspaceSelected: (workspaceId: string) => void
   readonly onSessionSelected: (projectId: string, taskId: string, sessionId: string) => void
   readonly onTaskSelected: (projectId: string, taskId: string) => void
   readonly onOpenSettingsTab: (tab: 'models') => void
   readonly onOpenProject: () => void
+  readonly onCreateProject: () => void
 }) {
   const phase = useStore(connectionStore, (state) => state.phase)
   const queryClient = useQueryClient()
@@ -80,12 +90,11 @@ export function SessionComposer({
     setDraft(NEW_SESSION_DRAFT_KEY, value)
   }
   const [selectedModel, setSelectedModel] = useState<string | null>(null)
-  const [selectedAgentProfile, setSelectedAgentProfile] = useState<string | null>(null)
   const [selectedPolicyPreset, setSelectedPolicyPreset] = useState<string | null>(null)
-  const { enterBehavior, workspaceBrowsePath } = usePreferences()
+  const { enterBehavior } = usePreferences()
 
   const configOptionsQuery = useQuery({
-    queryKey: queryKeys.route(client.identity.clientId, 'CORE-15', {}, {}),
+    queryKey: queryKeys.route(client.scopeKey, 'CORE-15', {}, {}),
     queryFn: async ({ signal }) => client.request<ConfigOptions>({ route: requireRoute('CORE-15'), signal }),
     enabled: phase === 'synced',
     meta: { readRoute: '/api/v1/config/options' }
@@ -93,9 +102,7 @@ export function SessionComposer({
   const taskListQuery = useTaskList(client)
   const configOptions = configOptionsQuery.data?.data
   const policyPresets = configOptions?.policy_presets ?? []
-  const selectedProfile = configOptions?.agent_profiles.find((profile) => profile.id === selectedAgentProfile)
-  const defaultPolicyPreset = selectedProfile?.policy_preset
-    ?? configOptions?.roles.find((role) => role.role === 'agent')?.policy_preset
+  const defaultPolicyPreset = configOptions?.roles.find((role) => role.role === 'agent')?.policy_preset
     ?? policyPresets[0]?.name
     ?? null
   const policyPreset = selectedPolicyPreset ?? defaultPolicyPreset
@@ -133,6 +140,7 @@ export function SessionComposer({
   const create = useMutation({
     mutationFn: async (prompt: string): Promise<{ readonly projectId: string; readonly taskId: string; readonly sessionId: string }> => {
       if (projectId === null) throw new Error('Select a Project before starting a Task.')
+      if (workspaceId === null) throw new Error('Select a Workspace before starting a Task.')
       const taskResponse = await client.request<TaskSummary>({
         route: requireRoute('PRJ-08'),
         path: { project_id: projectId },
@@ -147,8 +155,8 @@ export function SessionComposer({
           body: {
             title: deriveTitle(prompt),
             ...(selectedModel === null ? {} : { model_reference: selectedModel }),
-            ...(selectedAgentProfile === null ? {} : { agent_profile: selectedAgentProfile }),
-            ...(policyPreset === null ? {} : { policy_preset: policyPreset })
+            ...(policyPreset === null ? {} : { policy_preset: policyPreset }),
+            workspace_id: workspaceId
           }
         })
         const sessionId = sessionResponse.data.session.session_id
@@ -171,7 +179,6 @@ export function SessionComposer({
     onSuccess: (result) => {
       setMessage('')
       setSelectedModel(null)
-      setSelectedAgentProfile(null)
       setSelectedPolicyPreset(null)
       void queryClient.invalidateQueries()
       onSessionSelected(result.projectId, result.taskId, result.sessionId)
@@ -193,7 +200,8 @@ export function SessionComposer({
       : create.error !== null
         ? new LensApiError({ message: create.error.message })
         : null
-  const disabled = phase !== 'synced' || projectId === null || create.isPending || trimmed.length === 0 || slashMenuBlocksSubmit(slash.isOpen, slash.items.length)
+  const disabled = phase !== 'synced' || projectId === null || workspaceId === null
+    || create.isPending || trimmed.length === 0 || slashMenuBlocksSubmit(slash.isOpen, slash.items.length)
 
   const submit = (): void => {
     if (disabled) return
@@ -205,13 +213,46 @@ export function SessionComposer({
       <div className="session-landing__mark">LF</div>
       <h1>New task</h1>
       <div className="composer-pills-row">
+        <label className="composer-scope-control">
+          <span>Project</span>
+          <NativeSelect
+            aria-label="Project"
+            disabled={create.isPending || projects.length === 0}
+            leftSection={<FolderTree size={14} />}
+            value={projectId ?? ''}
+            onChange={(event) => {
+              if (event.target.value.length > 0) onProjectSelected(event.target.value)
+            }}
+          >
+            {projects.length === 0 && <option value="">No Projects available</option>}
+            {projects.map((project) => <option key={project.project_id} value={project.project_id}>{project.name}</option>)}
+          </NativeSelect>
+        </label>
+        <label className="composer-scope-control">
+          <span>Workspace</span>
+          <NativeSelect
+            aria-label="Workspace"
+            disabled={create.isPending || projectId === null || workspaces.length === 0}
+            value={workspaceId ?? ''}
+            onChange={(event) => {
+              if (event.target.value.length > 0) onWorkspaceSelected(event.target.value)
+            }}
+          >
+            {workspaces.length === 0 && <option value="">No Workspaces available</option>}
+            {workspaces.map((workspace) => (
+              <option key={workspace.workspace_id} value={workspace.workspace_id}>
+                {workspace.name}{workspace.is_default ? ' (default)' : ''}
+              </option>
+            ))}
+          </NativeSelect>
+        </label>
         <Button
-          leftSection={<FolderTree size={14} />}
-          onClick={onOpenProject}
-          title={workspaceBrowsePath.length > 0 ? `Workspace path: ${workspaceBrowsePath}` : 'Browse Workspace files'}
+          leftSection={projects.length === 0 ? <Plus size={14} /> : <FolderTree size={14} />}
+          onClick={projects.length === 0 ? onCreateProject : onOpenProject}
+          title={projects.length === 0 ? 'Create a Project' : `Browse files and manage Workspaces for ${projectName ?? 'the active Project'}`}
           variant="light"
         >
-          {projectName ?? 'Choose project'}
+          {projects.length === 0 ? 'New Project' : 'Files'}
         </Button>
         <NativeSelect
           aria-label="Policy preset"
@@ -222,16 +263,6 @@ export function SessionComposer({
         >
           {policyPresets.length === 0 && <option value="">No policy presets available</option>}
           {policyPresets.map((preset) => <option key={preset.name} value={preset.name}>{preset.name}</option>)}
-        </NativeSelect>
-        <NativeSelect
-          aria-label="Agent profile"
-          value={selectedAgentProfile ?? ''}
-          onChange={(event) => setSelectedAgentProfile(event.target.value.length > 0 ? event.target.value : null)}
-        >
-          <option value="">Default Agent</option>
-          {(configOptionsQuery.data?.data.agent_profiles ?? []).filter((profile) => profile.role === 'agent').map((profile) => (
-            <option key={profile.id} value={profile.id}>{profile.id}</option>
-          ))}
         </NativeSelect>
       </div>
       {selectedModel !== null && (

@@ -4,12 +4,13 @@ import { connectionStore, queryKeys } from '@lens/domain'
 import { useQuery } from '@tanstack/react-query'
 import { useStore } from 'zustand'
 
-const ACTIVE_PAGE = { limit: 100, archive: 'active' as const }
+const PAGE = { limit: 100 }
+const ACTIVE_PAGE = { ...PAGE, archive: 'active' as const }
 
 export function useProjectList(client: LensApiClient) {
   const phase = useStore(connectionStore, (state) => state.phase)
   return useQuery({
-    queryKey: queryKeys.route(client.identity.clientId, 'PRJ-01', {}, ACTIVE_PAGE),
+    queryKey: queryKeys.route(client.scopeKey, 'PRJ-01', {}, ACTIVE_PAGE),
     queryFn: async ({ signal }) => client.request<Page<ProjectSummary>>({
       route: requireRoute('PRJ-01'),
       query: ACTIVE_PAGE,
@@ -24,7 +25,7 @@ export function useProjectTasks(client: LensApiClient, projectId: string | null)
   const phase = useStore(connectionStore, (state) => state.phase)
   const query = projectId === null ? {} : ACTIVE_PAGE
   return useQuery({
-    queryKey: queryKeys.route(client.identity.clientId, 'PRJ-07', { project_id: projectId ?? '' }, query),
+    queryKey: queryKeys.route(client.scopeKey, 'PRJ-07', { project_id: projectId ?? '' }, query),
     queryFn: async ({ signal }) => {
       if (projectId === null) throw new Error('No Project is selected.')
       return client.request<Page<TaskSummary>>({
@@ -41,15 +42,15 @@ export function useProjectTasks(client: LensApiClient, projectId: string | null)
 
 export function useProjectWorkspaces(client: LensApiClient, projectId: string | null) {
   const phase = useStore(connectionStore, (state) => state.phase)
-  const query = projectId === null ? {} : ACTIVE_PAGE
+  const query = projectId === null ? {} : PAGE
   return useQuery({
-    queryKey: queryKeys.route(client.identity.clientId, 'WSP-01', { project_id: projectId ?? '' }, query),
+    queryKey: queryKeys.route(client.scopeKey, 'WSP-01', { project_id: projectId ?? '' }, query),
     queryFn: async ({ signal }) => {
       if (projectId === null) throw new Error('No Project is selected.')
       return client.request<Page<WorkspaceSummary>>({
         route: requireRoute('WSP-01'),
         path: { project_id: projectId },
-        query: ACTIVE_PAGE,
+        query: PAGE,
         signal
       })
     },

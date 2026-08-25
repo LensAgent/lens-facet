@@ -1,12 +1,12 @@
 export const CONTRACT_METADATA = Object.freeze({
   source_repository: 'LensAgent/lens-core',
-  source_commit: '5c41aeb857f7a330c7eab3a60779dc90bf420f25',
-  generated_at: '2026-08-24T00:00:00Z',
+  source_commit: '89899a63083700f84f5b6e3fba2dc1a496f09bc8',
+  generated_at: '2026-08-25T11:26:00Z',
   contract_version: 'frontend-http-v1',
-  explicit_route_count: 113,
+  explicit_route_count: 115,
   required_route_count: 1,
-  total_route_count: 114,
-  error_code_count: 96
+  total_route_count: 116,
+  error_code_count: 107
 })
 
 export type Id = string
@@ -63,6 +63,17 @@ export interface ProjectDetail extends WireRecord {
   readonly session_count: number
 }
 
+export interface ProjectBrowseEntry extends WireRecord {
+  readonly name: string
+  readonly is_directory: boolean
+}
+
+export interface ProjectBrowseResult extends WireRecord {
+  readonly allowed_parent_dir: string
+  readonly relative_path: string
+  readonly entries: readonly ProjectBrowseEntry[]
+}
+
 export interface TaskSummary extends WireRecord {
   readonly task_id: Id
   readonly project_id: Id
@@ -80,6 +91,7 @@ export interface AgentSummary extends WireRecord {
   readonly project_id: Id
   readonly task_id: Id
   readonly session_id: Id
+  readonly aggregate_session_id: Id
   readonly workspace_id: Id | null
   readonly parent_agent_id: Id | null
   readonly is_subagent: boolean
@@ -128,6 +140,7 @@ export const ACTIVE_RUN_STATUSES: readonly RunStatus[] = ['READY', 'RUNNING', 'W
 export interface RunSummary extends WireRecord {
   readonly run_id: Id
   readonly session_id: Id
+  readonly agent_session_id: Id
   readonly retry_of_run_id: Id | null
   readonly initial_step_pending: boolean
   readonly tool_continuation_pending: boolean
@@ -153,6 +166,7 @@ export interface TokenEstimateDocument extends WireRecord {
 
 export interface AgentSessionRuntimeSummary extends WireRecord {
   readonly session_id: Id
+  readonly agent_session_id: Id
   readonly agent_id: Id
   readonly context_revision: Revision
   readonly context_high_water: number
@@ -415,13 +429,11 @@ export interface ConfigOptionModel extends WireRecord {
   readonly model_reference: string
   readonly allowed_reasoning_efforts: readonly string[]
   readonly default_reasoning_effort: string
-  readonly harness_profile_id: string | null
-  readonly harness_profile_version: number | null
+  readonly harness_profile_id: string
+  readonly harness_profile_version: number
   readonly context_window_tokens: number | null
-  readonly automatic_compaction_threshold_tokens: number | null
   readonly usage_reliable: boolean | null
   readonly cache_supported: boolean | null
-  readonly programmatic_tool_calling_supported: boolean | null
 }
 
 export interface ConfigOptionRole extends WireRecord {
@@ -443,19 +455,7 @@ export interface ConfigOptionModelProfile extends WireRecord {
   readonly cache_enabled_by_default: boolean
 }
 
-export interface ConfigOptionAgentProfile extends WireRecord {
-  readonly id: string
-  readonly role: 'agent' | 'subagent'
-  readonly model_reference: string
-  readonly model_reasoning_effort: string
-  readonly policy_preset: string | null
-  readonly capabilities: readonly string[]
-  readonly context_strategy: string | null
-  readonly retry_max_attempts: number
-  readonly fallback_model_references: readonly string[]
-}
-
-/** Verified 2026-08-18 against a real `lens-core` instance's `CORE-15` response. */
+/** Verified against the current `lens-core` `CORE-15` response. */
 export interface PolicyPresetOption extends WireRecord {
   readonly name: string
   readonly values: Readonly<Record<string, string>>
@@ -463,19 +463,16 @@ export interface PolicyPresetOption extends WireRecord {
 }
 
 /**
- * `CORE-15` response. See `frontend-api-requirements.md` §3.1/§9.1. Verified
- * 2026-08-17 against a real `lens-core` instance — real responses also include
- * `effect_scope_descriptions`, not modeled here (unused by the frontend so far);
- * unknown/未使用 fields are intentionally left off rather than guessed.
+ * `CORE-15` response. See `frontend-api-requirements.md` §3.1/§9.1.
  */
 export interface ConfigOptions extends WireRecord {
   readonly config_digest: Digest
   readonly catalog_revision: string
   readonly models: readonly ConfigOptionModel[]
-  readonly agent_profiles: readonly ConfigOptionAgentProfile[]
   readonly model_profiles: readonly ConfigOptionModelProfile[]
   readonly roles: readonly ConfigOptionRole[]
   readonly policy_presets: readonly PolicyPresetOption[]
+  readonly effect_scope_descriptions: Readonly<Record<string, string>>
 }
 
 export interface RuntimeSnapshot extends WireRecord {
@@ -583,6 +580,7 @@ export interface ChangedEntityRef {
 export interface CallSummary extends WireRecord {
   readonly call_id: Id
   readonly source: 'llm' | 'user'
+  readonly workspace_id: Id | null
   readonly step_id: Id | null
   readonly attempt_id: Id | null
   readonly requested_capability: string
@@ -703,10 +701,14 @@ export const ERROR_CODES = [
   'ADAPTER_INCOMPATIBLE', 'CAPABILITY_DEFINITION_INVALID', 'CAPABILITY_CONFLICT',
   'CAPABILITY_UNAVAILABLE', 'CAPABILITY_NOT_ASSIGNED', 'CAPABILITY_NOT_LOADED',
   'PROJECT_NOT_FOUND', 'PROJECT_ARCHIVED', 'PROJECT_NOT_ARCHIVABLE',
+  'PROJECT_REGISTRY_INVALID', 'PROJECT_REGISTRY_CAPACITY', 'PROJECT_NAME_INVALID',
+  'WORKSPACE_NOT_FOUND', 'WORKSPACE_NAME_INVALID', 'WORKSPACE_PATH_INVALID',
+  'WORKSPACE_BUSY', 'WORKSPACE_NOT_DELETABLE',
   'SESSION_NOT_FOUND', 'SESSION_ARCHIVED', 'SESSION_NOT_ARCHIVABLE',
   'SLASH_COMMAND_NOT_FOUND',
   'TASK_NOT_FOUND', 'AGENT_NOT_FOUND', 'RUN_NOT_FOUND', 'STEP_NOT_FOUND',
   'MODEL_ATTEMPT_NOT_FOUND', 'MESSAGE_NOT_FOUND', 'PENDING_MESSAGE_NOT_FOUND',
+  'PENDING_MESSAGE_SET_CONFLICT',
   'CONTEXT_ITEM_NOT_FOUND', 'AGENT_PARENT_INVALID', 'AGENT_BUSY', 'RUN_TERMINAL',
   'RUN_NOT_RETRYABLE', 'REVISION_CONFLICT', 'TASK_ARCHIVED', 'TASK_NOT_ARCHIVABLE',
   'PURGE_REFERENCE_CONFLICT', 'PAGE_CURSOR_INVALID', 'PAGE_REVISION_CONFLICT',
@@ -723,6 +725,7 @@ export const ERROR_CODES = [
   'WORKER_TIMEOUT', 'WORKER_CANCELLED', 'LSP_SERVER_UNAVAILABLE', 'LSP_PROTOCOL_ERROR',
   'RESULT_NORMALIZATION_FAILED', 'RESULT_TOO_LARGE',
   'MCP_SERVER_UNAVAILABLE', 'MCP_PROTOCOL_ERROR', 'MCP_TOOL_EXECUTION_FAILED',
+  'EXECUTOR_UNAVAILABLE', 'EXECUTOR_UNVERIFIED',
   'ARTIFACT_NOT_FOUND', 'RESULT_NOT_FOUND', 'RANGE_NOT_SATISFIABLE', 'OUTCOME_UNKNOWN',
   'STORE_BUSY', 'STORE_UNAVAILABLE', 'STORE_CONSTRAINT_FAILED', 'MIGRATION_FAILED',
   'RECOVERY_INCOMPLETE', 'INTERNAL_ERROR'

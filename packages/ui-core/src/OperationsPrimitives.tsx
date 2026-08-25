@@ -30,7 +30,7 @@ export function useOperationQuery<T>(
   const route = requireRoute(routeId)
   const readRoute = route.path.replace(/:([A-Za-z_][A-Za-z0-9_]*)/gu, (_, key: string) => path[key] ?? `:${key}`)
   return useQuery({
-    queryKey: queryKeys.route(client.identity.clientId, routeId, path, query),
+    queryKey: queryKeys.route(client.scopeKey, routeId, path, query),
     queryFn: async ({ signal }) => client.request<T>({ route, path, query, signal }),
     enabled: phase === 'synced' && enabled && Object.values(path).every((value) => value.trim().length > 0),
     meta: { readRoute }

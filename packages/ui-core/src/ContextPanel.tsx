@@ -30,7 +30,7 @@ import { ErrorDetail } from './RouteRunner.js'
  */
 export function ContextPanel({ client, agentId }: { readonly client: LensApiClient; readonly agentId: string }) {
   const phase = useStore(connectionStore, (state) => state.phase)
-  const identity = client.identity.clientId
+  const identity = client.scopeKey
   const [cursor, setCursor] = useState<string | undefined>(undefined)
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
@@ -91,7 +91,7 @@ function ContextItemDetailView({
   readonly client: LensApiClient
   readonly contextItemId: string
 }) {
-  const identity = client.identity.clientId
+  const identity = client.scopeKey
   const queryClient = useQueryClient()
 
   const detailQuery = useQuery({

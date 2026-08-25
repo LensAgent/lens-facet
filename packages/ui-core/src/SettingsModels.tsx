@@ -276,7 +276,7 @@ function ModelEditor({ client, document, provider, model, options, onSaved }: { 
       <div className="action-row"><Button type="button" leftSection={<Save size={15} />} disabled={apply.isPending} onClick={() => apply.mutate()}>{apply.isPending ? 'Saving…' : 'Save model'}</Button>{!isNew && <Button type="button" color="red" variant="subtle" leftSection={<Trash2 size={14} />} disabled={remove.isPending} onClick={() => remove.mutate()}>Remove</Button>}</div>
       {apply.error !== null && <ErrorDetail error={normalizeError(apply.error)} />}
       {remove.error !== null && <ErrorDetail error={normalizeError(remove.error)} />}
-      {apply.isSuccess && <p className="settings-note">Saved. The model catalog is available to new Agent Profiles.</p>}
+      {apply.isSuccess && <p className="settings-note">Saved. The model catalog is available to Runtime Roles and new Agent requests.</p>}
     </article>
   )
 }

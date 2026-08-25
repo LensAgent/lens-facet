@@ -17,14 +17,35 @@ export class LensApiClient {
   readonly #baseUrl: string
   readonly #identity: BrowserIdentity
   readonly #listeners = new Set<RequestLogListener>()
+  #projectId: string | null
 
-  constructor(input: { readonly baseUrl?: string; readonly identity: BrowserIdentity }) {
+  constructor(input: {
+    readonly baseUrl?: string
+    readonly identity: BrowserIdentity
+    readonly projectId?: string | null
+  }) {
     this.#baseUrl = (input.baseUrl ?? '').replace(/\/$/u, '')
     this.#identity = input.identity
+    this.#projectId = input.projectId ?? null
   }
 
   get identity(): BrowserIdentity {
     return this.#identity
+  }
+
+  get projectId(): string | null {
+    return this.#projectId
+  }
+
+  get scopeKey(): string {
+    return `${this.#identity.clientId}:${this.#projectId ?? 'project:default'}`
+  }
+
+  setProjectId(projectId: string | null): void {
+    if (projectId !== null && projectId.trim().length === 0) {
+      throw new TypeError('projectId must be null or a non-empty ID.')
+    }
+    this.#projectId = projectId?.trim() ?? null
   }
 
   subscribeLogs(listener: RequestLogListener): () => void {
@@ -109,6 +130,7 @@ export class LensApiClient {
         method: 'GET',
         headers: {
           ...browserIdentityHeaders(this.#identity),
+          ...this.projectHeaders(),
           ...(input.range === undefined ? {} : { Range: input.range })
         },
         cache: 'no-store',
@@ -158,7 +180,10 @@ export class LensApiClient {
   async events(signal: AbortSignal, handlers: SseHandlers): Promise<void> {
     const route = ROUTE_BY_ID.get('RT-02')
     if (route === undefined) throw new Error('Missing RT-02 Route Catalog entry.')
-    const url = `${this.#baseUrl}/api/v1/events`
+    const projectQuery = this.#projectId === null
+      ? ''
+      : `?project_id=${encodeURIComponent(this.#projectId)}`
+    const url = `${this.#baseUrl}/api/v1/events${projectQuery}`
     const started = performance.now()
     const log = this.startLog(route, url, null)
     try {
@@ -215,10 +240,15 @@ export class LensApiClient {
   private headers(route: RouteDefinition, idempotencyKey?: string): Readonly<Record<string, string>> {
     return {
       ...browserIdentityHeaders(this.#identity),
+      ...this.projectHeaders(),
       Accept: route.response === 'text' ? 'text/plain' : 'application/json',
       ...(route.method === 'GET' || route.method === 'DELETE' ? {} : { 'Content-Type': 'application/json' }),
       ...(idempotencyKey === undefined ? {} : { 'Idempotency-Key': idempotencyKey })
     }
+  }
+
+  private projectHeaders(): Readonly<Record<string, string>> {
+    return this.#projectId === null ? {} : { 'X-Lens-Project-Id': this.#projectId }
   }
 
   private startLog(route: RouteDefinition, path: string, request: unknown): RequestLogEntry {

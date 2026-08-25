@@ -92,7 +92,7 @@ export function ChatView({
   const phase = useStore(connectionStore, (state) => state.phase)
   const queryClient = useQueryClient()
   const synced = phase === 'synced'
-  const identity = client.identity.clientId
+  const identity = client.scopeKey
 
   const agentQuery = useQuery({
     queryKey: queryKeys.route(identity, 'AG-01', { agent_id: agentId }, {}),

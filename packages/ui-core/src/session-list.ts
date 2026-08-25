@@ -10,7 +10,7 @@ export function useTaskSessions(client: LensApiClient, taskId: string | null) {
   const phase = useStore(connectionStore, (state) => state.phase)
   const query = taskId === null ? {} : ACTIVE_PAGE
   return useQuery({
-    queryKey: queryKeys.route(client.identity.clientId, 'SES-01', { task_id: taskId ?? '' }, query),
+    queryKey: queryKeys.route(client.scopeKey, 'SES-01', { task_id: taskId ?? '' }, query),
     queryFn: async ({ signal }) => {
       if (taskId === null) throw new Error('No Task is selected.')
       return client.request<Page<SessionSummary>>({
