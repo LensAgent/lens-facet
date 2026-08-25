@@ -3,9 +3,9 @@ export const CONTRACT_METADATA = Object.freeze({
   source_commit: '5c41aeb857f7a330c7eab3a60779dc90bf420f25',
   generated_at: '2026-08-24T00:00:00Z',
   contract_version: 'frontend-http-v1',
-  explicit_route_count: 108,
+  explicit_route_count: 113,
   required_route_count: 1,
-  total_route_count: 109,
+  total_route_count: 114,
   error_code_count: 96
 })
 
@@ -39,8 +39,18 @@ export interface Page<T> {
 export interface ProjectSummary extends WireRecord {
   readonly project_id: Id
   readonly name: string
-  readonly root: string
   readonly archived_at: Rfc3339Utc | null
+  readonly created_at: Rfc3339Utc
+  readonly updated_at: Rfc3339Utc
+  readonly revision: Revision
+}
+
+export interface WorkspaceSummary extends WireRecord {
+  readonly workspace_id: Id
+  readonly project_id: Id
+  readonly name: string
+  readonly is_default: boolean
+  readonly paths: readonly string[]
   readonly created_at: Rfc3339Utc
   readonly updated_at: Rfc3339Utc
   readonly revision: Revision
@@ -70,6 +80,7 @@ export interface AgentSummary extends WireRecord {
   readonly project_id: Id
   readonly task_id: Id
   readonly session_id: Id
+  readonly workspace_id: Id | null
   readonly parent_agent_id: Id | null
   readonly is_subagent: boolean
   readonly subagent_list: readonly Id[]
@@ -536,6 +547,7 @@ export type RuntimeEvent = RuntimeEventPublication & RuntimeEventEnvelope
 export interface ChangedEntityRef {
   readonly entity_type:
     | 'project'
+    | 'workspace'
     | 'task'
     | 'agent'
     | 'session'

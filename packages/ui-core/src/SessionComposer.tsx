@@ -82,7 +82,7 @@ export function SessionComposer({
   const [selectedModel, setSelectedModel] = useState<string | null>(null)
   const [selectedAgentProfile, setSelectedAgentProfile] = useState<string | null>(null)
   const [selectedPolicyPreset, setSelectedPolicyPreset] = useState<string | null>(null)
-  const { enterBehavior, projectScopePath } = usePreferences()
+  const { enterBehavior, workspaceBrowsePath } = usePreferences()
 
   const configOptionsQuery = useQuery({
     queryKey: queryKeys.route(client.identity.clientId, 'CORE-15', {}, {}),
@@ -208,7 +208,7 @@ export function SessionComposer({
         <Button
           leftSection={<FolderTree size={14} />}
           onClick={onOpenProject}
-          title={projectScopePath.length > 0 ? `Project folder: ${projectScopePath}` : 'Browse project files'}
+          title={workspaceBrowsePath.length > 0 ? `Workspace path: ${workspaceBrowsePath}` : 'Browse Workspace files'}
           variant="light"
         >
           {projectName ?? 'Choose project'}

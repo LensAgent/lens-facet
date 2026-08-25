@@ -27,6 +27,7 @@ import {
 } from './OperationsPrimitives.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { ResizableSplit } from './ResizableSplit.js'
+import { useProjectWorkspaces } from './project-list.js'
 
 export function OperationsAgents({
   client,
@@ -97,6 +98,7 @@ export function OperationsAgents({
               <dl className="fact-grid">
                 <Fact label="Model" value={value.agent.model_reference} />
                 <Fact label="Policy" value={value.agent.policy_preset} />
+                <Fact label="Workspace" value={compactId(value.agent.workspace_id ?? 'Project default')} />
                 <Fact label="Context revision" value={String(value.session.context_revision)} />
                 <Fact label="Active Run" value={compactId(value.active_run?.run_id ?? '—')} />
               </dl>
@@ -189,13 +191,17 @@ function AgentEditor({
   const [modelReference, setModelReference] = useState(agent.model_reference)
   const [reasoningEffort, setReasoningEffort] = useState(agent.model_reasoning_effort)
   const [policyPreset, setPolicyPreset] = useState(agent.policy_preset)
+  const [workspaceId, setWorkspaceId] = useState(agent.workspace_id ?? '')
   const mutation = useOperationMutation(client)
+  const workspacesQuery = useProjectWorkspaces(client, agent.project_id)
+  const workspaces = workspacesQuery.data?.data.items ?? []
 
   useEffect(() => {
     setName(agent.name)
     setModelReference(agent.model_reference)
     setReasoningEffort(agent.model_reasoning_effort)
     setPolicyPreset(agent.policy_preset)
+    setWorkspaceId(agent.workspace_id ?? '')
   }, [agent.agent_id, agent.revision])
 
   const modelOptions = uniqueOptions([
@@ -233,7 +239,8 @@ function AgentEditor({
             name: nextName,
             model_reference: modelReference,
             model_reasoning_effort: reasoningEffort,
-            policy_preset: policyPreset
+            policy_preset: policyPreset,
+            workspace_id: workspaceId.length === 0 ? null : workspaceId
           }
         })
       }}>
@@ -256,6 +263,12 @@ function AgentEditor({
         <label><span>Policy preset</span>
           <NativeSelect disabled={active} onChange={(event) => setPolicyPreset(event.target.value)} value={policyPreset}>
             {policyOptions.map((value) => <option key={value} value={value}>{value}</option>)}
+          </NativeSelect>
+        </label>
+        <label><span>Workspace</span>
+          <NativeSelect disabled={active || workspacesQuery.isPending} onChange={(event) => setWorkspaceId(event.target.value)} value={workspaceId}>
+            <option value="">Project default</option>
+            {workspaces.map((workspace) => <option key={workspace.workspace_id} value={workspace.workspace_id}>{workspace.name}{workspace.is_default ? ' · default' : ''}</option>)}
           </NativeSelect>
         </label>
         <div className="action-row">

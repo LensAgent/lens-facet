@@ -1,15 +1,18 @@
-import { LensApiError, type LensApiClient } from '@lens/api-client'
-import { ActionIcon, Button, Code, Loader, Modal, Tabs, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
+import { LensApiError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
+import type { WorkspaceSummary } from '@lens/contracts-types'
+import { ActionIcon, Alert, Badge, Button, Checkbox, Code, Group, Loader, Modal, Stack, Tabs, TextInput, Textarea, Tooltip, UnstyledButton } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
-import { Check, FileText, Folder, FolderPlus, FolderTree, Home, Search } from 'lucide-react'
+import { Check, FileText, Folder, FolderPlus, FolderTree, Home, Plus, Save, Search, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useDirectCall } from './direct-call.js'
 import { setPreferences, usePreferences } from './local-preferences.js'
 import { EmptyState, LoadingState } from './presentation.js'
+import { useProjectWorkspaces } from './project-list.js'
 import { ResizableSplit } from './ResizableSplit.js'
 import { ErrorDetail } from './RouteRunner.js'
 
-type ProjectTab = 'browse' | 'search'
+type ProjectTab = 'browse' | 'search' | 'workspaces'
 
 /**
  * "Open Project" (2026-08-21) — a real file browser/search/viewer, made possible
@@ -19,19 +22,17 @@ type ProjectTab = 'browse' | 'search'
  * directory-listing Capability at all, only `project_file_read`/`_write` for an
  * already-known exact path. `glob` now fills that gap.
  *
- * Every operation here is a `CALL-02` Direct Call (`useDirectCall`), not tied to any
- * Task/Agent/Session — this is why the entry point lives in the sidebar footer next
- * to Settings, not inside a session view. Two sub-tabs:
+ * File operations here are `CALL-02` Direct Calls, while Workspace metadata uses
+ * the Project-scoped Workspace Routes. The Workspace is server-owned: its ordered
+ * absolute folder paths define the default Agent execution environment. The local
+ * preference below only remembers a relative browser position.
+ * Tabs:
  * - Browse: real folder navigation (2026-08-21) — click a folder to descend, click a
  *   breadcrumb segment to jump back up, click a file to `read_file` it. There is no
  *   native OS "choose a directory" dialog here because a browser picker selects
  *   a path on the browser machine, not on the machine running `lens-core`. The
- *   backend currently has one fixed `projectRoot` at startup (not a config
- *   field), so this UI navigates *within* that root. A native picker or a
- *   first-class directory listing contract can be added after the required
- *   platform and backend contracts are defined. For the current `glob`-based
- *   browser, each folder level is derived client-side from a recursive call;
- *   large subtrees are capped by `max_results`.
+ *   the browser is scoped to the selected Project's default Workspace. Each folder
+ *   level is derived client-side from a recursive `glob` result.
  * - Search: `grep` for a literal/regex across files, optionally scoped by a glob
  *   filter; click a match to jump straight to reading that file.
  *
@@ -49,22 +50,26 @@ type ProjectTab = 'browse' | 'search'
  * disappear from this same Browse tab. The placeholder here is a plain, visible
  * `placeholder.txt`.
  *
- * "Confirm" (2026-08-21) — after creating or navigating into a folder, a Confirm
- * button saves the current path as `local-preferences.ts`'s `projectScopePath`
- * and closes the modal. This is a client-local "remember where I was" starting
- * point for next time, and what the "Open Project" pill's label reflects in
- * `SessionComposer.tsx` — it is *not* a way to change the backend's actual
- * `projectRoot` (still fixed, still only navigable within, per the note above).
- * That stored path can outlive the folder it points at (e.g. the backend container
+ * "Confirm" only saves the browser position in local preferences; it does not
+ * change the server-owned Workspace. That stored path can outlive the folder
+ * (e.g. the backend container
  * gets recreated, wiping its ephemeral filesystem) — see `BrowseTab`'s
  * `CALL_ARGUMENTS_INVALID` recovery effect for what happens then.
  */
-export function ProjectModal({ client, onClose }: { readonly client: LensApiClient; readonly onClose: () => void }) {
+export function ProjectModal({
+  client,
+  onClose,
+  projectId
+}: {
+  readonly client: LensApiClient
+  readonly onClose: () => void
+  readonly projectId: string | null
+}) {
   const preferences = usePreferences()
   const compact = useMediaQuery('(max-width: 35rem)', undefined, { getInitialValueInEffect: false })
-  const [tab, setTab] = useState<ProjectTab>('browse')
+  const [tab, setTab] = useState<ProjectTab>('workspaces')
   const [selectedPath, setSelectedPath] = useState<string | null>(null)
-  const [currentPath, setCurrentPath] = useState(preferences.projectScopePath)
+  const [currentPath, setCurrentPath] = useState(preferences.workspaceBrowsePath)
 
   const fileCall = useDirectCall(client)
 
@@ -74,7 +79,7 @@ export function ProjectModal({ client, onClose }: { readonly client: LensApiClie
   }
 
   const confirmScope = (): void => {
-    setPreferences({ projectScopePath: currentPath })
+    setPreferences({ workspaceBrowsePath: currentPath })
     onClose()
   }
 
@@ -95,6 +100,7 @@ export function ProjectModal({ client, onClose }: { readonly client: LensApiClie
               <Tabs.List>
                 <Tabs.Tab leftSection={<FolderTree size={14} />} value="browse">Browse</Tabs.Tab>
                 <Tabs.Tab leftSection={<Search size={14} />} value="search">Search</Tabs.Tab>
+                <Tabs.Tab leftSection={<FolderTree size={14} />} value="workspaces">Workspaces</Tabs.Tab>
               </Tabs.List>
             </Tabs>
             {tab === 'browse' && (
@@ -108,6 +114,7 @@ export function ProjectModal({ client, onClose }: { readonly client: LensApiClie
               />
             )}
             {tab === 'search' && <SearchTab client={client} onOpenFile={openFile} />}
+            {tab === 'workspaces' && <WorkspaceTab client={client} projectId={projectId} />}
           </div>
           <div className="project-modal__viewer">
             <FileViewer path={selectedPath} call={fileCall} />
@@ -115,6 +122,177 @@ export function ProjectModal({ client, onClose }: { readonly client: LensApiClie
         </ResizableSplit>
     </Modal>
   )
+}
+
+function WorkspaceTab({ client, projectId }: { readonly client: LensApiClient; readonly projectId: string | null }) {
+  const queryClient = useQueryClient()
+  const workspacesQuery = useProjectWorkspaces(client, projectId)
+  const workspaces = workspacesQuery.data?.data.items ?? []
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [editing, setEditing] = useState(false)
+  const [name, setName] = useState('Workspace')
+  const [pathsText, setPathsText] = useState('')
+  const [createMissing, setCreateMissing] = useState(false)
+
+  const selected = workspaces.find((workspace) => workspace.workspace_id === selectedId) ?? null
+
+  useEffect(() => {
+    if (projectId === null) {
+      setSelectedId(null)
+      setEditing(false)
+      return
+    }
+    if (selectedId !== null && workspaces.some((workspace) => workspace.workspace_id === selectedId)) return
+    const next = workspaces.find((workspace) => workspace.is_default) ?? workspaces[0]
+    if (next === undefined) {
+      setSelectedId(null)
+      setEditing(false)
+      return
+    }
+    setSelectedId(next.workspace_id)
+    setEditing(false)
+    setName(next.name)
+    setPathsText(next.paths.join('\n'))
+  }, [projectId, selectedId, workspaces])
+
+  const chooseWorkspace = (workspace: WorkspaceSummary): void => {
+    setSelectedId(workspace.workspace_id)
+    setEditing(false)
+    setName(workspace.name)
+    setPathsText(workspace.paths.join('\n'))
+  }
+
+  const startCreate = (): void => {
+    setSelectedId(null)
+    setEditing(true)
+    setName('Workspace')
+    setPathsText('')
+    setCreateMissing(false)
+  }
+
+  const invalidate = (): void => {
+    void queryClient.invalidateQueries()
+  }
+
+  const save = useMutation({
+    mutationFn: async () => {
+      if (projectId === null) throw new Error('No Project is selected.')
+      const paths = parseWorkspacePaths(pathsText)
+      if (selected === null) {
+        return client.request<WorkspaceSummary>({
+          route: requireProjectRoute('WSP-02'),
+          path: { project_id: projectId },
+          body: { name: name.trim(), paths, create_if_missing: createMissing }
+        })
+      }
+      return client.request<WorkspaceSummary>({
+        route: requireProjectRoute('WSP-04'),
+        path: { project_id: projectId, workspace_id: selected.workspace_id },
+        body: {
+          name: name.trim(),
+          paths,
+          expected_revision: selected.revision,
+          create_if_missing: createMissing
+        }
+      })
+    },
+    onSuccess: () => {
+      setEditing(false)
+      invalidate()
+    }
+  })
+
+  const remove = useMutation({
+    mutationFn: async () => {
+      if (projectId === null || selected === null) throw new Error('No Workspace is selected.')
+      return client.request({
+        route: requireProjectRoute('WSP-05'),
+        path: { project_id: projectId, workspace_id: selected.workspace_id },
+        query: { expected_revision: selected.revision }
+      })
+    },
+    onSuccess: () => {
+      setSelectedId(null)
+      setEditing(false)
+      invalidate()
+    }
+  })
+
+  if (projectId === null) return <EmptyState>Select a Project before managing Workspaces.</EmptyState>
+  if (workspacesQuery.isPending) return <LoadingState>Loading Workspaces...</LoadingState>
+  if (workspacesQuery.error !== null) return <ErrorDetail error={normalizeError(workspacesQuery.error)} />
+
+  return (
+    <div className="project-modal__list-pane workspace-manager">
+      <Group justify="space-between" wrap="wrap">
+        <div>
+          <strong>Project Workspaces</strong>
+          <div className="workspace-manager__hint">Each Workspace can contain one or more absolute folder paths.</div>
+        </div>
+        <Button leftSection={<Plus size={14} />} onClick={startCreate} size="compact-sm">New Workspace</Button>
+      </Group>
+      <div className="workspace-manager__items">
+        {workspaces.map((workspace) => (
+          <UnstyledButton
+            className={workspace.workspace_id === selectedId ? 'workspace-manager__item is-active' : 'workspace-manager__item'}
+            key={workspace.workspace_id}
+            onClick={() => chooseWorkspace(workspace)}
+            type="button"
+          >
+            <span>{workspace.name}</span>
+            {workspace.is_default && <Badge size="xs" variant="light">Default</Badge>}
+            <Code>{workspace.paths.length} path{workspace.paths.length === 1 ? '' : 's'}</Code>
+          </UnstyledButton>
+        ))}
+      </div>
+      {workspaces.length === 0 && <EmptyState>No Workspace is configured.</EmptyState>}
+      {editing && (
+        <Stack className="workspace-manager__form" gap="xs">
+          <TextInput label="Name" value={name} onChange={(event) => setName(event.target.value)} />
+          <Textarea
+            label="Folder paths"
+            description="One absolute operating-system folder path per line."
+            minRows={4}
+            value={pathsText}
+            onChange={(event) => setPathsText(event.target.value)}
+          />
+          <Checkbox checked={createMissing} label="Create missing folders" onChange={(event) => setCreateMissing(event.currentTarget.checked)} />
+          {(save.error !== null || remove.error !== null) && <Alert color="red">{normalizeError(save.error ?? remove.error).message}</Alert>}
+          <Group justify="flex-end">
+            {selected !== null && !selected.is_default && (
+              <Tooltip label="Delete Workspace">
+                <ActionIcon aria-label="Delete Workspace" color="red" loading={remove.isPending} onClick={() => remove.mutate()} variant="subtle">
+                  <Trash2 size={15} />
+                </ActionIcon>
+              </Tooltip>
+            )}
+            <Button leftSection={<Save size={14} />} loading={save.isPending} onClick={() => save.mutate()} disabled={name.trim().length === 0 || parseWorkspacePaths(pathsText).length === 0}>
+              {selected === null ? 'Create' : 'Save'}
+            </Button>
+          </Group>
+        </Stack>
+      )}
+      {!editing && selected !== null && (
+        <Stack className="workspace-manager__detail" gap="xs">
+          <Group justify="space-between">
+            <div><strong>{selected.name}</strong>{selected.is_default && <Badge ml="xs" size="xs" variant="light">Default</Badge>}</div>
+            <Button onClick={() => setEditing(true)} size="compact-sm" variant="light">Edit</Button>
+          </Group>
+          {selected.paths.map((path) => <Code key={path}>{path}</Code>)}
+        </Stack>
+      )}
+    </div>
+  )
+}
+
+function parseWorkspacePaths(value: string): readonly string[] {
+  return [...new Set(value.split(/\r?\n/u).map((path) => path.trim()).filter((path) => path.length > 0))]
+}
+
+function requireProjectRoute(id: string) {
+  const route = ROUTE_BY_ID.get(id)
+  if (route === undefined) throw new Error(`Missing ${id} Route Catalog entry.`)
+  return route
 }
 
 function BrowseTab({
@@ -149,7 +327,7 @@ function BrowseTab({
     // react-hooks lint plugin, so there's no exhaustive-deps rule to satisfy.
   }, [currentPath])
 
-  // A confirmed `projectScopePath` (`local-preferences.ts`, set by "Confirm"
+  // A confirmed `workspaceBrowsePath` (`local-preferences.ts`, set by "Confirm"
   // below) is a client-local starting point that can outlive the folder it points
   // at — e.g. the backend container was recreated since, and its ephemeral
   // filesystem no longer has that folder. Verified live (2026-08-21): `glob` with a
@@ -161,7 +339,7 @@ function BrowseTab({
   useEffect(() => {
     if (listCall.error === null || currentPath.length === 0) return
     if (!(listCall.error instanceof LensApiError) || listCall.error.code !== 'CALL_ARGUMENTS_INVALID') return
-    setPreferences({ projectScopePath: '' })
+    setPreferences({ workspaceBrowsePath: '' })
     onNavigate('')
   }, [listCall.error, currentPath])
 
@@ -191,7 +369,7 @@ function BrowseTab({
   return (
     <div className="project-modal__list-pane">
       <div className="project-modal__breadcrumbs">
-        <Tooltip label="Project root"><ActionIcon aria-label="Project root" onClick={() => onNavigate('')} size="sm"><Home size={13} /></ActionIcon></Tooltip>
+        <Tooltip label="Workspace root"><ActionIcon aria-label="Workspace root" onClick={() => onNavigate('')} size="sm"><Home size={13} /></ActionIcon></Tooltip>
         {segments.map((segment, index) => (
           <span key={index}>
             <span className="project-modal__crumb-sep">/</span>

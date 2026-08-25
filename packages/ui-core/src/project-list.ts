@@ -1,5 +1,5 @@
 import { ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
-import type { Page, TaskSummary, ProjectSummary } from '@lens/contracts-types'
+import type { Page, TaskSummary, ProjectSummary, WorkspaceSummary } from '@lens/contracts-types'
 import { connectionStore, queryKeys } from '@lens/domain'
 import { useQuery } from '@tanstack/react-query'
 import { useStore } from 'zustand'
@@ -36,6 +36,25 @@ export function useProjectTasks(client: LensApiClient, projectId: string | null)
     },
     enabled: phase === 'synced' && projectId !== null,
     meta: projectId === null ? {} : { readRoute: `/api/v1/projects/${projectId}/tasks` }
+  })
+}
+
+export function useProjectWorkspaces(client: LensApiClient, projectId: string | null) {
+  const phase = useStore(connectionStore, (state) => state.phase)
+  const query = projectId === null ? {} : ACTIVE_PAGE
+  return useQuery({
+    queryKey: queryKeys.route(client.identity.clientId, 'WSP-01', { project_id: projectId ?? '' }, query),
+    queryFn: async ({ signal }) => {
+      if (projectId === null) throw new Error('No Project is selected.')
+      return client.request<Page<WorkspaceSummary>>({
+        route: requireRoute('WSP-01'),
+        path: { project_id: projectId },
+        query: ACTIVE_PAGE,
+        signal
+      })
+    },
+    enabled: phase === 'synced' && projectId !== null,
+    meta: projectId === null ? {} : { readRoute: `/api/v1/projects/${projectId}/workspaces` }
   })
 }
 

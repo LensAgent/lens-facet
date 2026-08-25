@@ -24,13 +24,14 @@
 
 ```text
 Project
+  Workspace (1..N)
   Task
     Session
       Root Agent
         Subagent
 ```
 
-左侧导航只展示 `Project -> Task -> Session`。Agent 和 Subagent 在所选 Session 的 Inspector 中管理。Project 文件属于 Project。Session Transcript、Context、Runs、Calls 和 Agent Tree 属于 Session。
+左侧导航只展示 `Project -> Task -> Session`。Agent 和 Subagent 在所选 Session 的 Inspector 中管理。Workspace 是 Project 拥有的属性，不是导航层级；它保存一个或多个实际操作系统文件夹路径，并为绑定 Agent 提供默认工作环境。Session Transcript、Context、Runs、Calls 和 Agent Tree 属于 Session。
 
 后端返回的实体引用必须在适用时包含以下归属字段：
 
@@ -55,7 +56,6 @@ interface OwnershipScope {
 interface ProjectSummary {
   project_id: string
   name: string
-  root: string
   revision: number
   archived_at: string | null
 }
@@ -67,7 +67,24 @@ interface ProjectSummary {
 |---|---|
 | `PRJ-01` 至 `PRJ-08` | Project 列表、创建、详情、名称 CAS 更新、归档、恢复、Task 列表和 Project 内创建 Task。 |
 
-当前前端的 `projectScopePath` 只是本地起始目录。它不能代替服务端 Project 身份，也不能改变 Server 实际操作根目录。
+当前前端的 `workspaceBrowsePath` 只是文件浏览器的本地起始位置。它不能代替服务端 Project/Workspace 身份，也不能改变服务端保存的 Workspace 路径。
+
+### 3.1.1 Project-owned Workspace（已采用）
+
+Workspace 通过 Project-scoped Route 管理。每个 Project 至少有一个不可删除的默认 Workspace；每个 Workspace 的 `paths` 是按顺序保存的、由 Executor 校验过的绝对目录。第一个路径是相对文件、命令和 Git 操作使用的 primary path，绝对路径可以定位到 Workspace 的任一已配置目录。
+
+```ts
+interface WorkspaceSummary {
+  workspace_id: string
+  project_id: string
+  name: string
+  is_default: boolean
+  paths: string[]
+  revision: number
+}
+```
+
+`WSP-01` 至 `WSP-05` 分别提供 Workspace 列表、创建、详情、revision CAS 更新和删除。删除只允许空闲的非默认、未被 Agent 使用的 Workspace。Root Agent 默认绑定 Project 默认 Workspace；Subagent/Fork 继承来源 Agent Workspace；空闲 Agent 可以通过 `PATCH /api/v1/agents/:agent_id` 切换到同 Project 的其他 Workspace。Project Registry 中的 `initial_workspace_paths` 只负责首次 bootstrap，之后以 SQLite Workspace 记录为准。
 
 ### 3.2 First-class Session（已采用）
 
@@ -167,7 +184,7 @@ Project 和 Session Route 已可用。旧 Task/Agent Route 仍作为兼容适配
 
 ## 4. 已采用的后端合同覆盖
 
-当前 facet 目标 Catalog 包含 108 条已在 `lens-core@5c41aeb857f7a330c7eab3a60779dc90bf420f25` 注册的显式 Route，以及 1 条待后端采用的 `MAINT-01`。Fastify 派生 `HEAD` 不计入业务能力。
+当前 facet 目标 Catalog 包含 113 条已在 `lens-core` 当前工作树注册的显式 Route，以及 1 条待后端采用的 `MAINT-01`。Fastify 派生 `HEAD` 不计入业务能力。
 
 | 领域 | Route 范围 | 数量 | 后端协作重点 |
 |---|---|---:|---|
@@ -176,6 +193,7 @@ Project 和 Session Route 已可用。旧 Task/Agent Route 仍作为兼容适配
 | Config | `CFG-01`、`CFG-03`、`CORE-15` | 3 | 配置读取、校验、CAS 写入、热加载和结构化选择项。 |
 | Capability | `CAP-01`、`CORE-13` 至 `CORE-14` | 3 | Catalog、Assignment detail、Schema 和安全 Adapter 元数据。 |
 | Project | `PRJ-01` 至 `PRJ-08` | 8 | Project 归属、Task 列表、创建、名称 CAS、归档和恢复。 |
+| Workspace | `WSP-01` 至 `WSP-05` | 5 | Project-owned Workspace 列表、路径校验、revision CAS、Agent 工作环境和删除约束。 |
 | Task | `TASK-01` 至 `TASK-08`、`CORE-24` | 9 | 列表、创建、metadata CAS、Agent、归档、恢复和清理。 |
 | Session | `SES-01` 至 `SES-09`、`CORE-30` | 10 | Session 列表、创建、详情、Snapshot、聚合 Message timeline、Agent Tree、归档和恢复。 |
 | Agent/Message | `AG-01` 至 `AG-08`、`MSG-01` 至 `MSG-02`、`CORE-10` 至 `CORE-12`、`CORE-25` 至 `CORE-29` | 18 | Agent metadata CAS、消息、PendingMessage 队列、取消、重试、Capability assignment、Subagent 创建、单播和广播。 |
@@ -368,7 +386,7 @@ SSE 不依赖 replay。`Last-Event-ID` 可以校验，但不能让客户端假�
 - [ ] Session 级事件只失效相关 Query，不触发整个 Project 的无界刷新。
 - [ ] SSE 先订阅再读取 Snapshot。断线、gap、epoch、digest 和 `snapshot_required` 会触发完整重同步。
 - [ ] 网络不确定的写请求使用持久化 Idempotency-Key，revision 冲突不会静默覆盖。
-- [ ] 所有 108 条已注册 Route 有页面入口或受控 Route Console。`MAINT-01` 有 required 状态和明确错误展示。
+- [ ] 所有 113 条已注册 Route 有页面入口或受控 Route Console。`MAINT-01` 有 required 状态和明确错误展示。
 - [ ] 后续候选需求可以通过唯一需求 ID、合同、迁移和验收进入实现，不需要修改产品资源模型。
 - [ ] 未完成真实服务、Provider、TLS、平台或性能验证的结论保持“待运行验证”。
 
@@ -377,8 +395,8 @@ SSE 不依赖 replay。`Last-Event-ID` 可以校验，但不能让客户端假�
 当前代码能够证明以下合同快照：
 
 - `packages/api-client/src/routes.ts:75-94` 注册 `PRJ-01..PRJ-08` 和 `SES-01..SES-09`。
-- `packages/contracts-types/src/index.ts:1-11` 记录 `lens-core@5c41aeb857f7a330c7eab3a60779dc90bf420f25`、108 条显式 Route、1 条 required Route 和 96 个错误码。
-- `packages/contracts-types/src/index.ts:40-67` 定义 Project、ProjectDetail 和 Task 的归属字段。
+- `packages/contracts-types/src/index.ts:1-11` 记录 113 条显式 Route、1 条 required Route 和 96 个错误码。
+- `packages/contracts-types/src/index.ts:40-67` 定义 Project、Workspace、ProjectDetail 和 Task 的归属字段。
 - `packages/contracts-types/src/index.ts:174-269` 定义 Session、SessionDetail、SessionSnapshot、SessionCreateResponse 和 SessionAgentCreateResponse。
 
 独立 Project、Session collection、Session-scoped Agent 和有界 Session Snapshot 已进入当前客户端合同；真实 HTTP/SSE、Pair、Config CAS、Provider、Artifact Range、长时间重连、高频流式负载、平台能力和候选需求仍按实际验证结果更新。

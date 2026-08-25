@@ -274,7 +274,7 @@ function AppContent({
         />
       )}
       {projectOpen && (
-        <ProjectModal client={client} onClose={() => setProjectOpen(false)} />
+        <ProjectModal client={client} onClose={() => setProjectOpen(false)} projectId={defaultProjectId} />
       )}
     </AppShell>
   )
@@ -494,22 +494,21 @@ function ControlCenterHeader({ onBack }: { readonly onBack: () => void }) {
 /**
  * Current-project indicator (2026-08-22), pinned in the sidebar rather than only
  * inside `SessionComposer.tsx` — the project is a global concept independent of
- * which Task is currently open (there is exactly one fixed `projectRoot` per
- * running `lens-core` instance, see `ProjectModal.tsx`'s doc comment), so it
- * makes sense to always be visible, not just on the new-Task landing screen.
- * Reads the same `projectScopePath` preference the "Confirm" action in
+ * which Task is currently open, so it makes sense to always be visible, not
+ * just on the new-Task landing screen. Reads the same `workspaceBrowsePath`
+ * preference the "Confirm" action in
  * `ProjectModal.tsx` writes; clicking this opens that same modal.
  */
 function SidebarProjectInfo({ onOpenProject }: { readonly onOpenProject: () => void }) {
-  const { projectScopePath } = usePreferences()
-  const label = projectScopePath.length === 0 ? 'Project root' : projectScopePath
+  const { workspaceBrowsePath } = usePreferences()
+  const label = workspaceBrowsePath.length === 0 ? 'Workspace' : workspaceBrowsePath
   return (
     <Button
       fullWidth
       justify="flex-start"
       leftSection={<FolderTree size={15} />}
       onClick={onOpenProject}
-      title={projectScopePath.length === 0 ? 'Browse the project' : `Project folder: ${projectScopePath}`}
+      title={workspaceBrowsePath.length === 0 ? 'Browse the Workspace' : `Workspace path: ${workspaceBrowsePath}`}
       variant="subtle"
     >
       <span>{label}</span>

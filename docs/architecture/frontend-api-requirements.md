@@ -1,6 +1,6 @@
 # lens-facet 前端 API 需求与适配合同
 
-> 状态：当前 API 适配基线；108 条显式 Route 已在 `lens-core@5c41aeb857f7a330c7eab3a60779dc90bf420f25` 注册，另有 1 条前端目标 Route 待后端采用
+> 状态：当前 API 适配基线；113 条显式 Route 已在 `lens-core` 当前工作树注册，另有 1 条前端目标 Route 待后端采用
 >
 > 日期：2026-08-24
 >
@@ -8,7 +8,7 @@
 >
 > 本文不修改 `lens-core` 的后端合同。本文把当前已注册的接口整理为 facet 的客户端适配合同，并记录后端协作和演进所需的客户端约束。后端协作需求总表见 [backend-collaboration-requirements.md](./backend-collaboration-requirements.md)。
 >
-> 治理说明：本文基于 `lens-core@5c41aeb857f7a330c7eab3a60779dc90bf420f25` 重新核对。Project/Session Route、96 个错误码和 108 条已注册显式 Route 已同步到当前客户端合同；`docs/2026-8-13-01/` 等日期快照仍按生命周期规则保留，不代表当前规范。
+> 治理说明：本文已基于当前 `lens-core` 工作树重新核对。Project、Workspace、Session Route、96 个错误码和 113 条已注册显式 Route 已同步到当前客户端合同；`docs/2026-8-13-01/` 等日期快照仍按生命周期规则保留，不代表当前规范。
 
 ## 1. 事实来源与结论
 
@@ -47,23 +47,23 @@ facet 已通过 typecheck、lint、test 和生产构建。`lens-core@5c41aeb857f
 
 ### 1.2 当前 Route 结论
 
-`createServer()` 显式注册 108 条唯一 `method + path`。其中包含 Project 的 `PRJ-01..PRJ-08`、Session 的 `SES-01..SES-09`、`CORE-24..CORE-35` 和既有领域 Route。Fastify 派生的 `HEAD` 不计入业务能力；facet 的目标 Route Catalog 登记 108 条已注册显式 Route 和 1 条需求型 `MAINT-01`。
+`createServer()` 显式注册 113 条唯一 `method + path`。其中包含 Project 的 `PRJ-01..PRJ-08`、Project-scoped Workspace 的 `WSP-01..WSP-05`、Session 的 `SES-01..SES-09`、`CORE-24..CORE-35` 和既有领域 Route。Fastify 派生的 `HEAD` 不计入业务能力；facet 的目标 Route Catalog 登记 113 条已注册显式 Route 和 1 条需求型 `MAINT-01`。
 
 Health Route 不需要客户端身份。所有 `/api/v1` Route 都需要有效身份和已验证的 Pair 记录。`HEAD` 是 Fastify 的派生行为，不是 facet 的业务能力。前端只调用 GET、POST、PUT、PATCH 和 DELETE 中实际需要的 Route。
 
 ### 1.3 前端完整性结论
 
-现有 108 条显式 API 已覆盖本合同要求的 Project、Task、Session、Agent、Subagent、Message、PendingMessage、Run/Step、Capability、Context、Call、Result、Artifact metadata、OpenAPI、Prometheus metrics、HTTP traces 和结构化日志。内部 Store 或 Runtime 方法存在仍不等于前端有额外 HTTP 合同。新增能力必须先登记后端资源、Route、Schema、错误、权限、事件和验收合同。
+现有 113 条显式 API 已覆盖本合同要求的 Project、Workspace、Task、Session、Agent、Subagent、Message、PendingMessage、Run/Step、Capability、Context、Call、Result、Artifact metadata、OpenAPI、Prometheus metrics、HTTP traces 和结构化日志。内部 Store 或 Runtime 方法存在仍不等于前端有额外 HTTP 合同。新增能力必须先登记后端资源、Route、Schema、错误、权限、事件和验收合同。
 
 当前缺少独立 HTTP 合同的能力，以及已经存在但需要继续扩展的能力，统一登记在 [backend-collaboration-requirements.md](./backend-collaboration-requirements.md) 的当前需求和后续候选需求中。包括 Project、First-class Session、Session-scoped Runtime、Pair 生命周期、通用操作、Recovery、shutdown、派生视图、Plugin/Adapter、Policy Runtime 和平台能力。
 
 Pair 当前通过用户编辑 `config/pair.json` 完成人工验证。Artifact 当前通过 `ResultDocument.artifact_ids` 和 ART-01 响应头读取引用与元数据。这些是当前实现合同，不是后续能力的永久边界。
 
-因此，facet 使用全部 108 条已注册显式 Route 实现当前 WebUI。第 9 节记录已被后端采用的增量合同，第 9.4 节记录待后端采用的 `MAINT-01` 目标合同，后续后端协作项由统一需求总表维护。
+因此，facet 使用全部 113 条已注册显式 Route 实现当前 WebUI。第 9 节记录已被后端采用的增量合同，第 9.4 节记录待后端采用的 `MAINT-01` 目标合同，后续后端协作项由统一需求总表维护。
 
 ### 1.4 完整目标 API 集合
 
-本合同的当前前端目标包含 108 条已注册显式 Route 和 1 条需求型维护 Route，共 109 条业务 Route。该数量不包括 Fastify 派生 `HEAD`。Pair 管理、通用 operation 控制、SSE replay 和内部派生对象 API 作为后续候选需求登记；采用后扩展 Route Catalog。
+本合同的当前前端目标包含 113 条已注册显式 Route 和 1 条需求型维护 Route，共 114 条业务 Route。该数量不包括 Fastify 派生 `HEAD`。Pair 管理、通用 operation 控制、SSE replay 和内部派生对象 API 作为后续候选需求登记；采用后扩展 Route Catalog。
 
 | API 领域 | 已注册 Route | 目标 Route | 目标说明 |
 |---|---:|---:|---|
@@ -81,7 +81,7 @@ Pair 当前通过用户编辑 `config/pair.json` 完成人工验证。Artifact �
 | Batch read | 4 | 4 | Context Item、Message、Result 和 Call 的有界批量读取。 |
 | Runtime diagnostics/log | 8 | 8 | 就绪、运行操作、存储摘要、结构化 Server log、AgentOps、OpenAPI、Prometheus metrics 和 HTTP traces。 |
 | Maintenance cycle | 0 | 1 | 需求型 `MAINT-01`：显式触发一次后台维护等价周期。 |
-| **合计** | **108** | **109** | **108 条已注册 + 1 条需求型 MAINT-01。** |
+| **合计** | **113** | **114** | **113 条已注册 + 1 条需求型 MAINT-01。** |
 
 第 4 节列出每一条 Route 的 ID 和路径。第 5 节列出已注册 Route 的请求、响应、错误和副作用。第 9 节列出已采用增量 Route 的完整合同。第 10 至 12 节定义客户端实现、验收和代码证据边界。
 

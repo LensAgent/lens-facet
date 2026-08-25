@@ -318,7 +318,7 @@ WebUI 使用持久 Project -> Task -> Session rail 和 Harness-first 对话工�
 - Context：可见性、重排、Override、Preview、Compaction 和 Fork。
 - Results：Result detail、批量读取、Context include、CORE-31/CORE-32 Artifact metadata 和 Artifact GET/Range。
 - Runtime：连接事实、CORE-19 至 CORE-23/CORE-33 至 CORE-35 有界诊断、attention 队列和 MAINT-01 显式维护周期。
-- APIs：109 条目标 Route reference（108 条已注册 + MAINT-01 required）和按领域的 Route Console。
+- APIs：114 条目标 Route reference（113 条已注册 + MAINT-01 required）和按领域的 Route Console。
 - Config：validate、CAS 更新、热加载和 `pending_restart`。
 - Pair：设备白名单状态、`client_id`、人工重新验证和连接诊断。Pair 管理 API 作为后续候选需求登记。
 
