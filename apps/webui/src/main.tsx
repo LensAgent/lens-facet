@@ -6,12 +6,8 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './styles.css'
 
-const FINGERPRINT_KEY = 'lens-facet.browser-fingerprint.v1'
-
 async function main(): Promise<void> {
-  const stored = localStorage.getItem(FINGERPRINT_KEY)
-  const fingerprint = stored ?? createBrowserFingerprint()
-  if (stored === null) localStorage.setItem(FINGERPRINT_KEY, fingerprint)
+  const fingerprint = await createBrowserFingerprint()
   const identity = await createBrowserIdentity(fingerprint)
   const client = new LensApiClient({ identity })
   const queryClient = new QueryClient({
@@ -39,10 +35,6 @@ async function main(): Promise<void> {
         <App
           client={client}
           sync={sync}
-          resetIdentity={() => {
-            localStorage.removeItem(FINGERPRINT_KEY)
-            location.reload()
-          }}
         />
       </QueryClientProvider>
     </StrictMode>

@@ -39,7 +39,7 @@ New Task 页面显式选择 Project 和 Workspace，通过 `CORE-15` 读取同�
 ## 3. 传输与身份边界
 
 - `apps/`、`packages/domain` 和 `packages/ui-core` 禁止直接调用 `fetch`。
-- 浏览器使用 `X-Lens-Client-Kind: browser` 和 localStorage fingerprint；两者不是 secret。
+- 浏览器使用 `X-Lens-Client-Kind: browser` 和由稳定浏览器运行时特征确定性计算的 fingerprint；不使用随机 UUID 或 localStorage 生成 identity。Fingerprint 和 identity 都不是 secret。
 - PairGate 显示稳定的等待状态和人工编辑 `config/pair.json` 的提示，不读取 Pair 文件。有限退避探测在后台执行，确认批准前不得切换成健康检查状态。
 - Config 请求日志遮罩内容；身份 Header 不进入请求日志。
 - Artifact 只能通过 ART-01 GET 下载；可选单 Range 由客户端显式输入。

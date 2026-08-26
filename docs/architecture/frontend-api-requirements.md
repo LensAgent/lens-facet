@@ -106,7 +106,7 @@ Pair 当前通过用户编辑 `config/pair.json` 完成人工验证。Artifact �
 
 | 客户端 | 必填 Header | 客户端实现要求 |
 |---|---|---|
-| WebUI | `X-Lens-Client-Kind: browser`、`X-Lens-Browser-Fingerprint`；选择 Project 后增加 `X-Lens-Project-Id` | 指纹保存在浏览器本地存储。指纹不是 secret。清除站点数据后生成新的指纹。Project Header 选择对应 ProjectRuntime，不提供身份认证。 |
+| WebUI | `X-Lens-Client-Kind: browser`、`X-Lens-Browser-Fingerprint`；选择 Project 后增加 `X-Lens-Project-Id` | Fingerprint 由稳定浏览器运行时特征确定性计算，不使用随机 UUID 或 localStorage 生成 identity。同一组 fingerprint material 必须得到同一 fingerprint；指纹不是 secret。Project Header 选择对应 ProjectRuntime，不提供身份认证。 |
 | GUI/TUI | `X-Lens-Client-Kind: native`、`X-Lens-Client-Mac`、`X-Lens-Hardware-Id` | Hardware ID 优先使用系统 keyring。MAC 只在请求内存中使用，不写日志，不落盘。 |
 
 身份规则：
@@ -117,6 +117,8 @@ Pair 当前通过用户编辑 `config/pair.json` 完成人工验证。Artifact �
 - 缺少身份 Header 返回 `401 CLIENT_ID_REQUIRED`。
 - 客户端类型或身份值非法返回 `400 CLIENT_ID_INVALID`。
 - `client_id` 由 Server 根据身份材料计算。前端可以按同一合同计算摘要用于诊断，但不能把它当作用户登录 ID。
+- WebUI 的 fingerprint material 使用版本化、规范化的浏览器运行时特征摘要。浏览器类型、平台、语言、硬件并发度、触控能力、时区、显示色深和可用 WebGL renderer 参与计算；同一 material 不能通过刷新或多 Tab 竞态产生多个 identity。
+- 该确定性 fingerprint 不保证不同浏览器或不同用户全局唯一，也不能防止客户端伪造；需要唯一设备密钥时必须使用 native host、扩展或服务端签发凭据。
 
 ### 2.3 Pair 流程的当前实现
 

@@ -189,7 +189,7 @@ interface ErrorEnvelope {
 
 | 端 | Header | 存储策略 |
 |---|---|---|
-| WebUI | `X-Lens-Client-Kind: browser`、`X-Lens-Browser-Fingerprint` | 指纹保存在浏览器本地存储。指纹不是 secret。清除站点数据后进入重新配对流程。 |
+| WebUI | `X-Lens-Client-Kind: browser`、`X-Lens-Browser-Fingerprint` | 指纹由稳定浏览器运行时特征确定性计算，不使用随机 UUID 或 localStorage 生成 identity。指纹不是 secret。 |
 | GUI/TUI | `X-Lens-Client-Kind: native`、`X-Lens-Client-Mac`、`X-Lens-Hardware-Id` | `hardware_id` 优先进入系统 keyring。MAC 只存在于请求内存，不写日志、不落盘。 |
 
 `computeClientId()` 按 `lens-core` 的客户端合同计算本地摘要，用于 PairGate 展示。UI 必须使用“设备白名单”措辞，不得把 pair 白名单描述为强身份认证。
@@ -328,7 +328,7 @@ WebUI 使用持久 Project -> Task -> Session rail 和 Harness-first 对话工�
 
 ### 9.1 WebUI
 
-WebUI 使用 React 19、Vite 和 PWA。它使用 browser fingerprint 身份。开发环境使用 Vite proxy。生产环境使用同源 reverse proxy。
+WebUI 使用 React 19、Vite 和 PWA。它使用由稳定浏览器运行时特征确定性计算的 browser fingerprint 身份。开发环境使用 Vite proxy。生产环境使用同源 reverse proxy。
 
 WebUI 是 Windows/Linux 浏览器的首发目标。Android PWA 是后续目标。浏览器端不能读取本地 pair 文件或 MAC。PairGate 必须显示用户可以执行的配置步骤，但不得声称它提供强认证。
 

@@ -25,7 +25,6 @@ import {
   Settings2,
   ShieldCheck,
   SlidersHorizontal,
-  Unplug,
   Users,
   X
 } from 'lucide-react'
@@ -71,28 +70,24 @@ const NAV_ITEMS: ReadonlyArray<{ readonly icon: typeof Activity; readonly id: Ap
 
 export function App({
   client,
-  sync,
-  resetIdentity
+  sync
 }: {
   readonly client: LensApiClient
   readonly sync: SyncController
-  readonly resetIdentity: () => void
 }) {
   return (
     <FacetThemeProvider>
-      <AppContent client={client} sync={sync} resetIdentity={resetIdentity} />
+      <AppContent client={client} sync={sync} />
     </FacetThemeProvider>
   )
 }
 
 function AppContent({
   client,
-  sync,
-  resetIdentity
+  sync
 }: {
   readonly client: LensApiClient
   readonly sync: SyncController
-  readonly resetIdentity: () => void
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const queryClient = useQueryClient()
@@ -306,7 +301,7 @@ function AppContent({
       </AppShell.Navbar>
 
       <AppShell.Main className="session-main">
-        <ConnectionBanner resetIdentity={resetIdentity} sync={sync} />
+        <ConnectionBanner sync={sync} />
         <div className="session-main__view" key={mainViewKey}>
           {view !== 'new' && view !== 'task' && <ControlCenterHeader onBack={() => navigate(selectedTaskId === null ? 'new' : 'task')} />}
           {view === 'new' && (
@@ -686,7 +681,7 @@ function SidebarProjectInfo({
   )
 }
 
-function ConnectionBanner({ resetIdentity, sync }: { readonly resetIdentity: () => void; readonly sync: SyncController }) {
+function ConnectionBanner({ sync }: { readonly sync: SyncController }) {
   const phase = useStore(connectionStore, (state) => state.phase)
   const detail = useStore(connectionStore, (state) => state.detail)
   const retry = useStore(connectionStore, (state) => state.nextRetryAt)
@@ -698,7 +693,6 @@ function ConnectionBanner({ resetIdentity, sync }: { readonly resetIdentity: () 
           <p>Set this browser&apos;s <Code>isVerified</Code> value in <Code>config/pair.json</Code>. Approval is detected automatically.</p>
           <Group gap="xs">
             <Button leftSection={<RefreshCw size={15} />} onClick={() => sync.reconnect()} variant="light">Retry</Button>
-            <Button leftSection={<Unplug size={15} />} onClick={resetIdentity} variant="subtle">New identity</Button>
           </Group>
         </Group>
       </Alert>
