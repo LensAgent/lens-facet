@@ -64,7 +64,7 @@ export function SessionComposer({
   onWorkspaceSelected,
   onSessionSelected,
   onTaskSelected,
-  onOpenSettingsTab,
+  onOpenModels,
   onOpenProject,
   onCreateProject
 }: {
@@ -78,7 +78,7 @@ export function SessionComposer({
   readonly onWorkspaceSelected: (workspaceId: string) => void
   readonly onSessionSelected: (projectId: string, taskId: string, sessionId: string) => void
   readonly onTaskSelected: (projectId: string, taskId: string) => void
-  readonly onOpenSettingsTab: (tab: 'models') => void
+  readonly onOpenModels: () => void
   readonly onOpenProject: () => void
   readonly onCreateProject: () => void
 }) {
@@ -109,9 +109,9 @@ export function SessionComposer({
 
   const topCommands = useMemo<readonly SlashTopCommandConfig[]>(() => [
     { id: 'model', label: '/model', description: 'Choose the model for this new task' },
-    { id: 'provider', label: '/provider', description: 'Open Settings → Models to connect a provider', action: () => onOpenSettingsTab('models') },
+    { id: 'provider', label: '/provider', description: 'Open Models to connect a provider', action: onOpenModels },
     { id: 'task', label: '/task', description: 'Switch to an existing task' }
-  ], [onOpenSettingsTab])
+  ], [onOpenModels])
 
   const categories = useMemo<readonly SlashCategoryConfig[]>(() => [
     {

@@ -10,8 +10,10 @@ import {
   ChevronRight,
   ChevronsUpDown,
   CircleAlert,
+  Code2,
   Braces,
   BookOpen,
+  Cpu,
   FolderPlus,
   FolderTree,
   Gauge,
@@ -20,15 +22,18 @@ import {
   LayoutDashboard,
   ListChecks,
   MessageSquarePlus,
+  Plug,
   RefreshCw,
+  ScrollText,
   Search,
-  Settings2,
   ShieldCheck,
   SlidersHorizontal,
+  UserRound,
   Users,
+  Wrench,
   X
 } from 'lucide-react'
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { useStore } from 'zustand'
 import { ChatView } from './ChatView.js'
 import { OperationsApi } from './OperationsApi.js'
@@ -45,8 +50,14 @@ import { setPreferences } from './local-preferences.js'
 import { SessionComposer } from './SessionComposer.js'
 import { useSessionAgents } from './session-agents.js'
 import { SessionTabBar, SessionTabContent, type SessionTab } from './SessionSidePanel.js'
-import { SettingsModal, type SettingsTab } from './SettingsModal.js'
-import { ResizeHandle, useResizableSize } from './ResizableSplit.js'
+import { SettingsAgents } from './SettingsAgents.js'
+import { SettingsGeneral } from './SettingsGeneral.js'
+import { SettingsIntegrations } from './SettingsIntegrations.js'
+import { SettingsModels } from './SettingsModels.js'
+import { SettingsPolicy } from './SettingsPolicy.js'
+import { SettingsTools } from './SettingsTools.js'
+import { LogsTabs } from './LogsTabs.js'
+import { ResizableSplit, ResizeHandle, useResizableSize } from './ResizableSplit.js'
 import { TaskTree } from './TaskTree.js'
 import { ProjectCreateModal, ProjectModal } from './ProjectModal.js'
 import { useProjectList, useProjectWorkspaces } from './project-list.js'
@@ -55,18 +66,52 @@ import { FacetThemeProvider } from './theme.js'
 type AppView =
   | 'new' | 'dashboard' | 'task' | 'tasks' | 'calls' | 'history' | 'context'
   | 'agents' | 'results' | 'runtime' | 'api'
+  | 'general' | 'models' | 'roles' | 'policy' | 'tools' | 'mcp' | 'lsp' | 'logs'
 
-const NAV_ITEMS: ReadonlyArray<{ readonly icon: typeof Activity; readonly id: AppView; readonly label: string }> = [
-  { icon: LayoutDashboard, id: 'dashboard', label: 'Dashboard' },
-  { icon: ListChecks, id: 'tasks', label: 'Tasks' },
-  { icon: Users, id: 'agents', label: 'Agents' },
-  { icon: Activity, id: 'calls', label: 'Calls' },
-  { icon: History, id: 'history', label: 'History' },
-  { icon: Braces, id: 'context', label: 'Context' },
-  { icon: Inbox, id: 'results', label: 'Results' },
-  { icon: Gauge, id: 'runtime', label: 'Runtime' },
-  { icon: BookOpen, id: 'api', label: 'APIs' }
+type NavItem = { readonly icon: typeof Activity; readonly id: AppView; readonly label: string }
+type NavGroup = { readonly id: string; readonly label: string; readonly items: readonly NavItem[] }
+
+const NAV_GROUPS: readonly NavGroup[] = [
+  {
+    id: 'runtime',
+    label: 'Runtime',
+    items: [
+      { icon: LayoutDashboard, id: 'dashboard', label: 'Dashboard' },
+      { icon: ListChecks, id: 'tasks', label: 'Tasks' },
+      { icon: Users, id: 'agents', label: 'Agents' },
+      { icon: Activity, id: 'calls', label: 'Calls' },
+      { icon: History, id: 'history', label: 'History' },
+      { icon: Braces, id: 'context', label: 'Context' },
+      { icon: Inbox, id: 'results', label: 'Results' },
+      { icon: Gauge, id: 'runtime', label: 'Runtime' }
+    ]
+  },
+  {
+    id: 'settings',
+    label: 'Settings',
+    items: [
+      { icon: SlidersHorizontal, id: 'general', label: 'General' },
+      { icon: Cpu, id: 'models', label: 'Models' },
+      { icon: UserRound, id: 'roles', label: 'Runtime Roles' },
+      { icon: ShieldCheck, id: 'policy', label: 'Policy' },
+      { icon: Wrench, id: 'tools', label: 'Tools' },
+      { icon: Plug, id: 'mcp', label: 'MCP' },
+      { icon: Code2, id: 'lsp', label: 'LSP' }
+    ]
+  },
+  {
+    id: 'diagnostics',
+    label: 'Diagnostics',
+    items: [
+      { icon: BookOpen, id: 'api', label: 'APIs' },
+      { icon: ScrollText, id: 'logs', label: 'Logs' }
+    ]
+  }
 ]
+
+function isControlCenterView(view: AppView): boolean {
+  return view !== 'new' && view !== 'task'
+}
 
 export function App({
   client,
@@ -93,8 +138,6 @@ function AppContent({
   const queryClient = useQueryClient()
   const preferences = usePreferences()
   const sidebarResize = useResizableSize({ direction: 'horizontal', initialSize: 288, minSize: 240, maxSize: 384, storageKey: 'app-sidebar' })
-  const [settingsOpen, setSettingsOpen] = useState(false)
-  const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>('general')
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(preferences.activeProjectId)
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(null)
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
@@ -105,7 +148,6 @@ function AppContent({
   const [search, setSearch] = useState('')
   const [projectOpen, setProjectOpen] = useState(false)
   const [projectCreateOpen, setProjectCreateOpen] = useState(false)
-  const [controlCenterOpen, setControlCenterOpen] = useState(false)
 
   const projectsQuery = useProjectList(client)
   const projects = projectsQuery.data?.data.items ?? []
@@ -116,14 +158,8 @@ function AppContent({
   const workspaces = workspacesQuery.data?.data.items ?? []
   const selectedWorkspace = workspaces.find((workspace) => workspace.workspace_id === selectedWorkspaceId) ?? null
 
-  const openSettingsTab = (tabToOpen: SettingsTab): void => {
-    setSettingsInitialTab(tabToOpen)
-    setSettingsOpen(true)
-  }
-
   const navigate = (nextView: AppView): void => {
     setView(nextView)
-    setControlCenterOpen(false)
     setSidebarOpen(false)
   }
 
@@ -289,21 +325,47 @@ function AppContent({
 
         <SidebarFooter
           client={client}
-          controlCenterOpen={controlCenterOpen}
-          onOpenControlCenter={() => setControlCenterOpen((current) => !current)}
-          onOpenSettings={() => {
-            setSettingsOpen(true)
-            setSidebarOpen(false)
-          }}
+          isActive={isControlCenterView(view)}
+          onOpenControlCenter={() => navigate(isControlCenterView(view) ? view : 'dashboard')}
         />
-        {controlCenterOpen && <ControlCenterMenu activeView={view} onNavigate={navigate} />}
         <ResizeHandle className="sidebar__resize-handle" direction="horizontal" label="Resize navigation" {...sidebarResize} />
       </AppShell.Navbar>
 
       <AppShell.Main className="session-main">
         <ConnectionBanner sync={sync} />
         <div className="session-main__view" key={mainViewKey}>
-          {view !== 'new' && view !== 'task' && <ControlCenterHeader onBack={() => navigate(selectedTaskId === null ? 'new' : 'task')} />}
+          {isControlCenterView(view) && (
+            <ControlCenterShell
+              activeView={view}
+              onBack={() => navigate(selectedTaskId === null ? 'new' : 'task')}
+              onNavigate={navigate}
+            >
+              {view === 'tasks' && <OperationsTasks client={client} defaultTaskId={selectedTaskId ?? ''} />}
+              {view === 'agents' && <OperationsAgents client={client} defaultTaskId={selectedTaskId ?? ''} />}
+              {view === 'dashboard' && <OperationsDashboard client={client} onOpenTasks={(projectId, taskId) => openTask(projectId, taskId)} />}
+              {view === 'calls' && (
+                <OperationsCalls
+                  client={client}
+                  onWorkspaceSelected={activateWorkspace}
+                  workspaceId={selectedWorkspaceId}
+                  workspaces={workspaces}
+                />
+              )}
+              {view === 'history' && <OperationsHistory client={client} />}
+              {view === 'context' && <OperationsContext client={client} />}
+              {view === 'results' && <OperationsResults client={client} />}
+              {view === 'runtime' && <OperationsRuntime client={client} />}
+              {view === 'api' && <OperationsApi client={client} />}
+              {view === 'general' && <SettingsPage><SettingsGeneral /></SettingsPage>}
+              {view === 'models' && <SettingsPage><SettingsModels client={client} /></SettingsPage>}
+              {view === 'roles' && <SettingsPage><SettingsAgents client={client} /></SettingsPage>}
+              {view === 'policy' && <SettingsPage><SettingsPolicy client={client} /></SettingsPage>}
+              {view === 'tools' && <SettingsPage><SettingsTools client={client} /></SettingsPage>}
+              {view === 'mcp' && <SettingsPage><SettingsIntegrations client={client} section="mcp" /></SettingsPage>}
+              {view === 'lsp' && <SettingsPage><SettingsIntegrations client={client} section="lsp" /></SettingsPage>}
+              {view === 'logs' && <SettingsPage><LogsTabs /></SettingsPage>}
+            </ControlCenterShell>
+          )}
           {view === 'new' && (
             <SessionComposer
               client={client}
@@ -316,7 +378,7 @@ function AppContent({
               onWorkspaceSelected={activateWorkspace}
               onSessionSelected={openTask}
               onTaskSelected={openTask}
-              onOpenSettingsTab={openSettingsTab}
+              onOpenModels={() => navigate('models')}
               onOpenProject={() => openProject()}
               onCreateProject={openProjectCreate}
             />
@@ -334,36 +396,13 @@ function AppContent({
               onSelectAgent={setSelectedAgentId}
               onSwitchTask={(projectId, taskId) => openTask(projectId, taskId)}
               onChangeTab={setSessionTab}
-              onOpenSettingsTab={openSettingsTab}
+              onOpenModels={() => navigate('models')}
               onOpenProject={openProject}
             />
           )}
-          {view === 'tasks' && <OperationsTasks client={client} defaultTaskId={selectedTaskId ?? ''} />}
-          {view === 'agents' && <OperationsAgents client={client} defaultTaskId={selectedTaskId ?? ''} />}
-          {view === 'dashboard' && <OperationsDashboard client={client} onOpenTasks={(projectId, taskId) => openTask(projectId, taskId)} />}
-          {view === 'calls' && (
-            <OperationsCalls
-              client={client}
-              onWorkspaceSelected={activateWorkspace}
-              workspaceId={selectedWorkspaceId}
-              workspaces={workspaces}
-            />
-          )}
-          {view === 'history' && <OperationsHistory client={client} />}
-          {view === 'context' && <OperationsContext client={client} />}
-          {view === 'results' && <OperationsResults client={client} />}
-          {view === 'runtime' && <OperationsRuntime client={client} />}
-          {view === 'api' && <OperationsApi client={client} />}
         </div>
       </AppShell.Main>
 
-      {settingsOpen && (
-        <SettingsModal
-          client={client}
-          initialTab={settingsInitialTab}
-          onClose={() => setSettingsOpen(false)}
-        />
-      )}
       {projectOpen && (
         <ProjectModal
           client={client}
@@ -397,7 +436,7 @@ function SessionOverview({
   onSelectAgent,
   onSwitchTask,
   onChangeTab,
-  onOpenSettingsTab,
+  onOpenModels,
   onOpenProject
 }: {
   readonly client: LensApiClient
@@ -411,7 +450,7 @@ function SessionOverview({
   readonly onSelectAgent: (agentId: string | null) => void
   readonly onSwitchTask: (projectId: string, taskId: string) => void
   readonly onChangeTab: (tab: SessionTab) => void
-  readonly onOpenSettingsTab: (tab: SettingsTab) => void
+  readonly onOpenModels: () => void
   readonly onOpenProject: (workspaceId?: string | null) => void
 }) {
   const phase = useStore(connectionStore, (state) => state.phase)
@@ -525,7 +564,7 @@ function SessionOverview({
               agents={agents}
               onSwitchAgent={onSelectAgent}
               onSwitchSession={onSwitchTask}
-              onOpenSettingsTab={onOpenSettingsTab}
+              onOpenModels={onOpenModels}
             />
           )}
           {sessionTab !== 'chat' && <SessionTabContent client={client} tab={sessionTab} sessionId={sessionId} activeAgentId={activeAgentId} />}
@@ -537,14 +576,12 @@ function SessionOverview({
 
 function SidebarFooter({
   client,
-  controlCenterOpen,
-  onOpenControlCenter,
-  onOpenSettings
+  isActive,
+  onOpenControlCenter
 }: {
   readonly client: LensApiClient
-  readonly controlCenterOpen: boolean
+  readonly isActive: boolean
   readonly onOpenControlCenter: () => void
-  readonly onOpenSettings: () => void
 }) {
   const phase = useStore(connectionStore, (state) => state.phase)
   return (
@@ -552,62 +589,71 @@ function SidebarFooter({
       <div><Cable size={15} /><span>{phaseLabel(phase)}</span></div>
       <Code title={client.identity.clientId}>{compact(client.identity.clientId, 24)}</Code>
       <Button
-        aria-expanded={controlCenterOpen}
         fullWidth
         justify="flex-start"
         leftSection={<LayoutDashboard size={16} />}
         onClick={onOpenControlCenter}
-        variant="subtle"
+        variant={isActive ? 'filled' : 'subtle'}
       >
         Control center
       </Button>
-      <Button fullWidth justify="flex-start" leftSection={<Settings2 size={16} />} onClick={onOpenSettings} variant="subtle">
-        Settings
-      </Button>
     </div>
   )
 }
 
-function ControlCenterMenu({
+/**
+ * Control Center is a full page inside the main pane, not a sidebar overlay: a
+ * "Back to session" header, then a resizable two-pane layout — section nav on the
+ * left, the selected page's content on the right. This replaced an earlier design
+ * where the section list opened as a popover on top of the sidebar's Task tree.
+ */
+function ControlCenterShell({
   activeView,
+  children,
+  onBack,
   onNavigate
 }: {
   readonly activeView: AppView
+  readonly children: ReactNode
+  readonly onBack: () => void
   readonly onNavigate: (view: AppView) => void
 }) {
   return (
-    <div className="control-center-menu" role="menu" aria-label="Control center">
-      <div className="control-center-menu__heading">
-        <SlidersHorizontal size={14} />
+    <div className="control-center">
+      <header className="control-center-header">
+        <Button leftSection={<ChevronRight size={14} className="control-center-header__back" />} onClick={onBack} variant="subtle">Back to session</Button>
         <span>Control center</span>
-      </div>
-      {NAV_ITEMS.map((item) => {
-        const Icon = item.icon
-        return (
-          <Button
-            fullWidth
-            justify="flex-start"
-            key={item.id}
-            leftSection={<Icon size={14} />}
-            onClick={() => onNavigate(item.id)}
-            role="menuitem"
-            variant={activeView === item.id ? 'filled' : 'subtle'}
-          >
-            {item.label}
-          </Button>
-        )
-      })}
+      </header>
+      <ResizableSplit className="control-center-body" initialSize={208} maxSize={288} minSize={168} storageKey="control-center-nav">
+        <nav className="control-center-nav" aria-label="Control center sections">
+          {NAV_GROUPS.map((group) => (
+            <div className="control-center-nav__group" key={group.id} role="group" aria-label={group.label}>
+              <div className="control-center-nav__group-label">{group.label}</div>
+              {group.items.map((item) => {
+                const Icon = item.icon
+                return (
+                  <UnstyledButton
+                    aria-current={activeView === item.id ? 'page' : undefined}
+                    className={activeView === item.id ? 'control-center-nav__item is-active' : 'control-center-nav__item'}
+                    key={item.id}
+                    onClick={() => onNavigate(item.id)}
+                    type="button"
+                  >
+                    <Icon size={15} /><span>{item.label}</span>
+                  </UnstyledButton>
+                )
+              })}
+            </div>
+          ))}
+        </nav>
+        <div className="control-center-content">{children}</div>
+      </ResizableSplit>
     </div>
   )
 }
 
-function ControlCenterHeader({ onBack }: { readonly onBack: () => void }) {
-  return (
-    <header className="control-center-header">
-      <Button leftSection={<ChevronRight size={14} className="control-center-header__back" />} onClick={onBack} variant="subtle">Back to session</Button>
-      <span>Control center</span>
-    </header>
-  )
+function SettingsPage({ children }: { readonly children: ReactNode }) {
+  return <div className="control-center-settings">{children}</div>
 }
 
 /**
