@@ -81,6 +81,8 @@ export const ROUTES = [
   route('PRJ-07', 'GET', '/api/v1/projects/:project_id/tasks', 'project', 'Project Tasks', 'Page Tasks owned by a Project.', { queryTemplate: { ...page, archive: 'active' } }),
   route('PRJ-08', 'POST', '/api/v1/projects/:project_id/tasks', 'project', 'Create Project Task', 'Create a Task in a specific Project.', { bodyTemplate: { title: '' } }),
   route('PRJ-09', 'GET', '/api/v1/projects/browse', 'project', 'Browse Project folders', 'Browse directories under the Executor allowed parent before creating a Project.', { queryTemplate: { path: '' } }),
+  route('PRJ-10', 'POST', '/api/v1/projects/browse/open', 'project', 'Open folder in native file manager', "Open a directory in the Executor host's native Finder/Explorer, before creating a Project.", { bodyTemplate: { path: '' } }),
+  route('PRJ-11', 'POST', '/api/v1/projects/choose-folder', 'project', 'Choose Workspace folder', "Show the Executor host's native folder-choose dialog and block until the user picks or cancels.", { bodyTemplate: {} }),
   route('WSP-01', 'GET', '/api/v1/projects/:project_id/workspaces', 'project', 'Project Workspaces', 'Page Workspaces owned by a Project.', { queryTemplate: page }),
   route('WSP-02', 'POST', '/api/v1/projects/:project_id/workspaces', 'project', 'Create Workspace', 'Create a Workspace with one or more operating-system folder paths.', { bodyTemplate: { name: '', paths: [], is_default: false, create_if_missing: false } }),
   route('WSP-03', 'GET', '/api/v1/projects/:project_id/workspaces/:workspace_id', 'project', 'Workspace detail', 'Read a Workspace and its ordered folder paths.'),

@@ -34,6 +34,20 @@ export async function consumeSse(
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
+  // `AbortController.abort()` errors the fetch's response stream, but that's
+  // a JS-level signal — it does not itself guarantee the browser tears down
+  // the underlying TCP connection immediately. `releaseLock()` alone (the
+  // only cleanup this had before) just detaches this reader; it doesn't tell
+  // the browser the connection is done. Explicitly cancelling the reader is
+  // what actually releases the per-origin HTTP/1.1 connection slot (capped at
+  // ~6 by most browsers) — without it, every failed reconnect attempt can
+  // leave one slot stuck in limbo, eventually exhausting the pool and making
+  // even a plain health check hang forever waiting for a free connection.
+  // Listening directly on the signal (rather than only reacting to
+  // `reader.read()` rejecting) cancels as soon as the abort fires, not
+  // whenever that pending read happens to settle.
+  const onAbort = (): void => { void reader.cancel().catch(() => {}) }
+  input.signal.addEventListener('abort', onAbort, { once: true })
   try {
     while (true) {
       const { value, done } = await reader.read()
@@ -52,6 +66,7 @@ export async function consumeSse(
     if (input.signal.aborted) return
     throw normalizeError(error)
   } finally {
+    input.signal.removeEventListener('abort', onAbort)
     reader.releaseLock()
   }
   if (!input.signal.aborted) {

@@ -1,10 +1,10 @@
 import { LensApiError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
-import type { ProjectBrowseResult, ProjectSummary, WorkspaceSummary } from '@lens/contracts-types'
+import type { WorkspaceSummary } from '@lens/contracts-types'
 import { ActionIcon, Alert, Badge, Button, Checkbox, Code, Group, Loader, Modal, NativeSelect, Stack, Tabs, TextInput, Textarea, Tooltip, UnstyledButton } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
-import { Check, ChevronRight, FileText, Folder, FolderPlus, FolderTree, Home, Pencil, Plus, Save, Search, Trash2, X } from 'lucide-react'
+import { Check, FileText, Folder, FolderOpen, FolderPlus, FolderTree, Home, Pencil, Plus, Save, Search, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useDirectCall } from './direct-call.js'
 import { setPreferences, usePreferences } from './local-preferences.js'
 import { EmptyState, LoadingState } from './presentation.js'
@@ -13,185 +13,6 @@ import { ResizableSplit } from './ResizableSplit.js'
 import { ErrorDetail } from './RouteRunner.js'
 
 type ProjectTab = 'browse' | 'search' | 'workspaces'
-
-export function ProjectCreateModal({
-  client,
-  onClose,
-  onCreated
-}: {
-  readonly client: LensApiClient
-  readonly onClose: () => void
-  readonly onCreated: (project: ProjectSummary) => void
-}) {
-  const compact = useMediaQuery('(max-width: 35rem)', undefined, { getInitialValueInEffect: false })
-  const queryClient = useQueryClient()
-  const [name, setName] = useState('')
-  const [currentPath, setCurrentPath] = useState('')
-  const [pathsText, setPathsText] = useState('')
-  const [createMissing, setCreateMissing] = useState(false)
-  const browseQuery = useQuery({
-    queryKey: ['project-create-browse', client.scopeKey, currentPath],
-    queryFn: async ({ signal }) => client.request<ProjectBrowseResult>({
-      route: requireProjectRoute('PRJ-09'),
-      query: currentPath.length === 0 ? {} : { path: currentPath },
-      signal
-    })
-  })
-  const browse = browseQuery.data?.data
-  const browseRelativePath = browse?.relative_path ?? ''
-  const selectedPaths = parseWorkspacePaths(pathsText)
-  const currentAbsolutePath = browse === undefined
-    ? null
-    : joinAllowedPath(browse.allowed_parent_dir, browse.relative_path)
-  const segments = browse?.relative_path === undefined || browse.relative_path.length === 0
-    ? []
-    : browse.relative_path.split('/')
-
-  const create = useMutation({
-    mutationFn: async () => client.request<ProjectSummary>({
-      route: requireProjectRoute('PRJ-02'),
-      body: {
-        name: name.trim(),
-        workspace_paths: selectedPaths,
-        create_if_missing: createMissing
-      }
-    }),
-    onSuccess: (response) => {
-      void queryClient.invalidateQueries()
-      onCreated(response.data)
-      onClose()
-    }
-  })
-
-  const addCurrentFolder = (): void => {
-    if (currentAbsolutePath === null || selectedPaths.includes(currentAbsolutePath)) return
-    setPathsText([...selectedPaths, currentAbsolutePath].join('\n'))
-  }
-
-  return (
-    <Modal
-      centered
-      classNames={{ content: compact ? 'facet-modal facet-modal--compact' : 'facet-modal', body: 'facet-modal__body' }}
-      closeButtonProps={{ 'aria-label': 'Close new Project' }}
-      fullScreen={compact}
-      onClose={onClose}
-      opened
-      size="min(94vw, 64rem)"
-      title="New Project"
-    >
-      <div className="project-create">
-        <Stack className="project-create__form" gap="sm">
-          <TextInput
-            autoFocus
-            disabled={create.isPending}
-            label="Project name"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-          <Textarea
-            description="One absolute operating-system folder path per line."
-            disabled={create.isPending}
-            label="Default Workspace folders"
-            minRows={5}
-            value={pathsText}
-            onChange={(event) => setPathsText(event.target.value)}
-          />
-          <Checkbox
-            checked={createMissing}
-            disabled={create.isPending}
-            label="Create missing folders"
-            onChange={(event) => setCreateMissing(event.currentTarget.checked)}
-          />
-          {create.error !== null && <Alert color="red">{normalizeError(create.error).message}</Alert>}
-          <Group justify="flex-end">
-            <Button disabled={create.isPending} onClick={onClose} variant="subtle">Cancel</Button>
-            <Button
-              disabled={name.trim().length === 0 || selectedPaths.length === 0}
-              leftSection={<Plus size={14} />}
-              loading={create.isPending}
-              onClick={() => create.mutate()}
-            >
-              Create Project
-            </Button>
-          </Group>
-        </Stack>
-
-        <section className="project-create__browser" aria-label="Server folders">
-          <div className="project-create__browser-header">
-            <div>
-              <strong>Server folders</strong>
-              {browse !== undefined && <Code>{browse.allowed_parent_dir}</Code>}
-            </div>
-            <Button
-              disabled={currentAbsolutePath === null || selectedPaths.includes(currentAbsolutePath)}
-              leftSection={<Check size={14} />}
-              onClick={addCurrentFolder}
-              size="compact-sm"
-              variant="light"
-            >
-              Add folder
-            </Button>
-          </div>
-          <div className="project-create__breadcrumbs">
-            <Tooltip label="Allowed parent">
-              <ActionIcon aria-label="Allowed parent" onClick={() => setCurrentPath('')} size="sm"><Home size={14} /></ActionIcon>
-            </Tooltip>
-            {segments.map((segment, index) => (
-              <span key={`${segment}:${index}`}>
-                <ChevronRight size={13} />
-                <Button
-                  onClick={() => setCurrentPath(segments.slice(0, index + 1).join('/'))}
-                  size="compact-xs"
-                  variant="subtle"
-                >
-                  {segment}
-                </Button>
-              </span>
-            ))}
-          </div>
-          {browseQuery.isPending && <LoadingState>Loading folders…</LoadingState>}
-          {browseQuery.error !== null && <ErrorDetail error={normalizeError(browseQuery.error)} />}
-          {browse !== undefined && browse.entries.length === 0 && <EmptyState>No child folders.</EmptyState>}
-          <ul className="project-create__folder-list">
-            {(browse?.entries ?? []).map((entry) => (
-              <li key={entry.name}>
-                <UnstyledButton
-                  className="project-create__folder"
-                  onClick={() => setCurrentPath(browseRelativePath.length === 0 ? entry.name : `${browseRelativePath}/${entry.name}`)}
-                  type="button"
-                >
-                  <Folder size={15} />
-                  <span>{entry.name}</span>
-                  <ChevronRight size={14} />
-                </UnstyledButton>
-              </li>
-            ))}
-          </ul>
-          {selectedPaths.length > 0 && (
-            <div className="project-create__selected">
-              <strong>Selected folders</strong>
-              {selectedPaths.map((path) => (
-                <div key={path}>
-                  <Code>{path}</Code>
-                  <Tooltip label="Remove folder">
-                    <ActionIcon
-                      aria-label={`Remove ${path}`}
-                      onClick={() => setPathsText(selectedPaths.filter((selected) => selected !== path).join('\n'))}
-                      size="sm"
-                      variant="subtle"
-                    >
-                      <X size={14} />
-                    </ActionIcon>
-                  </Tooltip>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-      </div>
-    </Modal>
-  )
-}
 
 /**
  * "Open Project" (2026-08-21) — a real file browser/search/viewer, made possible
@@ -682,12 +503,6 @@ function parseWorkspacePaths(value: string): readonly string[] {
   return [...new Set(value.split(/\r?\n/u).map((path) => path.trim()).filter((path) => path.length > 0))]
 }
 
-function joinAllowedPath(root: string, relativePath: string): string {
-  if (relativePath.length === 0) return root
-  const separator = root.includes('\\') ? '\\' : '/'
-  return `${root.replace(/[\\/]+$/u, '')}${separator}${relativePath.replaceAll('/', separator)}`
-}
-
 function requireProjectRoute(id: string) {
   const route = ROUTE_BY_ID.get(id)
   if (route === undefined) throw new Error(`Missing ${id} Route Catalog entry.`)
@@ -720,6 +535,13 @@ function BrowseTab({
   const [newFolderName, setNewFolderName] = useState('')
   const listCall = useDirectCall(client, 'structured')
   const createFolderCall = useDirectCall(client)
+  // Best-effort: opens the current folder in the Executor host's own native
+  // file manager (Finder/Explorer/xdg-open). Only meaningful when this
+  // browser and the Executor share a desktop session — on a headless/remote
+  // Executor this surfaces a real error via ErrorDetail rather than a fake
+  // success. `open_in_file_manager` defaults to no Agent Assignment (it's
+  // human-only), but a Direct Call bypasses Agent Policy/Assignment entirely.
+  const openFolderCall = useDirectCall(client)
   const roots = workspacePaths.map((path) => normalizeBrowsePath(path, isWindowsAbsolutePath(path)))
   const currentRoot = findWorkspaceRoot(currentPath, roots) ?? roots[0] ?? ''
 
@@ -728,6 +550,11 @@ function BrowseTab({
     const args: Record<string, unknown> = { pattern: '**/*', max_results: 5000 }
     args.path = path
     listCall.mutate({ capabilityId: 'glob', arguments: args, workspaceId })
+  }
+
+  const openCurrentInFileManager = (): void => {
+    if (currentPath.length === 0) return
+    openFolderCall.mutate({ capabilityId: 'open_in_file_manager', arguments: { path: currentPath }, workspaceId })
   }
 
   useEffect(() => {
@@ -813,9 +640,21 @@ function BrowseTab({
           </span>
         ))}
         {listCall.isPending && <Loader className="project-modal__crumb-spinner" size="xs" />}
+        <Tooltip label="Open this folder in the server's native file manager">
+          <ActionIcon
+            aria-label="Open in Finder/Explorer"
+            disabled={currentPath.length === 0}
+            loading={openFolderCall.isPending}
+            onClick={openCurrentInFileManager}
+            size="sm"
+          >
+            <FolderOpen size={14} />
+          </ActionIcon>
+        </Tooltip>
         <Tooltip label="New folder"><ActionIcon aria-label="New folder" disabled={currentPath.length === 0} onClick={() => setCreatingFolder((current) => !current)} size="sm"><FolderPlus size={14} /></ActionIcon></Tooltip>
         <Button leftSection={<Check size={14} />} onClick={onConfirm}>Done</Button>
       </div>
+      {openFolderCall.error !== null && <ErrorDetail error={normalizeError(openFolderCall.error)} />}
       {creatingFolder && (
         <div className="project-modal__query-row">
           <TextInput

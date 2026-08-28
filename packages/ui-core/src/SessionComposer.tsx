@@ -1,9 +1,9 @@
 import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
-import type { ConfigOptions, ProjectSummary, SessionCreateResponse, TaskSummary, WorkspaceSummary } from '@lens/contracts-types'
+import type { ConfigOptions, SessionCreateResponse, TaskSummary } from '@lens/contracts-types'
 import { connectionStore, queryKeys } from '@lens/domain'
-import { ActionIcon, Badge, Button, Group, NativeSelect, Textarea, Tooltip } from '@mantine/core'
+import { ActionIcon, Badge, Group, NativeSelect, Textarea, Tooltip } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowUp, FolderTree, Plus, ShieldCheck, X } from 'lucide-react'
+import { ArrowUp, ShieldCheck, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useStore } from 'zustand'
 import { getDraft, NEW_SESSION_DRAFT_KEY, setDraft } from './draft-store.js'
@@ -28,11 +28,18 @@ class PartialSessionError extends Error {
 /**
  * Landing / session-creation composer (Phase 2 of the redesign).
  *
- * Project, Workspace, Model and Policy preset choices come from the current
- * Project and `CORE-15`; the selected preset is submitted as
- * `SES-02.policy_preset`. The Policy page owns the named presets and their per-
- * Capability values; the composer must not substitute a Policy value such as
- * `project_write` for a preset name.
+ * Model and Policy preset choices come from the current Project and
+ * `CORE-15`; the selected preset is submitted as `SES-02.policy_preset`. The
+ * Policy page owns the named presets and their per-Capability values; the
+ * composer must not substitute a Policy value such as `project_write` for a
+ * preset name.
+ *
+ * Project and Workspace are NOT chosen here (2026-08-27) — the active Project
+ * and its default Workspace are resolved automatically by `App.tsx` (see its
+ * `useEffect` auto-selection) and passed in as plain `projectId`/`workspaceId`.
+ * Manual Project/Workspace switching and file browsing live in the sidebar's
+ * Project switcher (`SidebarProjectInfo`) instead of being duplicated on this
+ * landing screen.
  *
  * Draft persistence (2026-08-21): `message` is seeded from and written through to
  * `draft-store.ts`'s in-memory Map (fixed key `NEW_SESSION_DRAFT_KEY`, since only
@@ -56,31 +63,15 @@ class PartialSessionError extends Error {
 export function SessionComposer({
   client,
   projectId,
-  projectName,
-  projects,
   workspaceId,
-  workspaces,
-  onProjectSelected,
-  onWorkspaceSelected,
   onSessionSelected,
-  onTaskSelected,
-  onOpenModels,
-  onOpenProject,
-  onCreateProject
+  onTaskSelected
 }: {
   readonly client: LensApiClient
   readonly projectId: string | null
-  readonly projectName: string | null
-  readonly projects: readonly ProjectSummary[]
   readonly workspaceId: string | null
-  readonly workspaces: readonly WorkspaceSummary[]
-  readonly onProjectSelected: (projectId: string) => void
-  readonly onWorkspaceSelected: (workspaceId: string) => void
   readonly onSessionSelected: (projectId: string, taskId: string, sessionId: string) => void
   readonly onTaskSelected: (projectId: string, taskId: string) => void
-  readonly onOpenModels: () => void
-  readonly onOpenProject: () => void
-  readonly onCreateProject: () => void
 }) {
   const phase = useStore(connectionStore, (state) => state.phase)
   const queryClient = useQueryClient()
@@ -107,11 +98,25 @@ export function SessionComposer({
     ?? null
   const policyPreset = selectedPolicyPreset ?? defaultPolicyPreset
 
+  const providerModels = useMemo(() => {
+    const models = configOptions?.models ?? []
+    const byProvider = new Map<string, string[]>()
+    for (const model of models) {
+      const separator = model.model_reference.indexOf('/')
+      if (separator < 0) continue
+      const providerId = model.model_reference.slice(0, separator)
+      const existing = byProvider.get(providerId)
+      if (existing === undefined) byProvider.set(providerId, [model.model_reference])
+      else existing.push(model.model_reference)
+    }
+    return byProvider
+  }, [configOptions])
+
   const topCommands = useMemo<readonly SlashTopCommandConfig[]>(() => [
     { id: 'model', label: '/model', description: 'Choose the model for this new task' },
-    { id: 'provider', label: '/provider', description: 'Open Models to connect a provider', action: onOpenModels },
+    { id: 'provider', label: '/provider', description: 'Choose a configured provider' },
     { id: 'task', label: '/task', description: 'Switch to an existing task' }
-  ], [onOpenModels])
+  ], [])
 
   const categories = useMemo<readonly SlashCategoryConfig[]>(() => [
     {
@@ -125,6 +130,19 @@ export function SessionComposer({
       onPick: (item) => setSelectedModel(item.id)
     },
     {
+      id: 'provider',
+      label: 'Choose a provider',
+      items: Array.from(providerModels.entries()).map(([providerId, references]) => ({
+        id: providerId,
+        label: providerId,
+        description: references.length === 1 ? references[0] : `${references.length} models`
+      })),
+      onPick: (item) => {
+        const references = providerModels.get(item.id)
+        if (references !== undefined && references[0] !== undefined) setSelectedModel(references[0])
+      }
+    },
+    {
       id: 'task',
       label: 'Switch to a task',
       items: (taskListQuery.data?.data.items ?? []).map((task) => ({ id: task.task_id, label: task.title })),
@@ -133,7 +151,7 @@ export function SessionComposer({
         if (task !== undefined) onTaskSelected(task.project_id, task.task_id)
       }
     }
-  ], [configOptionsQuery.data, taskListQuery.data, onTaskSelected])
+  ], [configOptionsQuery.data, providerModels, taskListQuery.data, onTaskSelected])
 
   const slash = useSlashCommand({ message, setMessage, topCommands, categories })
 
@@ -213,47 +231,6 @@ export function SessionComposer({
       <div className="session-landing__mark">LF</div>
       <h1>New task</h1>
       <div className="composer-pills-row">
-        <label className="composer-scope-control">
-          <span>Project</span>
-          <NativeSelect
-            aria-label="Project"
-            disabled={create.isPending || projects.length === 0}
-            leftSection={<FolderTree size={14} />}
-            value={projectId ?? ''}
-            onChange={(event) => {
-              if (event.target.value.length > 0) onProjectSelected(event.target.value)
-            }}
-          >
-            {projects.length === 0 && <option value="">No Projects available</option>}
-            {projects.map((project) => <option key={project.project_id} value={project.project_id}>{project.name}</option>)}
-          </NativeSelect>
-        </label>
-        <label className="composer-scope-control">
-          <span>Workspace</span>
-          <NativeSelect
-            aria-label="Workspace"
-            disabled={create.isPending || projectId === null || workspaces.length === 0}
-            value={workspaceId ?? ''}
-            onChange={(event) => {
-              if (event.target.value.length > 0) onWorkspaceSelected(event.target.value)
-            }}
-          >
-            {workspaces.length === 0 && <option value="">No Workspaces available</option>}
-            {workspaces.map((workspace) => (
-              <option key={workspace.workspace_id} value={workspace.workspace_id}>
-                {workspace.name}{workspace.is_default ? ' (default)' : ''}
-              </option>
-            ))}
-          </NativeSelect>
-        </label>
-        <Button
-          leftSection={projects.length === 0 ? <Plus size={14} /> : <FolderTree size={14} />}
-          onClick={projects.length === 0 ? onCreateProject : onOpenProject}
-          title={projects.length === 0 ? 'Create a Project' : `Browse files and manage Workspaces for ${projectName ?? 'the active Project'}`}
-          variant="light"
-        >
-          {projects.length === 0 ? 'New Project' : 'Files'}
-        </Button>
         <NativeSelect
           aria-label="Policy preset"
           disabled={configOptionsQuery.isPending || policyPresets.length === 0}

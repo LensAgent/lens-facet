@@ -79,15 +79,13 @@ export function ChatView({
   agentId,
   agents,
   onSwitchAgent,
-  onSwitchSession,
-  onOpenModels
+  onSwitchSession
 }: {
   readonly client: LensApiClient
   readonly agentId: string
   readonly agents: readonly AgentSummary[]
   readonly onSwitchAgent: (agentId: string) => void
   readonly onSwitchSession: (projectId: string, taskId: string) => void
-  readonly onOpenModels: () => void
 }) {
   const phase = useStore(connectionStore, (state) => state.phase)
   const queryClient = useQueryClient()
@@ -240,10 +238,9 @@ export function ChatView({
 
   const topCommands = useMemo<readonly SlashTopCommandConfig[]>(() => [
     { id: 'agent', label: '/agent', description: 'Switch which Agent/Subagent you are talking to' },
-    { id: 'provider', label: '/provider', description: 'Open Models to connect a provider', action: onOpenModels },
     { id: 'task', label: '/task', description: 'Switch to a different task' },
     { id: 'compact', label: '/compact', description: 'Summarize older messages to free up context', action: () => compact.mutate() }
-  ], [onOpenModels, compact])
+  ], [compact])
 
   const categories = useMemo<readonly SlashCategoryConfig[]>(() => [
     {
