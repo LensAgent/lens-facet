@@ -29,6 +29,8 @@ import { Disclosure, EmptyState, LoadingState } from './presentation.js'
 import { runFailurePresentation } from './run-failure.js'
 import { latestRun } from './run-history.js'
 import { ErrorDetail } from './RouteRunner.js'
+import { PolicyModeControl } from './PolicyModeControl.js'
+import { agentPolicyPatchBody, policyModeItems } from './policy-mode.js'
 import { slashMenuBlocksSubmit, useSlashCommand, type SlashCategoryConfig, type SlashTopCommandConfig } from './slash-command.js'
 import { SlashMenu } from './SlashMenu.js'
 import { useTaskList } from './task-list.js'
@@ -64,6 +66,9 @@ export type CallActionRoute = 'CALL-06' | 'CALL-07'
  * 2026-08-22 — see design doc §6.18 on the real "Task" vs. "Session" naming
  * collision this sitewide wording change is meant to resolve) switches to a
  * different Task.
+ * `/mode` updates only the currently viewed, idle Agent through `CORE-25`; it
+ * submits the Agent revision and raw Policy preset name, then waits for AG-01 to
+ * confirm the persisted value before the composer can send another message.
  * `/compact` (2026-08-17) runs a manual, synchronous full Context compaction
  * (`CTX-13 POST /api/v1/agents/:agent_id/context/compact`) using the Agent's current
  * `session.context_revision` (from `AG-01`) as the CAS token; `pivot_turn_group_id` is
@@ -252,8 +257,30 @@ export function ChatView({
     onSuccess: () => void queryClient.invalidateQueries()
   })
 
+  const policyPresets = configOptionsQuery.data?.data.policy_presets ?? []
+  const currentAgent = agentQuery.data?.data.agent ?? null
+  const policyChange = useMutation({
+    mutationFn: async (policyPreset: string): Promise<AgentSummary> => {
+      if (currentAgent === null) throw new Error('The Agent has not loaded yet.')
+      const response = await client.request<AgentSummary>({
+        route: requireRoute('CORE-25'),
+        path: { agent_id: currentAgent.agent_id },
+        body: agentPolicyPatchBody(currentAgent.revision, policyPreset)
+      })
+      return response.data
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.route(identity, 'AG-01', { agent_id: agentId }, {})
+      })
+    }
+  })
+  const modeSwitchDisabled = !synced || currentAgent === null || configOptionsQuery.isPending
+    || runIsActive || policyChange.isPending
+
   const topCommands = useMemo<readonly SlashTopCommandConfig[]>(() => [
     { id: 'agent', label: '/agent', description: 'Switch which Agent/Subagent you are talking to' },
+    { id: 'mode', label: '/mode', description: 'Choose how this Agent can act' },
     { id: 'task', label: '/task', description: 'Switch to a different task' },
     { id: 'compact', label: '/compact', description: 'Summarize older messages to free up context', action: () => compact.mutate() }
   ], [compact])
@@ -268,6 +295,12 @@ export function ChatView({
       onPick: (item) => onSwitchAgent(item.id)
     },
     {
+      id: 'mode',
+      label: 'Choose a mode',
+      items: modeSwitchDisabled ? [] : policyModeItems(policyPresets),
+      onPick: (item) => policyChange.mutate(item.id)
+    },
+    {
       id: 'task',
       label: 'Switch task',
       items: (taskListQuery.data?.data.items ?? []).map((task) => ({ id: task.task_id, label: task.title })),
@@ -276,7 +309,7 @@ export function ChatView({
         if (task !== undefined) onSwitchSession(task.project_id, task.task_id)
       }
     }
-  ], [agents, agentId, onSwitchAgent, taskListQuery.data, onSwitchSession])
+  ], [agents, agentId, modeSwitchDisabled, onSwitchAgent, policyChange, policyPresets, taskListQuery.data, onSwitchSession])
 
   const slash = useSlashCommand({ message: text, setMessage: setText, topCommands, categories })
 
@@ -351,7 +384,7 @@ export function ChatView({
     contextQuery.error,
     messagesQuery.error
   )
-  const disabled = !synced || configOptionsQuery.isPending || providerCredentialMissing
+  const disabled = !synced || configOptionsQuery.isPending || providerCredentialMissing || policyChange.isPending
     || send.isPending || text.trim().length === 0 || slashMenuBlocksSubmit(slash.isOpen, slash.items.length)
   return (
     <div className="chat-view">
@@ -427,6 +460,7 @@ export function ChatView({
       {send.error !== null && <ErrorDetail error={normalizeError(send.error)} />}
       {compact.error !== null && <ErrorDetail error={normalizeError(compact.error)} />}
       {runAction.error !== null && <ErrorDetail error={normalizeError(runAction.error)} />}
+      {policyChange.error !== null && <ErrorDetail error={normalizeError(policyChange.error)} />}
       {compact.isPending && <LoadingState>Compacting context…</LoadingState>}
       {compact.isSuccess && (
         <EmptyState>
@@ -435,6 +469,15 @@ export function ChatView({
       )}
 
       <div className="composer-wrap composer-wrap--chat">
+        <div className="composer-mode-row">
+          <PolicyModeControl
+            disabled={modeSwitchDisabled}
+            pending={policyChange.isPending}
+            presets={policyPresets}
+            value={currentAgent?.policy_preset ?? null}
+            onChange={(policyPreset) => policyChange.mutate(policyPreset)}
+          />
+        </div>
         {slash.isOpen && (
           <SlashMenu
             items={slash.items}
@@ -450,7 +493,7 @@ export function ChatView({
             minRows={2}
             placeholder={synced ? 'Message Lens' : 'Waiting for connection…'}
             value={text}
-            disabled={!synced || send.isPending}
+            disabled={!synced || send.isPending || policyChange.isPending}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => {
               if (slash.onKeyDown({

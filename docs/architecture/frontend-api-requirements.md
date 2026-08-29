@@ -1783,7 +1783,7 @@ Batch Route 不是把 Snapshot 扩大为无限历史。Snapshot 仍受现有实�
 | ID | 请求和成功响应 | 前端约束 |
 |---|---|---|
 | CORE-24 | `PATCH /api/v1/tasks/:task_id`，Body `{title:string; expected_revision:Revision}`；返回 `SuccessEnvelope<TaskSummary>`。 | 只在未归档 Task 上提交，使用当前 Task revision；冲突不得覆盖本地编辑。 |
-| CORE-25 | `PATCH /api/v1/agents/:agent_id`，Body 必须包含 `expected_revision` 和至少一个 metadata 字段；返回 `SuccessEnvelope<AgentSummary>`。 | 只能在 Agent 无活动 Run 时更新 `name`、`model_reference`、`model_reasoning_effort` 或 `policy_preset`；model 和 policy 选择来自 `CORE-15`。 |
+| CORE-25 | `PATCH /api/v1/agents/:agent_id`，Body 必须包含 `expected_revision` 和至少一个 metadata 字段；返回 `SuccessEnvelope<AgentSummary>`。 | 只能在 Agent 无活动 Run 时更新 `name`、`model_reference`、`model_reasoning_effort` 或 `policy_preset`；model 和 policy 选择来自 `CORE-15`。Chat 的 Mode 快捷切换只提交当前 Agent 的 `{expected_revision, policy_preset}`，等待 `AG-01` 回读后才允许发送；不得把选择扩展到整个 Session。 |
 | CORE-26 | `GET /api/v1/agents/:agent_id/pending-messages`，Query 使用 `limit/cursor`；返回 `SuccessEnvelope<Page<PendingMessageSummary>>`。 | `pending_message_id` 的对象 revision 用于后续编辑或撤回；正文通过 `MSG-01` 读取。 |
 | CORE-27 | `PATCH /api/v1/pending-messages/:pending_message_id`，Body `{text:string; expected_revision:Revision}`；返回 `SuccessEnvelope<{pending_revision;pending_message;message}>`。 | 只允许 `origin:user`，同时提交 PendingMessage object revision。 |
 | CORE-28 | `DELETE /api/v1/pending-messages/:pending_message_id?expected_revision=...`；返回 `SuccessEnvelope<{ok:true;pending_revision:Revision}>`。 | 仅显式用户操作；不自动重试。 |
@@ -1935,6 +1935,7 @@ interface UpdaterPort {
 - [ ] Dashboard 通过只读 Runtime Diagnostics 显示运行摘要，不暴露日志、Prompt、路径或 secret。
 - [ ] 首屏先显示 Project 和 Active Workspace，再显示 Task -> Session，且不把 Workspace 或 Agent 变成树节点；Session 只显示 Chat、Activity、Context 和 Agents；Activity 能筛选 Message、Run 和 Call；Settings 能进入 General、Models、Runtime Roles、Policy、Tools、MCP 和 LSP；Diagnostics 能进入 Overview、Runtime、Logs 和 APIs；移动宽度为单列且焦点顺序稳定。
 - [ ] `CORE-15` 显示模型凭据可用性但不泄露密钥；凭据缺失时创建和发送操作被阻止并能打开 Models；失败 Run 只对合同允许的错误提供显式 Retry。
+- [ ] New Task 和 Chat 都提供 Plan/Execute 与 `/mode`；Plan 优先映射 `Plan`、回退 `Read`，Execute 优先映射 `Execute`、回退 `Write`；自定义 preset 可选且原名提交；Chat 仅在当前 Agent 空闲时使用 CORE-25 revision CAS 更新，并在回读完成前禁止发送。
 - [ ] 切换 Project 会清除旧 Project 的 Snapshot、revision 和 Query cache，并使用新 Project 重新执行 SSE -> Snapshot 握手；未激活 Project 不读取其 Task 下的 Session。
 - [ ] New Session、Direct Call、Browse、Search、Read 和 New Folder 都提交或显示有效 `workspace_id`；既有 Session 显示 Root Agent 实际绑定的 Workspace。
 - [ ] Runtime 页的 `MAINT-01` 显示 registered 状态，要求显式 `{confirm:true}`，禁用自动重试，并呈现成功、并发跳过或错误结果。

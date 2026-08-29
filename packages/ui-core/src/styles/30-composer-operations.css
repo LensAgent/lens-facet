@@ -22,6 +22,31 @@
   gap: var(--space-sm);
 }
 
+.composer-mode-row {
+  display: flex;
+  align-items: center;
+  min-height: 2rem;
+  margin-bottom: var(--space-xs);
+}
+
+.policy-mode-control {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  max-width: 100%;
+}
+
+.policy-mode-control__quick,
+.policy-mode-control__fallback {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.policy-mode-control__quick label,
+.policy-mode-control__more {
+  white-space: nowrap;
+}
+
 .slash-menu {
   position: absolute;
   left: 0;

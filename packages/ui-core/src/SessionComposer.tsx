@@ -1,13 +1,15 @@
 import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
 import type { ConfigOptions, SessionCreateResponse, TaskSummary } from '@lens/contracts-types'
 import { connectionStore, queryKeys } from '@lens/domain'
-import { ActionIcon, Alert, Badge, Button, Group, NativeSelect, Textarea, Tooltip } from '@mantine/core'
+import { ActionIcon, Alert, Badge, Button, Group, Textarea, Tooltip } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowUp, CircleAlert, Settings, ShieldCheck, X } from 'lucide-react'
+import { ArrowUp, CircleAlert, Settings, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useStore } from 'zustand'
 import { getDraft, NEW_SESSION_DRAFT_KEY, setDraft } from './draft-store.js'
 import { shouldSubmitOnEnter, usePreferences } from './local-preferences.js'
+import { PolicyModeControl } from './PolicyModeControl.js'
+import { policyModeItems } from './policy-mode.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { slashMenuBlocksSubmit, useSlashCommand, type SlashCategoryConfig, type SlashTopCommandConfig } from './slash-command.js'
 import { SlashMenu } from './SlashMenu.js'
@@ -52,7 +54,9 @@ class PartialSessionError extends Error {
  * "/" command menu (2026-08-17): `/model` picks the model for the Agent about to be
  * created (from `CORE-15` `ConfigOptions.models` — the real, connected backend's
  * catalog, not a hardcoded list). `/provider` is a pure navigation shortcut to
- * Settings → Models (no new backend behavior). `/task` (renamed from `/session`
+ * Settings → Models (no new backend behavior). `/mode` maps the product-facing
+ * Plan/Execute choices to the raw Policy preset names returned by `CORE-15`.
+ * `/task` (renamed from `/session`
  * 2026-08-22 to match the sitewide "Session" → "Task" wording change) switches to
  * an existing task instead of creating a new one. There is deliberately no
  * `/agent` here — a new task has no Agent yet; that command only exists in
@@ -116,6 +120,7 @@ export function SessionComposer({
 
   const topCommands = useMemo<readonly SlashTopCommandConfig[]>(() => [
     { id: 'model', label: '/model', description: 'Choose the model for this new task' },
+    { id: 'mode', label: '/mode', description: 'Choose how this task can act' },
     { id: 'provider', label: '/provider', description: 'Choose a configured provider' },
     { id: 'task', label: '/task', description: 'Switch to an existing task' }
   ], [])
@@ -130,6 +135,12 @@ export function SessionComposer({
         description: option.context_window_tokens === null ? undefined : `${option.context_window_tokens.toLocaleString()} tokens`
       })),
       onPick: (item) => setSelectedModel(item.id)
+    },
+    {
+      id: 'mode',
+      label: 'Choose a mode',
+      items: policyModeItems(policyPresets),
+      onPick: (item) => setSelectedPolicyPreset(item.id)
     },
     {
       id: 'provider',
@@ -153,7 +164,7 @@ export function SessionComposer({
         if (task !== undefined) onTaskSelected(task.project_id, task.task_id)
       }
     }
-  ], [configOptionsQuery.data, providerModels, taskListQuery.data, onTaskSelected])
+  ], [configOptionsQuery.data, policyPresets, providerModels, taskListQuery.data, onTaskSelected])
 
   const slash = useSlashCommand({ message, setMessage, topCommands, categories })
 
@@ -227,16 +238,12 @@ export function SessionComposer({
       <div className="session-landing__mark">LF</div>
       <h1>New task</h1>
       <div className="composer-pills-row">
-        <NativeSelect
-          aria-label="Policy preset"
-          disabled={configOptionsQuery.isPending || policyPresets.length === 0}
-          leftSection={<ShieldCheck size={14} />}
-          value={policyPreset ?? ''}
-          onChange={(event) => setSelectedPolicyPreset(event.target.value.length > 0 ? event.target.value : null)}
-        >
-          {policyPresets.length === 0 && <option value="">No policy presets available</option>}
-          {policyPresets.map((preset) => <option key={preset.name} value={preset.name}>{preset.name}</option>)}
-        </NativeSelect>
+        <PolicyModeControl
+          disabled={configOptionsQuery.isPending || create.isPending}
+          presets={policyPresets}
+          value={policyPreset}
+          onChange={setSelectedPolicyPreset}
+        />
       </div>
       {selectedModel !== null && (
         <Group gap="xs">

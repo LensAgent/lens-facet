@@ -28,6 +28,10 @@ Policy 页面选择一个 `policyPresets` 预设，按普通 Capability 行编�
 
 New Task 页面使用左侧当前 Project 和 Workspace，通过 `CORE-15` 读取同一组命名 Policy preset，并把 Workspace ID、preset 名称和首条用户消息分别提交到 `SES-02.workspace_id`、`SES-02.policy_preset` 和 `SES-02.initial_message`。创建后不得再通过 `AG-02` 重复发送首条消息。Policy value 不是可直接提交的 preset 名称。
 
+New Task 和 Chat 的 Mode 控件把 `Plan` 映射到 `Plan` preset；缺少该名称时映射到 `Read`。它把 `Execute` 映射到 `Execute` preset；缺少该名称时映射到 `Write`。名称匹配不区分大小写，但请求必须保留 `CORE-15` 返回的原始名称。其他 preset 放在 More 菜单和 `/mode` 命令中；若两组别名都不存在，控件显示完整 preset 下拉框，不伪造 Plan 或 Execute。当前 Core 配置下，Plan/Read 允许读取、搜索和更新规划元数据，但不提供 Workspace 文件写入或终端执行能力；最终权限仍由对应 preset 定义决定。
+
+New Task 的选择只进入 `SES-02.policy_preset`。既有 Chat 只更新当前 Agent，并通过 `CORE-25` 提交 `{expected_revision, policy_preset}`；Agent 有活动 Run 时不能切换。切换请求完成并由 `AG-01` 回读前，Mode 控件和消息发送保持禁用。前端不进行 optimistic update，也不新增 Session 级 mode 或 Core mode 实体。
+
 `CORE-15.models[].credential_status` 是 Provider 可用性的唯一前端信号。值为 `missing` 时，New Task 和 Chat 禁止创建新模型工作并提供 Models 入口。失败 Run 只在错误为 `MODEL_STREAM_FAILED`、`PROVIDER_CREDENTIAL_MISSING` 或 `COMPACTION_FAILED` 时显示 Retry；ID、revision、模型引用和错误码默认放在 Technical details。
 
 New Project 默认打开可见表单和 PRJ-09 服务端目录浏览器，支持多个绝对路径和创建缺失目录。PRJ-11 原生目录选择器保留为辅助按钮；取消后显示 `No folder selected.`。Project 树的 Workspace 动作打开完整 Workspace 管理器，而不是直接弹出原生目录选择器。

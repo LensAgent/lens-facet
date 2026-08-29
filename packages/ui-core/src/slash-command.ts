@@ -56,6 +56,18 @@ export function slashMenuBlocksSubmit(isOpen: boolean, itemCount: number): boole
   return isOpen && itemCount > 0
 }
 
+export function filterTopCommands(
+  commands: readonly SlashTopCommandConfig[],
+  needle: string
+): readonly SlashTopCommandConfig[] {
+  const normalizedNeedle = needle.toLowerCase()
+  return commands
+    .map((command, index) => ({ command, index, rank: commandMatchRank(command, normalizedNeedle) }))
+    .filter((entry) => entry.rank < 3)
+    .sort((left, right) => left.rank - right.rank || left.index - right.index)
+    .map((entry) => entry.command)
+}
+
 /**
  * "/" command menu state machine, shared by `SessionComposer.tsx` (new session) and
  * `ChatView.tsx` (existing session), per the user's request to add an opencode-style
@@ -102,8 +114,7 @@ export function useSlashCommand({
   const items = useMemo<readonly SlashMenuItem[]>(() => {
     if (stage === 'top') {
       const needle = message.slice(1).toLowerCase()
-      return topCommands
-        .filter((command) => command.id.toLowerCase().includes(needle) || command.label.toLowerCase().includes(needle))
+      return filterTopCommands(topCommands, needle)
         .map((command) => ({ id: command.id, label: command.label, description: command.description }))
     }
     if (category !== null) {
@@ -179,4 +190,13 @@ export function useSlashCommand({
     onKeyDown,
     close
   }
+}
+
+function commandMatchRank(command: SlashTopCommandConfig, needle: string): number {
+  const id = command.id.toLowerCase()
+  const label = command.label.toLowerCase().replace(/^\//u, '')
+  if (id === needle || label === needle) return 0
+  if (id.startsWith(needle) || label.startsWith(needle)) return 1
+  if (id.includes(needle) || label.includes(needle)) return 2
+  return 3
 }

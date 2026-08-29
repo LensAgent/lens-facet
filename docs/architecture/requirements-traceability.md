@@ -23,6 +23,7 @@
 | UI-04 | 侧栏固定为 Project 选择、Workspace 选择和 Project 范围的 Task -> Session 树；Workspace 管理从 Project 动作打开，不成为树层级 | 已联调 | `TaskTree.tsx`、`App.tsx`、`ProjectModal.tsx` | `app-navigation.test.ts`、浏览器矩阵 |
 | CFG-UI-01 | Config 页面保留 JSONC 注释；语义无变化时不发送 CFG-03 | 已实现 | `config-editor.ts`、`SettingsAgents.tsx`、`SettingsModels.tsx`、`SettingsPolicy.tsx`、`SettingsIntegrations.tsx` | `config-editor.test.ts` |
 | MODEL-UI-01 | 新 Task 与 Chat 在模型凭据缺失时阻止新工作，显示可执行说明并打开 Models；旧 `MODEL_STREAM_FAILED` 可结合 `CORE-15` 映射为凭据问题 | 已联调 | `SessionComposer.tsx`、`ChatView.tsx`、`run-failure.ts` | `run-failure.test.ts`；Core model credential/retry tests；真实 Retry 完成 |
+| MODE-UI-01 | New Task 与 Chat 可快速切换 Plan/Execute；Chat 只更新当前空闲 Agent，切换期间禁止发送；自定义 preset 保留在 More 和 `/mode` | 已实现 | `PolicyModeControl.tsx`、`policy-mode.ts`、`SessionComposer.tsx`、`ChatView.tsx` | `policy-mode.test.ts`；typecheck、lint、build；桌面/390px 浏览器矩阵 |
 | SES-REC-01 | SES-02 响应不确定时，使用原 Idempotency-Key 和完全相同正文恢复，不创建第二个 Session | 已实现 | `session-create.ts`、`SessionComposer.tsx`、`SessionRecoveryNotice.tsx` | `session-create.test.ts`；Core Session replay tests |
 | A11Y-01 | Session tab 与 tabpanel 使用稳定的双向关联 | 已实现 | `SessionSidePanel.tsx`、`SessionOverview.tsx` | `session-tabs.test.ts` |
 | CALL-UI-01 | Call answer 草稿和展开状态跨标签保留，成功或终态后清除 | 已实现 | `call-ui-state.ts`、`CallDisclosure.tsx`、`CallUserPrompt.tsx` | `call-ui-state.test.ts`、`call-user-prompt.test.ts` |
