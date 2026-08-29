@@ -8,10 +8,13 @@ import type {
   ResultDocument,
   WorkspaceSummary
 } from '@lens/contracts-types'
+import { connectionStore, queryKeys } from '@lens/domain'
 import { Button, NativeSelect, Textarea } from '@mantine/core'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Check, Download, Play, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Download, Play } from 'lucide-react'
+import { useState } from 'react'
+import { useStore } from 'zustand'
+import { CallUserPrompt } from './CallUserPrompt.js'
 import { Disclosure, EmptyState, LoadingState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { ResizableSplit } from './ResizableSplit.js'
@@ -50,7 +53,6 @@ export function OperationsCalls({
   const [source, setSource] = useState<SourceFilter>('ALL')
   const [state, setState] = useState<CallFilter>('ALL')
   const [selectedCallId, setSelectedCallId] = useState<string | null>(null)
-  const [answerText, setAnswerText] = useState('{}')
   const [batchText, setBatchText] = useState('')
 
   const filter = {
@@ -61,10 +63,6 @@ export function OperationsCalls({
   const callsQuery = useOperationQuery<Page<CallSummary>>(client, 'CALL-01', {}, filter)
   const calls = callsQuery.data?.data.items ?? []
   const activeId = calls.some((call) => call.call_id === selectedCallId) ? selectedCallId : (calls[0]?.call_id ?? null)
-
-  useEffect(() => {
-    setAnswerText('{}')
-  }, [activeId])
 
   const detailQuery = useOperationQuery<CallDetail>(client, 'CALL-03', { call_id: activeId ?? '' }, {}, activeId !== null)
   const detail = detailQuery.data?.data ?? null
@@ -87,16 +85,6 @@ export function OperationsCalls({
     },
     onSuccess: () => void queryClient.invalidateQueries()
   })
-
-  let parsedAnswer: Record<string, unknown> | null = null
-  let answerError: string | null = null
-  try {
-    const value: unknown = JSON.parse(answerText)
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new TypeError('The answer must be an object.')
-    parsedAnswer = value as Record<string, unknown>
-  } catch (error) {
-    answerError = error instanceof Error ? error.message : 'Invalid JSON.'
-  }
 
   return (
     <ResizableSplit className="operations-panel operations-panel--split" initialSize={336} maxSize={544} minSize={288} storageKey="operations-calls">
@@ -152,40 +140,22 @@ export function OperationsCalls({
               )}
 
               <div className="action-row">
-                {summary?.state === 'WAITING' && summary.wait_reason === 'policy_review' && (
-                  <>
-                    <Button variant="filled" disabled={action.isPending} onClick={() => action.mutate({ routeId: 'CALL-04', body: { expected_revision: summary.revision } })}>
-                      <Check size={15} /> Approve
-                    </Button>
-                    <Button color="red" variant="light" disabled={action.isPending} onClick={() => action.mutate({ routeId: 'CALL-05', body: { expected_revision: summary.revision } })}>
-                      <X size={15} /> Reject
-                    </Button>
-                  </>
-                )}
-                {summary !== null && summary.state !== 'TERMINAL' && (
+                {summary !== null && summary.state !== 'TERMINAL' && summary.wait_reason === null && (
                   <Button variant="default" disabled={action.isPending} onClick={() => action.mutate({ routeId: 'CALL-06', body: { expected_revision: summary.revision } })}>
                     Cancel
                   </Button>
                 )}
               </div>
 
+              {summary?.state === 'WAITING' && summary.wait_reason === 'policy_review' && (
+                <p className="settings-note">Automatic policy review is in progress.</p>
+              )}
               {summary?.state === 'WAITING' && summary.wait_reason === 'user_input' && (
-                <form className="inline-form" onSubmit={(event) => {
-                  event.preventDefault()
-                  if (parsedAnswer === null) return
-                  action.mutate({ routeId: 'CALL-07', body: { expected_revision: summary.revision, answer: parsedAnswer } })
-                }}>
-                  <label>
-                    <span>Structured answer</span>
-                    <Textarea onChange={(event) => setAnswerText(event.target.value)} spellCheck={false} value={answerText} />
-                  </label>
-                  {answerError !== null && <p className="settings-note">{answerError}</p>}
-                  <div className="action-row">
-                    <Button variant="filled" disabled={answerError !== null || action.isPending || parsedAnswer === null} type="submit">
-                      Submit answer
-                    </Button>
-                  </div>
-                </form>
+                <CallUserPrompt
+                  actionPending={action.isPending}
+                  prompt={detail?.user_prompt ?? summary.user_prompt}
+                  onAnswer={(answer) => action.mutate({ routeId: 'CALL-07', body: { expected_revision: summary.revision, answer } })}
+                />
               )}
 
               {action.error !== null && <ErrorDetail error={normalizeError(action.error)} />}
@@ -246,7 +216,14 @@ export function OperationsCalls({
 }
 
 function CallBatch({ client, ids }: { readonly client: LensApiClient; readonly ids: readonly string[] }) {
-  const query = useOperationQuery<BatchReadResponse<CallDetail>>(client, 'CORE-08', {}, { call_ids: ids }, true)
+  const phase = useStore(connectionStore, (state) => state.phase)
+  const route = requireRoute('CORE-08')
+  const query = useQuery({
+    queryKey: queryKeys.route(client.scopeKey, 'CORE-08', {}, { call_ids: ids }),
+    queryFn: async ({ signal }) => client.request<BatchReadResponse<CallDetail>>({ route, body: { call_ids: ids }, signal }),
+    enabled: phase === 'synced' && ids.length > 0,
+    meta: { readRoute: route.path }
+  })
   return (
     <QueryCard query={query} subtitle={`${ids.length} requested`} title="CORE-08 response">
       {(value) => (

@@ -1,7 +1,7 @@
 export const CONTRACT_METADATA = Object.freeze({
   source_repository: 'LensAgent/lens-core',
-  source_commit: '89899a63083700f84f5b6e3fba2dc1a496f09bc8',
-  generated_at: '2026-08-25T11:26:00Z',
+  source_commit: '5930fd25ccde47a55de3362f123bd5f05a514527',
+  generated_at: '2026-08-30T00:00:00Z',
   contract_version: 'frontend-http-v1',
   explicit_route_count: 117,
   required_route_count: 1,
@@ -580,17 +580,20 @@ export interface ChangedEntityRef {
 export interface CallSummary extends WireRecord {
   readonly call_id: Id
   readonly source: 'llm' | 'user'
+  readonly session_id: Id | null
   readonly workspace_id: Id | null
   readonly step_id: Id | null
   readonly attempt_id: Id | null
   readonly requested_capability: string
   readonly capability_id: Id | null
-  readonly policy_value: 'read_only' | 'project_write' | 'external' | 'ask' | 'auto_approve' | null
-  readonly effect_scope: 'read_only' | 'project_write' | 'external' | 'full' | null
+  readonly policy_value: 'read_only' | 'workspace_write' | 'external' | 'ask' | 'auto_approve' | 'full_access' | null
+  readonly effect_scope: 'read_only' | 'workspace_write' | 'external' | 'full' | null
   readonly parent_call_id: Id | null
   readonly state: 'WAITING' | 'QUEUED' | 'RUNNING' | 'TERMINAL'
   readonly wait_reason: 'user_input' | 'policy_review' | null
   readonly legacy_state: 'WAITING_REVIEW' | 'WAITING_USER' | 'QUEUED' | 'EXECUTING' | 'COMPLETED' | 'YIELDED'
+  readonly auto_review_passed: boolean | null
+  readonly user_prompt: unknown | null
   readonly outcome: 'success' | 'failed' | 'cancelled' | 'interrupted' | null
   readonly outcome_unknown: boolean
   readonly error_code: string | null
@@ -600,9 +603,27 @@ export interface CallSummary extends WireRecord {
 /** `CALL-03` response. */
 export interface CallDetail extends WireRecord {
   readonly summary: CallSummary
+  readonly provider_call_id: string | null
+  readonly parent_call_id: Id | null
   readonly arguments: Readonly<Record<string, unknown>> | null
+  readonly concurrency: Readonly<Record<string, unknown>>
+  readonly user_prompt: unknown | null
   readonly result_id: Id | null
   readonly agent_id: Id | null
+  readonly aggregate_session_id: Id | null
+}
+
+export interface UserQuestionPrompt extends WireRecord {
+  readonly version: 'user-question-v1'
+  readonly kind: 'ask_user' | 'policy_approval'
+  readonly question: string
+  readonly options?: readonly {
+    readonly label: string
+    readonly value: string
+    readonly description?: string
+  }[]
+  readonly allowFreeform: boolean
+  readonly multiSelect: boolean
 }
 
 /** `RES-01` response. */

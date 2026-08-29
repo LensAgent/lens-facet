@@ -2,9 +2,9 @@
 
 > 状态：当前后端协作需求总表
 >
-> 日期：2026-08-24
+> 日期：2026-08-30
 >
-> 当前后端基线：`lens-core@89899a63083700f84f5b6e3fba2dc1a496f09bc8`
+> 当前后端基线：`lens-core/u/tuna@5930fd25ccde47a55de3362f123bd5f05a514527`
 >
 > 适用范围：`lens-facet` WebUI、GUI、TUI 与 `lens-core` 的资源模型、HTTP、SSE、数据、权限、运行时和平台协作。
 
@@ -174,17 +174,17 @@ Project 和 Session Route 已可用。旧 Task/Agent Route 仍作为兼容适配
 | 标签页 | 内容 | 主要合同 |
 |---|---|---|
 | `Chat` | Message、流式输出、当前 Run 控制和 Composer。 | `CTX-01`、`CORE-06`、`AG-02`、`AG-03`、`AG-04` |
-| `Trace` | Run、Step、Call 的执行时间线和审批动作。 | `SES-07`、`CORE-09`、`CALL-04` 至 `CALL-07` |
+| `Trace` | Run、Step、Call 的执行时间线；自动审核只读，用户输入通过 prompt 回答。 | `SES-07`、`CORE-09`、`CALL-06`、`CALL-07` |
 | `Context` | Context Item 摘要、detail、编辑和 revision 冲突。 | `CTX-01`、`CORE-01`、`CTX-02` |
 | `Agents` | Root Agent/Subagent Tree、Capability assignment 和 Subagent 创建。 | `SES-08`、`SES-09`、`AG-05` 至 `AG-08` |
 | `Runs` | 当前 Session 的 Run 历史。 | `SES-07`、`HIST-*` |
-| `Calls` | 当前 Session 的 Call 队列、审批、回答和取消。 | `SES-07`、`CALL-03` 至 `CALL-07` |
+| `Calls` | 当前 Session 的 Call 队列、prompt 回答和取消。 | `SES-07`、`CALL-03`、`CALL-06`、`CALL-07` |
 
 左侧导航只显示 Project、Task、Session 三层。Agent/Subagent 不得出现在左侧树中。Settings 承载全局配置、Model、Capability、Integration、API Reference 和日志；Control Center 承载跨 Session 的 Dashboard、History、Results、Runtime 和低频 Route Console。后续能力可以增加标签页或设置页，但必须保持这条归属链，或者在变更合同中明确新的归属。
 
 ## 4. 已采用的后端合同覆盖
 
-当前 facet 目标 Catalog 包含 115 条已在 `lens-core` 当前工作树注册的显式 Route，以及 1 条待后端采用的 `MAINT-01`。Fastify 派生 `HEAD` 不计入业务能力。
+当前 facet 目标 Catalog 包含 117 条已在 `lens-core` 当前工作树注册的显式 Route，以及 1 条待后端采用的 `MAINT-01`。Fastify 派生 `HEAD` 不计入业务能力。
 
 | 领域 | Route 范围 | 数量 | 后端协作重点 |
 |---|---|---:|---|
@@ -386,7 +386,7 @@ SSE 不依赖 replay。`Last-Event-ID` 可以校验，但不能让客户端假�
 - [ ] Session 级事件只失效相关 Query，不触发整个 Project 的无界刷新。
 - [ ] SSE 先订阅再读取 Snapshot。断线、gap、epoch、digest 和 `snapshot_required` 会触发完整重同步。
 - [ ] 网络不确定的写请求使用持久化 Idempotency-Key，revision 冲突不会静默覆盖。
-- [ ] 所有 115 条已注册 Route 有页面入口或受控 Route Console。`MAINT-01` 有 required 状态和明确错误展示。
+- [ ] 所有 117 条已注册 Route 有页面入口或受控 Route Console。`MAINT-01` 有 required 状态和明确错误展示。
 - [ ] 后续候选需求可以通过唯一需求 ID、合同、迁移和验收进入实现，不需要修改产品资源模型。
 - [ ] 未完成真实服务、Provider、TLS、平台或性能验证的结论保持“待运行验证”。
 
@@ -394,8 +394,8 @@ SSE 不依赖 replay。`Last-Event-ID` 可以校验，但不能让客户端假�
 
 当前代码能够证明以下合同快照：
 
-- `packages/api-client/src/routes.ts` 注册 `PRJ-01..PRJ-09`、`WSP-01..WSP-05` 和 `SES-01..SES-09`。
-- `packages/contracts-types/src/index.ts` 记录 115 条显式 Route、1 条 required Route 和 107 个错误码。
+- `packages/api-client/src/routes.ts` 注册 `PRJ-01..PRJ-11`、`WSP-01..WSP-05` 和 `SES-01..SES-09`。
+- `packages/contracts-types/src/index.ts` 记录 117 条显式 Route、1 条 required Route 和 107 个错误码。
 - `packages/contracts-types/src/index.ts:40-67` 定义 Project、Workspace、ProjectDetail 和 Task 的归属字段。
 - `packages/contracts-types/src/index.ts:174-269` 定义 Session、SessionDetail、SessionSnapshot、SessionCreateResponse 和 SessionAgentCreateResponse。
 

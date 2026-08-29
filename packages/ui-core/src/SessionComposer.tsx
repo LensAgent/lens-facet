@@ -12,15 +12,15 @@ import { ErrorDetail } from './RouteRunner.js'
 import { slashMenuBlocksSubmit, useSlashCommand, type SlashCategoryConfig, type SlashTopCommandConfig } from './slash-command.js'
 import { SlashMenu } from './SlashMenu.js'
 import { useTaskList } from './task-list.js'
+import { sessionCreateBody } from './session-create.js'
 
 /**
- * Raised once `TASK-02` (Task create) has already succeeded, whether the failure that
- * follows is `SES-02` (Session and Root Agent create) or `AG-02` (send the opening
- * message). The Task (and possibly the Session) already exist at this point, so the caller still
- * navigates to it instead of leaving the user on a dead landing screen.
+ * Raised once `PRJ-08` (Task create) has succeeded but atomic `SES-02` Session
+ * creation failed. The Task already exists, so the caller navigates to it instead
+ * of leaving the user on a dead landing screen.
  */
 class PartialSessionError extends Error {
-  constructor(readonly projectId: string, readonly taskId: string, override readonly cause: unknown, readonly sessionId: string | null = null) {
+  constructor(readonly projectId: string, readonly taskId: string, override readonly cause: unknown) {
     super('The Task was created, but the Session could not be created.')
   }
 }
@@ -31,7 +31,7 @@ class PartialSessionError extends Error {
  * Model and Policy preset choices come from the current Project and
  * `CORE-15`; the selected preset is submitted as `SES-02.policy_preset`. The
  * Policy page owns the named presets and their per-Capability values; the
- * composer must not substitute a Policy value such as `project_write` for a
+ * composer must not substitute a Policy value such as `workspace_write` for a
  * preset name.
  *
  * Project and Workspace are NOT chosen here (2026-08-27) — the active Project
@@ -46,10 +46,8 @@ class PartialSessionError extends Error {
  * one "new session" composer is ever mounted at a time), so navigating to an
  * existing Task and back doesn't silently drop whatever you'd started typing here.
  *
- * The Session is created without `SES-02`'s `initial_prompt`; the typed message is
- * sent via `AG-02` immediately after Session creation, which creates a `user`
- * Message and kick the Agent — this is what actually produces an assistant reply in
- * the Phase 3 `ChatView` for the first turn.
+ * `SES-02.initial_message` atomically creates the Session, opening user Message,
+ * and PendingMessage. Facet must not repeat that message through `AG-02`.
  *
  * "/" command menu (2026-08-17): `/model` picks the model for the Agent about to be
  * created (from `CORE-15` `ConfigOptions.models` — the real, connected backend's
@@ -170,27 +168,17 @@ export function SessionComposer({
         const sessionResponse = await client.request<SessionCreateResponse>({
           route: requireRoute('SES-02'),
           path: { task_id: taskId },
-          body: {
+          body: sessionCreateBody({
             title: deriveTitle(prompt),
-            ...(selectedModel === null ? {} : { model_reference: selectedModel }),
-            ...(policyPreset === null ? {} : { policy_preset: policyPreset }),
-            workspace_id: workspaceId
-          }
+            initialMessage: prompt,
+            modelReference: selectedModel,
+            policyPreset,
+            workspaceId
+          })
         })
         const sessionId = sessionResponse.data.session.session_id
-        try {
-          await client.request({
-            route: requireRoute('AG-02'),
-            path: { agent_id: sessionResponse.data.agent.agent_id },
-            body: { text: prompt },
-            idempotencyKey: crypto.randomUUID()
-          })
-        } catch (error) {
-          throw new PartialSessionError(projectId, taskId, error, sessionId)
-        }
         return { projectId, taskId, sessionId }
       } catch (error) {
-        if (error instanceof PartialSessionError) throw error
         throw new PartialSessionError(projectId, taskId, error)
       }
     },
@@ -204,8 +192,7 @@ export function SessionComposer({
     onError: (error) => {
       if (error instanceof PartialSessionError) {
         void queryClient.invalidateQueries()
-        if (error.sessionId === null) onTaskSelected(error.projectId, error.taskId)
-        else onSessionSelected(error.projectId, error.taskId, error.sessionId)
+        onTaskSelected(error.projectId, error.taskId)
       }
     }
   })

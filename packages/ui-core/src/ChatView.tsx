@@ -17,7 +17,7 @@ import {
 import { connectionStore, queryKeys, streamBufferStore, type StreamBufferSnapshot } from '@lens/domain'
 import { ActionIcon, Badge, Button, Code, Loader, Textarea, Tooltip } from '@mantine/core'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowUp, Ban, Check, CircleAlert, RotateCcw, Wrench, X } from 'lucide-react'
+import { ArrowUp, Ban, CircleAlert, RotateCcw, Wrench } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type UIEvent } from 'react'
 import { useStore } from 'zustand'
 import { batchMessageIds, CHAT_CONTEXT_PAGE_SIZE, orderContextPagesAscending } from './chat-history.js'
@@ -30,8 +30,9 @@ import { ErrorDetail } from './RouteRunner.js'
 import { slashMenuBlocksSubmit, useSlashCommand, type SlashCategoryConfig, type SlashTopCommandConfig } from './slash-command.js'
 import { SlashMenu } from './SlashMenu.js'
 import { useTaskList } from './task-list.js'
+import { CallUserPrompt } from './CallUserPrompt.js'
 
-export type CallActionRoute = 'CALL-04' | 'CALL-05' | 'CALL-06' | 'CALL-07'
+export type CallActionRoute = 'CALL-06' | 'CALL-07'
 
 /**
  * Chat / session runtime view (Phase 3 of the redesign).
@@ -511,8 +512,6 @@ export function CallTimelineItem({
   readonly call: CallSummary
   readonly onAction: (routeId: CallActionRoute, body: Readonly<Record<string, unknown>>) => void
 }) {
-  const [answer, setAnswer] = useState('{}')
-  const parsedAnswer = parseStructuredAnswer(answer)
   const waitingForReview = call.state === 'WAITING' && call.wait_reason === 'policy_review'
   const waitingForUser = call.state === 'WAITING' && call.wait_reason === 'user_input'
   const terminal = call.state === 'TERMINAL'
@@ -531,29 +530,19 @@ export function CallTimelineItem({
         <Code title={call.call_id}>{compactId(call.call_id)}</Code>
       </header>
       <p className="call-timeline-item__summary">
-        {waitingForReview ? 'This action is waiting for your approval.' : waitingForUser ? 'This action is waiting for a structured answer.' : `${call.source === 'llm' ? 'Agent' : 'User'} call · ${outcomeLabel}`}
+        {waitingForReview ? 'Automatic policy review is in progress.' : waitingForUser ? 'This action is waiting for your answer.' : `${call.source === 'llm' ? 'Agent' : 'User'} call · ${outcomeLabel}`}
       </p>
       <dl className="call-timeline-item__facts">
         <div><dt>Policy</dt><dd>{call.policy_value ?? '—'}</dd></div>
         <div><dt>Effect</dt><dd>{call.effect_scope ?? '—'}</dd></div>
         <div><dt>Revision</dt><dd>{call.revision}</dd></div>
       </dl>
-      {waitingForReview && (
-        <div className="action-row">
-          <Button disabled={actionPending} leftSection={<Check size={14} />} onClick={() => onAction('CALL-04', { expected_revision: call.revision })}>Approve</Button>
-          <Button color="red" disabled={actionPending} leftSection={<X size={14} />} onClick={() => onAction('CALL-05', { expected_revision: call.revision })} variant="light">Reject</Button>
-        </div>
-      )}
       {waitingForUser && (
-        <form className="call-timeline-item__answer" onSubmit={(event) => {
-          event.preventDefault()
-          if (parsedAnswer === null) return
-          onAction('CALL-07', { expected_revision: call.revision, answer: parsedAnswer })
-        }}>
-          <Textarea label="Structured answer" onChange={(event) => setAnswer(event.target.value)} spellCheck={false} value={answer} />
-          {parsedAnswer === null && <p className="settings-note">Enter a JSON object.</p>}
-          <Button disabled={actionPending || parsedAnswer === null} leftSection={<Check size={14} />} type="submit">Submit answer</Button>
-        </form>
+        <CallUserPrompt
+          actionPending={actionPending}
+          prompt={call.user_prompt}
+          onAnswer={(answer) => onAction('CALL-07', { expected_revision: call.revision, answer })}
+        />
       )}
       {!terminal && !waitingForReview && !waitingForUser && (
         <Button color="red" disabled={actionPending} leftSection={<Ban size={14} />} onClick={() => onAction('CALL-06', { expected_revision: call.revision })} variant="subtle">Cancel call</Button>
@@ -565,16 +554,6 @@ export function CallTimelineItem({
       </Disclosure>
     </article>
   )
-}
-
-function parseStructuredAnswer(value: string): Readonly<Record<string, unknown>> | null {
-  try {
-    const parsed: unknown = JSON.parse(value)
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null
-    return parsed as Readonly<Record<string, unknown>>
-  } catch {
-    return null
-  }
 }
 
 function useStreamBuffer(key: string | null): StreamBufferSnapshot | null {

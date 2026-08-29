@@ -3602,6 +3602,12 @@ body.is-resizing-panel-vertical * {
   margin-top: var(--space-sm);
 }
 
+.call-user-prompt__options {
+  display: grid;
+  gap: var(--space-xs);
+  margin-top: var(--space-xs);
+}
+
 .call-timeline-item__error {
   display: flex;
   align-items: center;
@@ -5541,6 +5547,27 @@ body.is-resizing-panel-vertical * {
     height: 100dvh;
   }
 
+  .control-center-content,
+  .control-center-settings,
+  .settings-section,
+  .settings-models-page,
+  .settings-page-header,
+  .settings-model-layout,
+  .settings-model-project,
+  .settings-model-catalog,
+  .settings-provider,
+  .settings-form-grid,
+  .settings-model-facts {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .control-center-content {
+    overflow-x: clip;
+  }
+
   .facet-settings-tabs--compact {
     flex-direction: column;
   }
@@ -5588,6 +5615,19 @@ body.is-resizing-panel-vertical * {
     gap: var(--space-md);
   }
 
+  .resizable-split.settings-model-layout {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .resizable-split.settings-model-layout > .settings-provider-list,
+  .resizable-split.settings-model-layout > .settings-model-project {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    flex: 0 0 auto;
+  }
+
   .resizable-split.settings-model-layout > .resizable-split__handle,
   .resizable-split.settings-profile-layout > .resizable-split__handle,
   .resizable-split.settings-policy-layout > .resizable-split__handle {
@@ -5601,6 +5641,22 @@ body.is-resizing-panel-vertical * {
 
   .settings-page-header > .mantine-Button-root {
     justify-content: center;
+  }
+
+  .settings-provider header,
+  .settings-model-catalog > .settings-subheading-row {
+    flex-wrap: wrap;
+  }
+
+  .settings-provider header > code {
+    width: 100%;
+    max-width: 100%;
+    text-align: left;
+  }
+
+  .settings-model-catalog .action-row,
+  .settings-provider .action-row {
+    flex-wrap: wrap;
   }
 
   .settings-policy-add {
@@ -6355,6 +6411,15 @@ body.is-resizing-panel-vertical * {
 }
 
 @media (max-width: 35rem) {
+  .settings-page-header {
+    flex-wrap: nowrap;
+  }
+
+  .settings-page-header > :first-child {
+    width: 100%;
+    flex: 0 1 auto;
+  }
+
   .workspace-manager .mantine-Button-root,
   .workspace-manager .mantine-ActionIcon-root,
   .workspace-manager__item {

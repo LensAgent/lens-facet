@@ -1,8 +1,8 @@
 # lens-facet WebUI 当前实现合同
 
 > 状态：已实现
-> 日期：2026-08-24
-> `lens-core` 合同基线：`89899a63083700f84f5b6e3fba2dc1a496f09bc8`
+> 日期：2026-08-30
+> `lens-core` 合同基线：`u/tuna@5930fd25ccde47a55de3362f123bd5f05a514527`
 > 治理说明：本文描述当前 Harness-first 实现。HTTP Route、Schema、错误、SSE 和页面验收以 [frontend-api-requirements.md](./frontend-api-requirements.md) 为准。后端缺口和后续协作需求以 [backend-collaboration-requirements.md](./backend-collaboration-requirements.md) 为准。
 
 ## 1. 实现范围
@@ -15,7 +15,7 @@
 | Session 工作台 | Chat、Trace、Context、Agents、Runs、Calls 标签页；Chat 显示对话、流式输出、Run 状态、错误和 Composer；工具 Call、审批和用户输入位于 Calls/Trace |
 | Project/Workspace | Project 拥有 Task 和 Workspace；Active Workspace 驱动新 Session、Direct Call 与文件操作；既有 Agent 显示自身持久化绑定 |
 | Session 归属 | Agent/Subagent 只在 Session 的 `Agents` 标签页管理；Files 保持 Project 入口并进入所选 Agent 的 Workspace |
-| 合同类型 | `packages/contracts-types` 保存来源 commit、107 个错误码、115 条已注册 Route 和关键 wire 类型 |
+| 合同类型 | `packages/contracts-types` 保存来源 commit、107 个错误码、117 条已注册 Route 和关键 wire 类型 |
 | HTTP/SSE | `packages/api-client` 是唯一 `fetch` 所有者 |
 | 状态 | `packages/domain` 保存连接、同步、事件、请求日志和流式 ring buffer |
 | UI | `packages/ui-core` 保存 Mantine Provider、Dashboard、领域操作页、会话工作台、设置和诊断组件 |
@@ -24,13 +24,17 @@
 
 Tools 页面按 `kind=tool` 读取 Capability Catalog，并为每个工具提供 `eager`/`deferred` 选择。当前选择保存为浏览器本地偏好；它不会伪装成后端运行时配置，直到 `lens-core` 提供对应的配置覆盖合同。MCP 与 LSP 页面继续通过现有 `CFG-01`/`CFG-03` 配置文件 CAS 流程管理服务器。
 
-Policy 页面选择一个 `policyPresets` 预设，按普通 Capability 行编辑 `read_only`、`project_write`、`external`、`ask` 或 `auto_approve`。空选择会删除该 Capability 的映射，因此不会把它提供给 LLM。`kind=command` 的 Capability 不进入普通策略表；它们在独立的 `slash_command_list` 区域提供 schema/描述，再由 `slash_command_run` 调用。
+Policy 页面选择一个 `policyPresets` 预设，按普通 Capability 行编辑 `read_only`、`workspace_write`、`external`、`ask`、`auto_approve` 或 `full_access`。空选择会删除该 Capability 的映射，因此不会把它提供给 LLM。`kind=command` 的 Capability 不进入普通策略表；它们在独立的 `slash_command_list` 区域提供 schema/描述，再由 `slash_command_run` 调用。
 
-New Task 页面显式选择 Project 和 Workspace，通过 `CORE-15` 读取同一组命名 Policy preset，并把 Workspace ID 与 preset 名称分别提交到 `SES-02.workspace_id` 和 `SES-02.policy_preset`。`read_only`、`project_write`、`external`、`ask` 和 `auto_approve` 是 preset 内的 Capability Policy value，不是可直接提交的 preset 名称。
+New Task 页面使用左侧当前 Project 和 Workspace，通过 `CORE-15` 读取同一组命名 Policy preset，并把 Workspace ID、preset 名称和首条用户消息分别提交到 `SES-02.workspace_id`、`SES-02.policy_preset` 和 `SES-02.initial_message`。创建后不得再通过 `AG-02` 重复发送首条消息。Policy value 不是可直接提交的 preset 名称。
+
+New Project 默认打开可见表单和 PRJ-09 服务端目录浏览器，支持多个绝对路径和创建缺失目录。PRJ-11 原生目录选择器保留为辅助按钮；取消后显示 `No folder selected.`。Project 树的 Workspace 动作打开完整 Workspace 管理器，而不是直接弹出原生目录选择器。
+
+Call 的 `policy_review` 表示自动审核进行中，界面只显示等待状态。进入 `user_input` 后，界面读取 `user-question-v1`：Policy approval 通过 `CALL-07` 提交 `{decision}`，普通问题按合同提交 string 或 string[]；未知 prompt 保留显式 JSON fallback。
 
 ## 2. Route 覆盖
 
-当前目标 Catalog 登记 115 条已在 `lens-core` 注册的显式 Route 和 1 条需求型 `MAINT-01`，共 116 条唯一 `method + path`。Fastify 派生 HEAD 不是业务能力。
+当前目标 Catalog 登记 117 条已在 `lens-core` 注册的显式 Route 和 1 条需求型 `MAINT-01`，共 118 条唯一 `method + path`。Fastify 派生 HEAD 不是业务能力。
 
 - 已注册 Route 的领域入口分布在 Harness 主路径、`Operations*.tsx`、Settings 页面、Project Direct Call 工作台、同步控制器和 API client。
 - APIs 页的 Reference 显示每条 Route 的 availability；按领域的 Route Console 可执行剩余低频或调试调用。
@@ -83,15 +87,19 @@ pnpm run dev
 
 ## 8. 验证状态
 
-2026-08-24 已通过：
+2026-08-30 已通过：
 
 - `pnpm run typecheck`
 - `pnpm run lint`
 - `pnpm test`
 - `pnpm run build`
-- Playwright Chromium：桌面 `1440x900`、移动 `390x844`，深色/浅色的 New Task、Settings、Project 和 Session 失败路径；无可见元素越界或页面异常
-- 真实 Session Chat：发出 `CORE-02`，不发无用的 `CORE-09`；零匹配 `/...` 文本保持可发送
+- Playwright Chromium 直接连接原生 `lens-core`，未使用 digest 兼容代理；readiness/SSE/Snapshot 进入 `Synchronized`
+- New Project 显示可见表单、PRJ-09 服务端目录浏览器和辅助原生选择器；Project 树从当前或其他 Project 打开 Workspace 管理器时都保留创建表单
+- `SES-02` 请求包含唯一 `initial_message`，创建期间没有 AG-02 请求；页面只出现 1 条 user Message 和 1 条目标 Assistant 回复
+- Project Files 的 CALL-02 请求包含 `workspace_id` 且省略 `session_id`；Direct Call 成功完成
+- `ask_user` 显示问题和单选项，CALL-07 提交标量答案；Policy 页面显示 `workspace_write`、`full_access`，不显示废弃的 `project_write`
+- Control Center 17 个区域均可读取；Models Provider 无变更保存返回 200，显示 `Saved. Changes are active.`，保存后仍为 `Synchronized`
+- 移动端 `390x844` 的 Models、New Project 和 Workspace Manager 无可见元素越界；Models 的 document/content scroll width 均为 390，Add provider 位于 24 至 366 px
+- 浏览器控制台没有 warning/error，联调期间没有 HTTP 4xx/5xx 响应
 
-本轮 Harness-first 实现已通过上述门禁；真实服务已启动并验证 health、Task/Agent/Message 创建、失败 Run、Run timeline、Context 读取和 Session Chat。默认 OpenAI Provider 缺少 API key 时，`lens-core` 在异步执行路径抛出 `MODEL_STREAM_FAILED` 并退出；重启后的 Recovery 保留失败 Run。该环境没有活动 Step，因此 `CORE-04`、成功 Assistant 回复和工具审批流仍待可用 Provider 的浏览器验证。
-
-真实 `lens-core@89899a63083700f84f5b6e3fba2dc1a496f09bc8` 的 HTTP/SSE、Pair、Config CAS、Provider 调用、Artifact Range、长时间重连和高频流式负载仍待完整运行验证。本轮静态门禁覆盖新增客户端合同；Session/Run/Call 成功路径、Artifact metadata、OpenAPI、metrics 和 traces 仍待真实服务验证。`MAINT-01` 后端采用、请求确认、并发跳过、审计日志和无敏感路径响应也待运行验证。
+生产构建仍报告单个主 chunk 超过 500 kB 的非阻断提示。`MAINT-01` 后端采用、长时间重连、高频流式负载和各平台原生目录选择器仍属于独立交付验证范围。

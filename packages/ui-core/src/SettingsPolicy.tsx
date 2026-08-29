@@ -13,7 +13,7 @@ import { ErrorDetail } from './RouteRunner.js'
 const CONFIG_QUERY_KEY = ['lens-settings', 'config']
 const CONFIG_OPTIONS_QUERY_KEY = ['lens-settings', 'config-options']
 const FORMATTING = { formattingOptions: { insertSpaces: true, tabSize: 2, eol: '\n' } } as const
-const POLICY_VALUES = ['read_only', 'project_write', 'external', 'ask', 'auto_approve'] as const
+const POLICY_VALUES = ['read_only', 'workspace_write', 'external', 'ask', 'auto_approve', 'full_access'] as const
 type PolicyValue = (typeof POLICY_VALUES)[number]
 
 interface ParsedPolicyPreset {
@@ -101,7 +101,7 @@ export function SettingsPolicy({ client }: { readonly client: LensApiClient }) {
       <div className="settings-subheading-row">
         <div>
           <h3>Policy presets</h3>
-          <p className="settings-note">Agent and Subagent Profiles reference a named preset. The five columns below are Policy values inside that preset, not preset names.</p>
+          <p className="settings-note">Agent and Subagent Profiles reference a named preset. The six columns below are Policy values inside that preset, not preset names.</p>
         </div>
         <div className="settings-policy-add">
           <Input aria-label="New policy preset name" placeholder="New preset name" value={newPreset} onChange={(event) => setNewPreset(event.target.value)} />

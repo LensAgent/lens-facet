@@ -6,7 +6,6 @@ import { ChevronDown, ChevronRight, Folder, FolderPlus, FolderTree, MessageCircl
 import { useEffect, useState } from 'react'
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query'
 import { useStore } from 'zustand'
-import { deriveFolderName } from './folder-naming.js'
 import { useTaskSessions } from './session-list.js'
 import { useProjectList, useProjectTasks, useProjectWorkspaces } from './project-list.js'
 import { ErrorDetail } from './RouteRunner.js'
@@ -97,7 +96,8 @@ export function TaskTree({
   selectedWorkspaceId,
   onSelect,
   onSelectProject,
-  onSelectWorkspace
+  onSelectWorkspace,
+  onManageWorkspaces
 }: {
   readonly client: LensApiClient
   readonly search: string
@@ -108,6 +108,7 @@ export function TaskTree({
   readonly onSelect: TaskTreeSelection
   readonly onSelectProject: (projectId: string) => void
   readonly onSelectWorkspace: (projectId: string, workspaceId: string) => void
+  readonly onManageWorkspaces: (projectId: string) => void
 }) {
   const query = useProjectList(client)
   const [expandedProjects, setExpandedProjects] = useState<ReadonlySet<string>>(new Set())
@@ -138,6 +139,7 @@ export function TaskTree({
           onSelect={onSelect}
           onSelectProject={onSelectProject}
           onSelectWorkspace={onSelectWorkspace}
+          onManageWorkspaces={onManageWorkspaces}
           onToggle={() => setExpandedProjects((current) => toggle(current, project.project_id))}
         />
       ))}
@@ -157,6 +159,7 @@ function ProjectTreeNode({
   onSelect,
   onSelectProject,
   onSelectWorkspace,
+  onManageWorkspaces,
   onToggle
 }: {
   readonly client: LensApiClient
@@ -170,6 +173,7 @@ function ProjectTreeNode({
   readonly onSelect: TaskTreeSelection
   readonly onSelectProject: (projectId: string) => void
   readonly onSelectWorkspace: (projectId: string, workspaceId: string) => void
+  readonly onManageWorkspaces: (projectId: string) => void
   readonly onToggle: () => void
 }) {
   const query = useProjectTasks(client, project.project_id)
@@ -218,30 +222,6 @@ function ProjectTreeNode({
     onSuccess: () => {
       void queryClient.invalidateQueries()
       setRenaming(false)
-    }
-  })
-
-  // Reuses the same native "choose a folder" dialog as the sidebar's "New
-  // Project" button (PRJ-11), but adds the chosen folder as an additional
-  // Workspace on this existing Project instead of creating a new Project.
-  const addWorkspace = useMutation({
-    mutationFn: async (): Promise<WorkspaceSummary | null> => {
-      const chosen = await client.request<{ readonly cancelled: boolean; readonly chosen_path: string }>({
-        route: requireRoute('PRJ-11'),
-        body: {},
-        timeoutMs: 600000
-      })
-      if (chosen.data.cancelled) return null
-      const created = await client.request<WorkspaceSummary>({
-        route: requireRoute('WSP-02'),
-        path: { project_id: project.project_id },
-        body: { name: deriveFolderName(chosen.data.chosen_path), paths: [chosen.data.chosen_path], is_default: false, create_if_missing: false }
-      })
-      return created.data
-    },
-    onSuccess: (workspace) => {
-      if (workspace === null) return
-      void queryClient.invalidateQueries()
     }
   })
 
@@ -341,11 +321,10 @@ function ProjectTreeNode({
                 <Pencil size={13} />
               </ActionIcon>
             </Tooltip>
-            <Tooltip label="Add Workspace folder">
+            <Tooltip label="Manage Workspaces">
               <ActionIcon
-                aria-label={`Add Workspace to ${project.name}`}
-                loading={addWorkspace.isPending}
-                onClick={() => addWorkspace.mutate()}
+                aria-label={`Manage Workspaces for ${project.name}`}
+                onClick={() => onManageWorkspaces(project.project_id)}
                 size="sm"
                 variant="subtle"
               >
@@ -368,7 +347,6 @@ function ProjectTreeNode({
         </div>
       )}
       {rename.error !== null && <ErrorDetail error={normalizeError(rename.error)} />}
-      {addWorkspace.error !== null && <ErrorDetail error={normalizeError(addWorkspace.error)} />}
       {archive.error !== null && <ErrorDetail error={normalizeError(archive.error)} />}
       {deleteWorkspace.error !== null && <ErrorDetail error={normalizeError(deleteWorkspace.error)} />}
       {expanded && (

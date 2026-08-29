@@ -1,8 +1,8 @@
-import { normalizeError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
+import { ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
 import { connectionStore, queryKeys, type SyncController } from '@lens/domain'
-import type { ProjectSummary, SessionDetail, TaskDetail, WorkspaceSummary } from '@lens/contracts-types'
+import type { SessionDetail, TaskDetail, WorkspaceSummary } from '@lens/contracts-types'
 import { ActionIcon, Alert, AppShell, Badge, Burger, Button, Code, Group, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity,
   Cable,
@@ -57,10 +57,8 @@ import { SettingsTools } from './SettingsTools.js'
 import { LogsTabs } from './LogsTabs.js'
 import { ResizableSplit, ResizeHandle, useResizableSize } from './ResizableSplit.js'
 import { TaskTree } from './TaskTree.js'
-import { dedupeName, deriveFolderName } from './folder-naming.js'
-import { ProjectModal } from './ProjectModal.js'
+import { ProjectCreateModal, ProjectModal } from './ProjectModal.js'
 import { useProjectList, useProjectWorkspaces } from './project-list.js'
-import { ErrorDetail } from './RouteRunner.js'
 import { FacetThemeProvider } from './theme.js'
 
 type AppView =
@@ -70,6 +68,12 @@ type AppView =
 
 type NavItem = { readonly icon: typeof Activity; readonly id: AppView; readonly label: string }
 type NavGroup = { readonly id: string; readonly label: string; readonly items: readonly NavItem[] }
+type ProjectModalMode = 'files' | 'workspace-create'
+interface ProjectModalState {
+  readonly mode: ProjectModalMode
+  readonly projectId: string
+  readonly projectName: string
+}
 
 const NAV_GROUPS: readonly NavGroup[] = [
   {
@@ -146,7 +150,8 @@ function AppContent({
   const [sessionTab, setSessionTab] = useState<SessionTab>('chat')
   const [view, setView] = useState<AppView>('new')
   const [search, setSearch] = useState('')
-  const [projectOpen, setProjectOpen] = useState(false)
+  const [projectModalState, setProjectModalState] = useState<ProjectModalState | null>(null)
+  const [projectCreateOpen, setProjectCreateOpen] = useState(false)
 
   const projectsQuery = useProjectList(client)
   const projects = projectsQuery.data?.data.items ?? []
@@ -226,45 +231,21 @@ function AppContent({
   }
 
   const openProject = (workspaceToOpen: string | null = selectedWorkspaceId): void => {
+    if (activeProjectId === null || projectName === null) return
     if (workspaceToOpen !== null) activateWorkspace(workspaceToOpen)
-    setProjectOpen(true)
+    setProjectModalState({ mode: 'files', projectId: activeProjectId, projectName })
+    setSidebarOpen(false)
+  }
+
+  const manageProjectWorkspaces = (projectId: string): void => {
+    const target = projects.find((project) => project.project_id === projectId)
+    if (target === undefined) return
+    setProjectModalState({ mode: 'workspace-create', projectId, projectName: target.name })
+    activateProject(projectId, false)
     setSidebarOpen(false)
   }
 
   const phase = useStore(connectionStore, (state) => state.phase)
-
-  // "New Project" fast path: shows the Executor host's native "choose a
-  // folder" dialog (blocks for up to ~10 minutes — see PRJ-11 /
-  // ChooseWorkspaceFolder), then creates a Project named after the chosen
-  // folder with a single Workspace pointing at it. Cancelling the dialog is
-  // a silent no-op (`chosen === null`), matching the native dialog's own
-  // Cancel button — not an error. This is a shortcut alongside the existing,
-  // full-control "New Project" modal (name + multiple folders +
-  // create-missing), not a replacement for it.
-  const createProjectFromFolder = useMutation({
-    mutationFn: async (): Promise<ProjectSummary | null> => {
-      const chosen = await client.request<{ readonly cancelled: boolean; readonly chosen_path: string; readonly platform: string }>({
-        route: requireRoute('PRJ-11'),
-        body: {},
-        timeoutMs: 600000
-      })
-      if (chosen.data.cancelled) return null
-      const created = await client.request<ProjectSummary>({
-        route: requireRoute('PRJ-02'),
-        body: {
-          name: dedupeName(deriveFolderName(chosen.data.chosen_path), projects.map((project) => project.name)),
-          workspace_paths: [chosen.data.chosen_path],
-          create_if_missing: false
-        }
-      })
-      return created.data
-    },
-    onSuccess: (project) => {
-      if (project === null) return
-      void queryClient.invalidateQueries()
-      activateProject(project.project_id, true)
-    }
-  })
 
   const openTask = (projectId: string, taskId: string, sessionId: string | null = null): void => {
     activateProject(projectId, false)
@@ -359,12 +340,11 @@ function AppContent({
 
           <div className="session-rail__search-row">
             <div className="session-rail__new-project">
-              <Tooltip label="Choose a folder in the server's native file manager and create a Project from it">
+              <Tooltip label="Create a Project and configure its default Workspace">
                 <Button
                   disabled={phase !== 'synced'}
                   leftSection={<FolderOpen size={16} />}
-                  loading={createProjectFromFolder.isPending}
-                  onClick={() => createProjectFromFolder.mutate()}
+                  onClick={() => setProjectCreateOpen(true)}
                   type="button"
                   variant="default"
                 >
@@ -382,9 +362,6 @@ function AppContent({
               onChange={(event) => setSearch(event.target.value)}
             />
           </div>
-          {createProjectFromFolder.error !== null && (
-            <ErrorDetail error={normalizeError(createProjectFromFolder.error)} />
-          )}
           <TaskTree
             client={client}
             search={search}
@@ -395,6 +372,7 @@ function AppContent({
             onSelect={openTask}
             onSelectProject={(projectId) => activateProject(projectId, true)}
             onSelectWorkspace={selectWorkspace}
+            onManageWorkspaces={manageProjectWorkspaces}
           />
         </div>
 
@@ -469,13 +447,23 @@ function AppContent({
         </div>
       </AppShell.Main>
 
-      {projectOpen && (
+      {projectCreateOpen && (
+        <ProjectCreateModal
+          client={client}
+          onClose={() => setProjectCreateOpen(false)}
+          onCreated={(project) => activateProject(project.project_id, true)}
+        />
+      )}
+      {projectModalState !== null && (
         <ProjectModal
           client={client}
-          onClose={() => setProjectOpen(false)}
-          projectId={activeProjectId}
-          projectName={projectName}
-          workspaceId={selectedWorkspaceId}
+          {...(projectModalState.mode === 'workspace-create' ? { initialTab: 'workspaces' as const } : {})}
+          key={`${projectModalState.projectId}:${projectModalState.mode}`}
+          onClose={() => setProjectModalState(null)}
+          projectId={projectModalState.projectId}
+          projectName={projectModalState.projectName}
+          startWorkspaceCreate={projectModalState.mode === 'workspace-create'}
+          workspaceId={projectModalState.projectId === activeProjectId ? selectedWorkspaceId : null}
           onWorkspaceSelected={activateWorkspace}
         />
       )}
@@ -753,10 +741,4 @@ function phaseLabel(phase: string): string {
 function compact(value: string, maximum: number): string {
   if (value.length <= maximum) return value
   return `${value.slice(0, maximum - 7)}…${value.slice(-6)}`
-}
-
-function requireRoute(id: string) {
-  const route = ROUTE_BY_ID.get(id)
-  if (route === undefined) throw new Error(`Missing ${id} Route Catalog entry.`)
-  return route
 }
