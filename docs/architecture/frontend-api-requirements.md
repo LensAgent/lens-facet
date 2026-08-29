@@ -1,6 +1,6 @@
 # lens-facet 前端 API 需求与适配合同
 
-> 状态：当前 API 适配基线；117 条显式 Route 已在 `lens-core` 当前工作树注册，另有 1 条前端目标 Route 待后端采用
+> 状态：当前 API 适配基线；118 条显式 Route 已在 `lens-core` 当前工作树注册
 >
 > 日期：2026-08-30
 >
@@ -8,7 +8,7 @@
 >
 > 本文不修改 `lens-core` 的后端合同。本文把当前已注册的接口整理为 facet 的客户端适配合同，并记录后端协作和演进所需的客户端约束。后端协作需求总表见 [backend-collaboration-requirements.md](./backend-collaboration-requirements.md)。
 >
-> 治理说明：本文已基于当前 `lens-core` 工作树重新核对。Project、Workspace、Session Route、107 个错误码和 117 条已注册显式 Route 已同步到当前客户端合同；`docs/2026-8-13-01/` 等日期快照仍按生命周期规则保留，不代表当前规范。
+> 治理说明：本文已基于当前 `lens-core` 工作树重新核对。Project、Workspace、Session、Maintenance Route、109 个错误码和 118 条已注册显式 Route 已同步到当前客户端合同；`docs/2026-8-13-01/` 等日期快照仍按生命周期规则保留，不代表当前规范。
 
 ## 1. 事实来源与结论
 
@@ -41,29 +41,29 @@
 - `C:\Users\Xiao Qing\CodingProjects\lens-core\CONTEXT.md`：`Canonical State` 和进程内派生对象的术语边界。
 - [前端技术栈与架构基线](./frontend-tech-stack.md)：facet 的三端、Project、客户端分层和同步设计。
 
-当前代码基线为 `lens-core/u/tuna@5930fd25ccde47a55de3362f123bd5f05a514527`，并包含 2026-08-30 的 sessionless Direct Call 与原子 Session 首消息合同。本文的 Route 结论来自该基线和 `packages/api-client/src/routes.ts` 的合同快照。
+当前代码基线为 `lens-core/u/tuna@0dba62ff8bfe8e01710860e6fe7af5108ae156f1`，并包含 sessionless Direct Call、可重放的原子 Session 创建和显式维护周期合同。本文的 Route 结论来自该基线和 `packages/api-client/src/routes.ts` 的合同快照。
 
 facet 的静态门禁和本轮原生联调结果记录在 [webui-implementation.md](./webui-implementation.md)。当前 `lens-core/u/tuna` 的新增 Route、Schema、Session 首消息和 sessionless Direct Call 合同已完成源代码核对。
 
 ### 1.2 当前 Route 结论
 
-`createServer()` 显式注册 117 条唯一 `method + path`。其中包含 Project 的 `PRJ-01..PRJ-11`、Project-scoped Workspace 的 `WSP-01..WSP-05`、Session 的 `SES-01..SES-09`、`CFG-02`、`CORE-24..CORE-35` 和既有领域 Route。Fastify 派生的 `HEAD` 不计入业务能力；facet 的目标 Route Catalog 登记 117 条已注册显式 Route 和 1 条需求型 `MAINT-01`。
+`createServer()` 显式注册 118 条唯一 `method + path`。其中包含 Project 的 `PRJ-01..PRJ-11`、Project-scoped Workspace 的 `WSP-01..WSP-05`、Session 的 `SES-01..SES-09`、`CFG-02`、`CORE-24..CORE-35`、`MAINT-01` 和既有领域 Route。Fastify 派生的 `HEAD` 不计入业务能力；facet Catalog 登记相同的 118 条 Route。
 
 Health Route 不需要客户端身份。所有 `/api/v1` Route 都需要有效身份和已验证的 Pair 记录。`HEAD` 是 Fastify 的派生行为，不是 facet 的业务能力。前端只调用 GET、POST、PUT、PATCH 和 DELETE 中实际需要的 Route。
 
 ### 1.3 前端完整性结论
 
-现有 117 条显式 API 已覆盖本合同要求的 Project、Workspace、Task、Session、Agent、Subagent、Message、PendingMessage、Run/Step、Capability、Context、Call、Result、Artifact metadata、OpenAPI、Prometheus metrics、HTTP traces 和结构化日志。内部 Store 或 Runtime 方法存在仍不等于前端有额外 HTTP 合同。新增能力必须先登记后端资源、Route、Schema、错误、权限、事件和验收合同。
+现有 118 条显式 API 已覆盖本合同要求的 Project、Workspace、Task、Session、Agent、Subagent、Message、PendingMessage、Run/Step、Capability、Context、Call、Result、Artifact metadata、OpenAPI、Prometheus metrics、HTTP traces、结构化日志和显式维护周期。内部 Store 或 Runtime 方法存在仍不等于前端有额外 HTTP 合同。新增能力必须先登记后端资源、Route、Schema、错误、权限、事件和验收合同。
 
 当前缺少独立 HTTP 合同的能力，以及已经存在但需要继续扩展的能力，统一登记在 [backend-collaboration-requirements.md](./backend-collaboration-requirements.md) 的当前需求和后续候选需求中。包括 Project、First-class Session、Session-scoped Runtime、Pair 生命周期、通用操作、Recovery、shutdown、派生视图、Plugin/Adapter、Policy Runtime 和平台能力。
 
 Pair 当前通过用户编辑 `config/pair.json` 完成人工验证。Artifact 当前通过 `ResultDocument.artifact_ids` 和 ART-01 响应头读取引用与元数据。这些是当前实现合同，不是后续能力的永久边界。
 
-因此，facet 使用全部 117 条已注册显式 Route 实现当前 WebUI。第 9 节记录已被后端采用的增量合同，第 9.4 节记录待后端采用的 `MAINT-01` 目标合同，后续后端协作项由统一需求总表维护。
+因此，facet 使用全部 118 条已注册显式 Route 实现当前 WebUI。第 9 节记录已被后端采用的增量合同，后续后端协作项由统一需求总表维护。
 
 ### 1.4 完整目标 API 集合
 
-本合同的当前前端目标包含 117 条已注册显式 Route 和 1 条需求型维护 Route，共 118 条业务 Route。该数量不包括 Fastify 派生 `HEAD`。Pair 管理、通用 operation 控制、SSE replay 和内部派生对象 API 作为后续候选需求登记；采用后扩展 Route Catalog。
+本合同的当前前端目标包含 118 条已注册显式 Route。该数量不包括 Fastify 派生 `HEAD`。Pair 管理、通用 operation 控制、SSE replay 和内部派生对象 API 作为后续候选需求登记；采用后扩展 Route Catalog。
 
 | API 领域 | 已注册 Route | 目标 Route | 目标说明 |
 |---|---:|---:|---|
@@ -81,8 +81,8 @@ Pair 当前通过用户编辑 `config/pair.json` 完成人工验证。Artifact �
 | Call/Result/Artifact | 12 | 12 | Call、Result、Artifact 下载、Artifact metadata 列表和详情；批量读取单独列在下一行。 |
 | Batch read | 4 | 4 | Context Item、Message、Result 和 Call 的有界批量读取。 |
 | Runtime diagnostics/log | 8 | 8 | 就绪、运行操作、存储摘要、结构化 Server log、AgentOps、OpenAPI、Prometheus metrics 和 HTTP traces。 |
-| Maintenance cycle | 0 | 1 | 需求型 `MAINT-01`：显式触发一次后台维护等价周期。 |
-| **合计** | **117** | **118** | **117 条已注册 + 1 条需求型 MAINT-01。** |
+| Maintenance cycle | 1 | 1 | 已注册 `MAINT-01`：显式触发一次后台维护等价周期。 |
+| **合计** | **118** | **118** | **118 条已注册 Route。** |
 
 第 4 节列出每一条 Route 的 ID 和路径。第 5 节列出已注册 Route 的请求、响应、错误和副作用。第 9 节列出已采用增量 Route 的完整合同。第 10 至 12 节定义客户端实现、验收和代码证据边界。
 
@@ -1443,8 +1443,8 @@ Route 注册证据位于 `apps/server/src/http/server.ts:249-1103`。Fastify 派
 |---|---|---:|---|
 | 已注册基础与领域 Route | H-01 至 H-02、RT-01 至 RT-02、CFG-01 至 CFG-03、CAP-01、PRJ-01 至 PRJ-11、WSP-01 至 WSP-05、TASK-01 至 TASK-08、SES-01 至 SES-09、AG-01 至 AG-08、MSG-01 至 MSG-02、HIST-01 至 HIST-07、CTX-01 至 CTX-14、CALL-01 至 CALL-07、RES-01 至 RES-02、ART-01 | 82 | 第 4 节 API 索引和第 5 节 Route 详细需求 |
 | 已注册增量 Route | CORE-01 至 CORE-35 | 35 | 第 4.1 节和第 9 节 |
-| 需求型目标 Route | MAINT-01 | 1 | 第 9.4 节 |
-| **前端目标 Catalog** | **以上三组的并集** | **118**（117 已注册 + 1 待后端采用） | **第 1.4 节和第 8 节页面映射** |
+| 已注册 Maintenance Route | MAINT-01 | 1 | 第 9.4 节 |
+| **前端目标 Catalog** | **以上三组的并集** | **118 条已注册 Route** | **第 1.4 节和第 8 节页面映射** |
 
 Pair 管理、通用 operation status/abort、SSE replay、Recovery/shutdown 写操作和内部派生对象直接读写当前作为后续候选需求登记在 [backend-collaboration-requirements.md](./backend-collaboration-requirements.md) 中。Artifact metadata 已由 `CORE-31`/`CORE-32` 采用；增加其他能力时，必须更新 Level 2、本文清单和对应验收合同。
 
@@ -1792,11 +1792,11 @@ Batch Route 不是把 Snapshot 扩大为无限历史。Snapshot 仍受现有实�
 | CORE-34 | `GET /api/v1/runtime/metrics`；返回 `text/plain` Prometheus exposition。 | 客户端按 text response 展示，不尝试 JSON.parse 或 Envelope 解包。 |
 | CORE-35 | `GET /api/v1/runtime/traces`，Query `limit`、`after_sequence`；返回 `SuccessEnvelope<{items;next_sequence;has_more}>`。 | 只显示已脱敏的 HTTP trace；分页 cursor 使用 sequence，不在客户端生成。 |
 
-当前 CORE-19 至 CORE-23、CORE-33 至 CORE-35 提供只读摘要或有界记录分页。手动触发一次 purge/GC 周期已登记为 `MAINT-01` 目标合同。Recovery、shutdown、abort 和其他运维控制的后续后端协作需求见 [backend-collaboration-requirements.md](./backend-collaboration-requirements.md)。
+当前 CORE-19 至 CORE-23、CORE-33 至 CORE-35 提供只读摘要或有界记录分页。`MAINT-01` 提供手动触发一次 purge/GC 周期的已注册合同。Recovery、shutdown、abort 和其他运维控制的后续后端协作需求见 [backend-collaboration-requirements.md](./backend-collaboration-requirements.md)。
 
-### 9.4 MAINT-01 手动维护周期目标合同
+### 9.4 MAINT-01 手动维护周期合同
 
-当前 `lens-core` 的 `MaintenanceController.runCycle()` 已经实现两项能力：按保留策略清理到期 Archived Task，以及删除无数据库引用且不处于 pending 写入的 Artifact 文件。该方法由后台定时器调用，没有 HTTP Route。为满足 UI 对后端能力的完整控制面，facet 登记以下需求型 Route；在后端采用前，UI 必须明确显示“required Route”，并允许请求返回可理解的 `ROUTE_NOT_FOUND`。
+`lens-core` 的 `MaintenanceController.runCycle()` 按保留策略清理到期 Archived Task，并删除无数据库引用且不处于 pending 写入的 Artifact 文件。`MAINT-01` 复用同一互斥周期；周期正在执行时立即返回跳过结果，不排队第二次运行。
 
 | 项目 | 合同 |
 |---|---|
@@ -1933,7 +1933,7 @@ interface UpdaterPort {
 - [ ] 首屏导航只显示 Project -> Task -> Session；Project 区域单独显示 Active Workspace，且不把 Workspace 或 Agent 变成第四层树节点；Session Inspector 能进入 Agents/Subagents、Context、Runs 和 Calls；Control Center 能进入 Dashboard、Tasks、History、Results、Runtime 和 APIs，Settings 能进入 General、Agents、Capabilities 和 Diagnostics，其中 Capabilities 包含 Policy、Tools、MCP 和 LSP；移动宽度为单列且焦点顺序稳定。
 - [ ] 切换 Project 会清除旧 Project 的 Snapshot、revision 和 Query cache，并使用新 Project 重新执行 SSE -> Snapshot 握手；未激活 Project 不读取其 Task 下的 Session。
 - [ ] New Session、Direct Call、Browse、Search、Read 和 New Folder 都提交或显示有效 `workspace_id`；既有 Session 显示 Root Agent 实际绑定的 Workspace。
-- [ ] Runtime 页的 `MAINT-01` 显示 required 状态，要求显式 `{confirm:true}`，禁用自动重试，并把后端未采用时的 `ROUTE_NOT_FOUND` 呈现给用户。
+- [ ] Runtime 页的 `MAINT-01` 显示 registered 状态，要求显式 `{confirm:true}`，禁用自动重试，并呈现成功、并发跳过或错误结果。
 - [ ] UI 不直接读取 SQLite、Pair 文件、Artifact 路径或 Provider secret。
 - [ ] Artifact 只使用 GET，不使用派生 HEAD，并正确处理 200、206、404 和 416。
 - [ ] `stream.delta` 被视为临时增量。最终内容必须由已提交 Message 或 CORE-04 输出快照确认。

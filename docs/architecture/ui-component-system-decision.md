@@ -20,6 +20,7 @@ WebUI 原先同时使用原生表单控件、仓库自有控件样式和领域�
 4. 按钮、输入框、选择框、文本框、Modal、Tabs、Badge、Alert 和 Table 优先使用 Mantine 的有样式组件。
 5. 树节点、整行选择项和遮罩等 Facet 自有结构可以使用 `UnstyledButton`。Facet CSS 负责这些结构的完整外观和布局。
 6. Facet CSS 可以控制工作台外壳、领域视图、网格、滚动区域、宽度和响应式排列。Facet CSS 不得覆盖 Mantine 有样式组件的颜色、字体、边框、圆角、阴影或交互状态。
+7. `styles.css` 只作为有序入口。领域样式位于 `styles/` 子目录；文件顺序必须保持既有 cascade。业务 CSS 不得引用 `.mantine-*` 私有类名。
 
 以下做法属于主题覆盖，当前实现禁止使用：
 

@@ -3,29 +3,32 @@ import { Alert, Button, Checkbox, Radio, TextInput, Textarea } from '@mantine/co
 import { Check, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { answerForUserQuestion, parseJsonAnswer, parseUserQuestionPrompt } from './call-user-prompt.js'
+import { callPromptKey, callUiStateStore } from './call-ui-state.js'
 
 export function CallUserPrompt({
   actionPending,
+  callId,
   prompt: rawPrompt,
   onAnswer
 }: {
   readonly actionPending: boolean
+  readonly callId: string
   readonly prompt: unknown
   readonly onAnswer: (answer: unknown) => void
 }) {
   const prompt = parseUserQuestionPrompt(rawPrompt)
-  const [selectedValues, setSelectedValues] = useState<string[]>([])
-  const [freeform, setFreeform] = useState('')
-  const [jsonAnswer, setJsonAnswer] = useState('')
-
+  const promptKey = callPromptKey(rawPrompt)
+  const [draft, setDraftState] = useState(() => callUiStateStore.draft(callId, promptKey))
   useEffect(() => {
-    setSelectedValues([])
-    setFreeform('')
-    setJsonAnswer('')
-  }, [rawPrompt])
+    setDraftState(callUiStateStore.draft(callId, promptKey))
+  }, [callId, promptKey])
+  const updateDraft = (next: typeof draft): void => {
+    callUiStateStore.setDraft(callId, next)
+    setDraftState(next)
+  }
 
   if (prompt === null) {
-    const parsed = parseJsonAnswer(jsonAnswer)
+    const parsed = parseJsonAnswer(draft.jsonAnswer)
     return (
       <form className="call-timeline-item__answer" onSubmit={(event) => {
         event.preventDefault()
@@ -35,12 +38,12 @@ export function CallUserPrompt({
         <Textarea
           label="JSON answer"
           minRows={3}
-          onChange={(event) => setJsonAnswer(event.target.value)}
+          onChange={(event) => updateDraft({ ...draft, jsonAnswer: event.target.value })}
           placeholder='"answer"'
           spellCheck={false}
-          value={jsonAnswer}
+          value={draft.jsonAnswer}
         />
-        {jsonAnswer.length > 0 && parsed === undefined && <p className="settings-note">Enter valid JSON.</p>}
+        {draft.jsonAnswer.length > 0 && parsed === undefined && <p className="settings-note">Enter valid JSON.</p>}
         <Button disabled={actionPending || parsed === undefined} type="submit">Submit answer</Button>
       </form>
     )
@@ -61,30 +64,36 @@ export function CallUserPrompt({
   return (
     <form className="call-timeline-item__answer" onSubmit={(event) => {
       event.preventDefault()
-      const answer = answerForUserQuestion(prompt, selectedValues, freeform)
+      const answer = answerForUserQuestion(prompt, draft.selectedValues, draft.freeform)
       if (answer !== undefined) onAnswer(answer)
     }}>
       <strong>{prompt.question}</strong>
       <QuestionOptions
         prompt={prompt}
-        selectedValues={selectedValues}
+        selectedValues={draft.selectedValues}
         onChange={(values) => {
-          setSelectedValues(values)
-          if (!prompt.multiSelect) setFreeform('')
+          updateDraft({
+            ...draft,
+            selectedValues: values,
+            ...(!prompt.multiSelect ? { freeform: '' } : {})
+          })
         }}
       />
       {prompt.allowFreeform && (
         <TextInput
           label={prompt.options === undefined || prompt.options.length === 0 ? 'Answer' : 'Other answer'}
           onChange={(event) => {
-            setFreeform(event.target.value)
-            if (!prompt.multiSelect && event.target.value.trim().length > 0) setSelectedValues([])
+            updateDraft({
+              ...draft,
+              freeform: event.target.value,
+              ...(!prompt.multiSelect && event.target.value.trim().length > 0 ? { selectedValues: [] } : {})
+            })
           }}
-          value={freeform}
+          value={draft.freeform}
         />
       )}
       <Button
-        disabled={actionPending || answerForUserQuestion(prompt, selectedValues, freeform) === undefined}
+        disabled={actionPending || answerForUserQuestion(prompt, draft.selectedValues, draft.freeform) === undefined}
         leftSection={<Check size={14} />}
         type="submit"
       >

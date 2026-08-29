@@ -12,7 +12,7 @@ import { ErrorDetail } from './RouteRunner.js'
 import { slashMenuBlocksSubmit, useSlashCommand, type SlashCategoryConfig, type SlashTopCommandConfig } from './slash-command.js'
 import { SlashMenu } from './SlashMenu.js'
 import { useTaskList } from './task-list.js'
-import { sessionCreateBody } from './session-create.js'
+import { createSessionAttempt, sessionRecoveryStore } from './session-create.js'
 
 /**
  * Raised once `PRJ-08` (Task create) has succeeded but atomic `SES-02` Session
@@ -163,20 +163,24 @@ export function SessionComposer({
         body: { title: deriveTitle(prompt) }
       })
       const taskId = taskResponse.data.task_id
+      const attempt = createSessionAttempt({
+        title: deriveTitle(prompt),
+        initialMessage: prompt,
+        modelReference: selectedModel,
+        policyPreset,
+        workspaceId
+      })
+      sessionRecoveryStore.set({ projectId, taskId, ...attempt })
 
       try {
         const sessionResponse = await client.request<SessionCreateResponse>({
           route: requireRoute('SES-02'),
           path: { task_id: taskId },
-          body: sessionCreateBody({
-            title: deriveTitle(prompt),
-            initialMessage: prompt,
-            modelReference: selectedModel,
-            policyPreset,
-            workspaceId
-          })
+          body: attempt.body,
+          idempotencyKey: attempt.idempotencyKey
         })
         const sessionId = sessionResponse.data.session.session_id
+        sessionRecoveryStore.clear(taskId)
         return { projectId, taskId, sessionId }
       } catch (error) {
         throw new PartialSessionError(projectId, taskId, error)

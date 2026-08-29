@@ -44,7 +44,7 @@ export function StatusBadge({
   readonly tone?: StatusTone | undefined
 }) {
   return (
-    <Badge color={statusColor(tone)} size="sm" variant="light">
+    <Badge className="status-badge" color={statusColor(tone)} size="sm" variant="light">
       {children}
     </Badge>
   )
@@ -61,14 +61,22 @@ export function MethodBadge({ method }: { readonly method: string }) {
 export function Disclosure({
   children,
   defaultOpen = false,
-  label
+  label,
+  onOpenChange,
+  open
 }: {
   readonly children: ReactNode
   readonly defaultOpen?: boolean | undefined
   readonly label: ReactNode
+  readonly onOpenChange?: ((open: boolean) => void) | undefined
+  readonly open?: boolean | undefined
 }) {
   return (
-    <Accordion defaultValue={defaultOpen ? 'content' : null} variant="contained">
+    <Accordion
+      {...(open === undefined ? { defaultValue: defaultOpen ? 'content' : null } : { value: open ? 'content' : null })}
+      onChange={(value) => onOpenChange?.(value === 'content')}
+      variant="contained"
+    >
       <Accordion.Item value="content">
         <Accordion.Control>{label}</Accordion.Control>
         <Accordion.Panel>{children}</Accordion.Panel>

@@ -1,3 +1,4 @@
+import { UnstyledButton } from '@mantine/core'
 import { Children, useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 
 export type ResizeDirection = 'horizontal' | 'vertical'
@@ -142,7 +143,7 @@ export function useResizableSize({
 export function ResizeHandle({ direction, className, label = 'Resize panel', ...controller }: ResizeHandleProps) {
   const classes = ['resizable-split__handle', `resizable-split__handle--${direction}`, className].filter(Boolean).join(' ')
   return (
-    <button
+    <UnstyledButton
       aria-label={label}
       aria-orientation={direction}
       aria-valuemax={controller.maxSize}
@@ -161,7 +162,7 @@ export function ResizeHandle({ direction, className, label = 'Resize panel', ...
       type="button"
     >
       <span aria-hidden="true" className="resizable-split__handle-line" />
-    </button>
+    </UnstyledButton>
   )
 }
 

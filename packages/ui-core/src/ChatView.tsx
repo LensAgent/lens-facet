@@ -31,6 +31,8 @@ import { slashMenuBlocksSubmit, useSlashCommand, type SlashCategoryConfig, type 
 import { SlashMenu } from './SlashMenu.js'
 import { useTaskList } from './task-list.js'
 import { CallUserPrompt } from './CallUserPrompt.js'
+import { CallDisclosure } from './CallDisclosure.js'
+import { callUiStateStore } from './call-ui-state.js'
 
 export type CallActionRoute = 'CALL-06' | 'CALL-07'
 
@@ -516,6 +518,9 @@ export function CallTimelineItem({
   const waitingForUser = call.state === 'WAITING' && call.wait_reason === 'user_input'
   const terminal = call.state === 'TERMINAL'
   const outcomeLabel = call.outcome_unknown ? 'Outcome unknown' : (call.outcome ?? 'No outcome yet')
+  useEffect(() => {
+    if (terminal) callUiStateStore.clear(call.call_id)
+  }, [call.call_id, terminal])
 
   return (
     <article className={`call-timeline-item call-timeline-item--${call.state.toLowerCase()}`}>
@@ -540,6 +545,7 @@ export function CallTimelineItem({
       {waitingForUser && (
         <CallUserPrompt
           actionPending={actionPending}
+          callId={call.call_id}
           prompt={call.user_prompt}
           onAnswer={(answer) => onAction('CALL-07', { expected_revision: call.revision, answer })}
         />
@@ -549,9 +555,9 @@ export function CallTimelineItem({
       )}
       {terminal && call.error_code !== null && <p className="call-timeline-item__error"><CircleAlert size={14} /> {call.error_code}</p>}
       {terminal && call.outcome_unknown && <p className="call-timeline-item__error"><CircleAlert size={14} /> The final side effect outcome is unknown.</p>}
-      <Disclosure label="Call facts">
+      <CallDisclosure callId={call.call_id} disclosureId="facts" label="Call facts">
         <code>step {call.step_id ?? '—'} · attempt {call.attempt_id ?? '—'}</code>
-      </Disclosure>
+      </CallDisclosure>
     </article>
   )
 }

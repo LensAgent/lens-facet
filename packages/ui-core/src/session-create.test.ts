@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { sessionCreateBody } from './session-create.js'
+import { describe, expect, it, vi } from 'vitest'
+import { createSessionAttempt, SessionRecoveryStore, sessionCreateBody, sessionRecoveryStore } from './session-create.js'
 
 describe('Session creation request', () => {
   it('sends the opening user message atomically through SES-02', () => {
@@ -26,5 +26,43 @@ describe('Session creation request', () => {
       modelReference: null,
       policyPreset: null
     })).toEqual({ title: 'Task', initial_message: 'Task', workspace_id: 'workspace-1' })
+  })
+
+  it('retains one stable request key and body for a partial-creation retry', () => {
+    const attempt = createSessionAttempt({
+      title: 'Task',
+      initialMessage: 'Task',
+      workspaceId: 'workspace-1',
+      modelReference: null,
+      policyPreset: null
+    }, () => 'fixed-key')
+    sessionRecoveryStore.set({ projectId: 'project-1', taskId: 'task-1', ...attempt })
+
+    expect(sessionRecoveryStore.get('task-1')).toEqual({
+      projectId: 'project-1',
+      taskId: 'task-1',
+      body: { title: 'Task', initial_message: 'Task', workspace_id: 'workspace-1' },
+      idempotencyKey: 'session:fixed-key'
+    })
+    sessionRecoveryStore.clear('task-1')
+    expect(sessionRecoveryStore.get('task-1')).toBeNull()
+  })
+
+  it('restores the exact Session request from tab storage', () => {
+    const values = new Map<string, string>()
+    vi.stubGlobal('sessionStorage', {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+      removeItem: (key: string) => values.delete(key)
+    })
+    const recovery = {
+      projectId: 'project-2',
+      taskId: 'task-2',
+      idempotencyKey: 'session:request-2',
+      body: { title: 'Title', initial_message: 'Hello', workspace_id: 'workspace-2' }
+    }
+    new SessionRecoveryStore().set(recovery)
+
+    expect(new SessionRecoveryStore().get('task-2')).toEqual(recovery)
   })
 })

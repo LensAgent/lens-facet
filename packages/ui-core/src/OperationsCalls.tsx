@@ -12,10 +12,12 @@ import { connectionStore, queryKeys } from '@lens/domain'
 import { Button, NativeSelect, Textarea } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Download, Play } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useStore } from 'zustand'
+import { CallDisclosure } from './CallDisclosure.js'
 import { CallUserPrompt } from './CallUserPrompt.js'
-import { Disclosure, EmptyState, LoadingState } from './presentation.js'
+import { callUiStateStore } from './call-ui-state.js'
+import { EmptyState, LoadingState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { ResizableSplit } from './ResizableSplit.js'
 import {
@@ -67,6 +69,9 @@ export function OperationsCalls({
   const detailQuery = useOperationQuery<CallDetail>(client, 'CALL-03', { call_id: activeId ?? '' }, {}, activeId !== null)
   const detail = detailQuery.data?.data ?? null
   const summary = detail?.summary ?? calls.find((call) => call.call_id === activeId) ?? null
+  useEffect(() => {
+    if (summary?.state === 'TERMINAL') callUiStateStore.clear(summary.call_id)
+  }, [summary?.call_id, summary?.state])
   const resultQuery = useOperationQuery<ResultDocument>(
     client,
     'RES-01',
@@ -83,7 +88,10 @@ export function OperationsCalls({
         body
       })
     },
-    onSuccess: () => void queryClient.invalidateQueries()
+    onSuccess: (_response, variables) => {
+      if (variables.routeId === 'CALL-07' && summary !== null) callUiStateStore.clear(summary.call_id)
+      void queryClient.invalidateQueries()
+    }
   })
 
   return (
@@ -153,6 +161,7 @@ export function OperationsCalls({
               {summary?.state === 'WAITING' && summary.wait_reason === 'user_input' && (
                 <CallUserPrompt
                   actionPending={action.isPending}
+                  callId={summary.call_id}
                   prompt={detail?.user_prompt ?? summary.user_prompt}
                   onAnswer={(answer) => action.mutate({ routeId: 'CALL-07', body: { expected_revision: summary.revision, answer } })}
                 />
@@ -160,9 +169,11 @@ export function OperationsCalls({
 
               {action.error !== null && <ErrorDetail error={normalizeError(action.error)} />}
               {action.isSuccess && <p className="settings-note">Call action accepted.</p>}
-              <Disclosure label="Raw response">
-                <pre className="operation-data">{JSON.stringify(value, null, 2)}</pre>
-              </Disclosure>
+              {activeId !== null && (
+                <CallDisclosure callId={activeId} disclosureId="raw-response" label="Raw response">
+                  <pre className="operation-data">{JSON.stringify(value, null, 2)}</pre>
+                </CallDisclosure>
+              )}
             </>
           )}
         </QueryCard>
@@ -187,9 +198,9 @@ export function OperationsCalls({
                   </div>
                 )}
                 {result.structured !== null && (
-                  <Disclosure defaultOpen label="Structured content">
+                  <CallDisclosure callId={activeId ?? ''} defaultOpen disclosureId="structured-result" label="Structured content">
                     <pre className="operation-data">{JSON.stringify(result.structured, null, 2)}</pre>
-                  </Disclosure>
+                  </CallDisclosure>
                 )}
               </>
             )}

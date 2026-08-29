@@ -1,17 +1,17 @@
 import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
 import type { ConfigDocument, ConfigOptions } from '@lens/contracts-types'
-import { Badge, Button, Input, NativeSelect } from '@mantine/core'
+import { Badge, Button, Input, NativeSelect, UnstyledButton } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { Plus, RefreshCw, Save, Server, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { EmptyState, LoadingState } from './presentation.js'
 import { ResizableSplit } from './ResizableSplit.js'
 import { ErrorDetail } from './RouteRunner.js'
+import { editConfigValue, writeConfigDocument } from './config-editor.js'
 
 const CONFIG_QUERY_KEY = ['lens-settings', 'config']
 const CONFIG_OPTIONS_QUERY_KEY = ['lens-settings', 'config-options']
-const FORMATTING = { formattingOptions: { insertSpaces: true, tabSize: 2, eol: '\n' } } as const
 const ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,127}$/u
 
 interface ParsedModel {
@@ -92,7 +92,7 @@ export function SettingsModels({ client }: { readonly client: LensApiClient }) {
           <aside className="settings-provider-list" aria-label="Providers">
             <div className="settings-subheading-row"><h3>Providers</h3><Badge variant="light">{providers.length}</Badge></div>
             {providers.map((provider) => (
-              <button
+              <UnstyledButton
                 className={provider.providerId === selectedId ? 'settings-provider-link is-active' : 'settings-provider-link'}
                 key={provider.providerId}
                 type="button"
@@ -100,7 +100,7 @@ export function SettingsModels({ client }: { readonly client: LensApiClient }) {
               >
                 <span><Server size={15} /><strong>{provider.providerId}</strong></span>
                 <small>{provider.models.length} models</small>
-              </button>
+              </UnstyledButton>
             ))}
           </aside>
           {selectedProvider !== null && (
@@ -319,21 +319,20 @@ async function writeConfigValue(client: LensApiClient, document: ConfigDocument,
   if (content === null) throw new Error('Config content is unavailable.')
   let nextContent = content
   if (removeKey !== undefined && removeKey !== path[path.length - 1]) {
-    nextContent = applyEdits(nextContent, modify(nextContent, [...path.slice(0, -1), removeKey], undefined, FORMATTING))
+    nextContent = editConfigValue(nextContent, [...path.slice(0, -1), removeKey], undefined)
   }
-  nextContent = applyEdits(nextContent, modify(nextContent, path, value, FORMATTING))
+  nextContent = editConfigValue(nextContent, path, value)
   return validateAndWrite(client, document, nextContent)
 }
 
 async function removeConfigValue(client: LensApiClient, document: ConfigDocument, path: (string | number)[]): Promise<ConfigDocument> {
   const content = document.content
   if (content === null) throw new Error('Config content is unavailable.')
-  return validateAndWrite(client, document, applyEdits(content, modify(content, path, undefined, FORMATTING)))
+  return validateAndWrite(client, document, editConfigValue(content, path, undefined))
 }
 
 async function validateAndWrite(client: LensApiClient, document: ConfigDocument, nextContent: string): Promise<ConfigDocument> {
-  const response = await client.request<ConfigDocument>({ route: requireRoute('CFG-03'), body: { content: nextContent, expected_file_digest: document.file_digest } })
-  return response.data
+  return writeConfigDocument(client, document, nextContent)
 }
 
 function setOptionalBoolean(target: Record<string, unknown>, key: string, choice: BooleanChoice): void { if (choice === 'default') delete target[key]; else target[key] = choice === 'true' }

@@ -4,7 +4,7 @@
 >
 > 日期：2026-08-30
 >
-> 当前后端基线：`lens-core/u/tuna@5930fd25ccde47a55de3362f123bd5f05a514527`
+> 当前后端基线：`lens-core/u/tuna@0dba62ff8bfe8e01710860e6fe7af5108ae156f1`
 >
 > 适用范围：`lens-facet` WebUI、GUI、TUI 与 `lens-core` 的资源模型、HTTP、SSE、数据、权限、运行时和平台协作。
 
@@ -184,15 +184,15 @@ Project 和 Session Route 已可用。旧 Task/Agent Route 仍作为兼容适配
 
 ## 4. 已采用的后端合同覆盖
 
-当前 facet 目标 Catalog 包含 117 条已在 `lens-core` 当前工作树注册的显式 Route，以及 1 条待后端采用的 `MAINT-01`。Fastify 派生 `HEAD` 不计入业务能力。
+当前 facet Catalog 包含 118 条已在 `lens-core/u/tuna@0dba62ff8bfe8e01710860e6fe7af5108ae156f1` 注册的显式 Route。Fastify 派生 `HEAD` 不计入业务能力。
 
 | 领域 | Route 范围 | 数量 | 后端协作重点 |
 |---|---|---:|---|
 | Health | `H-01` 至 `H-02` | 2 | 进程存活、就绪、instance epoch、状态和 metadata revision。 |
 | Runtime Snapshot/SSE | `RT-01` 至 `RT-02` | 2 | Snapshot、订阅、心跳、事件顺序和重同步。 |
-| Config | `CFG-01`、`CFG-03`、`CORE-15` | 3 | 配置读取、校验、CAS 写入、热加载和结构化选择项。 |
+| Config | `CFG-01` 至 `CFG-03`、`CORE-15` | 4 | 配置读取、草稿校验、CAS 写入、热加载和结构化选择项。 |
 | Capability | `CAP-01`、`CORE-13` 至 `CORE-14` | 3 | Catalog、Assignment detail、Schema 和安全 Adapter 元数据。 |
-| Project | `PRJ-01` 至 `PRJ-08` | 8 | Project 归属、Task 列表、创建、名称 CAS、归档和恢复。 |
+| Project | `PRJ-01` 至 `PRJ-11` | 11 | Project 归属、Task 列表、创建、名称 CAS、归档、恢复和文件夹选择。 |
 | Workspace | `WSP-01` 至 `WSP-05` | 5 | Project-owned Workspace 列表、路径校验、revision CAS、Agent 工作环境和删除约束。 |
 | Task | `TASK-01` 至 `TASK-08`、`CORE-24` | 9 | 列表、创建、metadata CAS、Agent、归档、恢复和清理。 |
 | Session | `SES-01` 至 `SES-09`、`CORE-30` | 10 | Session 列表、创建、详情、Snapshot、聚合 Message timeline、Agent Tree、归档和恢复。 |
@@ -202,7 +202,7 @@ Project 和 Session Route 已可用。旧 Task/Agent Route 仍作为兼容适配
 | Call/Result/Artifact | `CALL-01` 至 `CALL-07`、`RES-01` 至 `RES-02`、`ART-01`、`CORE-31` 至 `CORE-32` | 12 | Tool Call、审批、结构化输入、Result、Artifact metadata 和 Range。 |
 | Batch read | `CORE-05` 至 `CORE-08` | 4 | 有界批量读取、请求顺序、missing IDs 和统一 state revision。 |
 | Runtime diagnostics | `CORE-19` 至 `CORE-23`、`CORE-33` 至 `CORE-35` | 8 | 只读运行摘要、存储统计、结构化日志、AgentOps、OpenAPI、Prometheus metrics 和 HTTP traces。 |
-| Maintenance | `MAINT-01` | 1 | 显式执行一次维护周期；当前仍为 required Route。 |
+| Maintenance | `MAINT-01` | 1 | 显式执行一次维护周期；已注册并要求 `{confirm:true}`。 |
 
 后端每次增加或修改 Route 时，必须同步以下内容：
 
@@ -322,12 +322,12 @@ SSE 不依赖 replay。`Last-Event-ID` 可以校验，但不能让客户端假�
 - Runtime diagnostics 必须包含 instance epoch、revision、digest、readiness blocker、pending restart 和 access contract。
 - Storage diagnostics 可以返回统计，不返回 SQLite 或 Artifact 本地路径。
 - Recovery、Worker、Provider Attempt、Direct Call 和 Server 中断必须保留 `outcome_unknown` 等状态的来源和时间。
-- `MAINT-01` 目标合同为一次显式维护周期。后端采用后必须支持确认、并发跳过、审计和不含敏感路径的结果。
+- `MAINT-01` 已采用为一次显式维护周期。它支持确认、并发跳过、审计和不含敏感路径的结果。
 - 后续的 Recovery、shutdown、定时器、GC、备份、恢复和运维控制均可新增，但每项都需要独立权限、确认、错误、审计和测试合同。
 
 ## 8. 后续候选需求登记
 
-本节登记尚未形成当前 Route 合同、但可以进入后续产品和后端计划的需求。候选项不是永久排除项。进入实现前，必须补充 API、Schema、错误、权限、迁移、事件、测试和前端验收。
+本节登记尚未形成当前 Route 合同、但可以进入后续产品和后端计划的需求。下表各项状态均为“候选”，不代表已经承诺或实现。候选项不是永久排除项。进入实现前，必须补充 API、Schema、错误、权限、迁移、事件、测试和前端验收，并在 [requirements-traceability.md](./requirements-traceability.md) 增加证据链接。
 
 | 编号 | 候选需求 | 后端需要提供 |
 |---|---|---|
@@ -386,7 +386,7 @@ SSE 不依赖 replay。`Last-Event-ID` 可以校验，但不能让客户端假�
 - [ ] Session 级事件只失效相关 Query，不触发整个 Project 的无界刷新。
 - [ ] SSE 先订阅再读取 Snapshot。断线、gap、epoch、digest 和 `snapshot_required` 会触发完整重同步。
 - [ ] 网络不确定的写请求使用持久化 Idempotency-Key，revision 冲突不会静默覆盖。
-- [ ] 所有 117 条已注册 Route 有页面入口或受控 Route Console。`MAINT-01` 有 required 状态和明确错误展示。
+- [ ] 所有 118 条已注册 Route 有页面入口或受控 Route Console。`MAINT-01` 要求用户确认并明确展示成功、跳过或错误结果。
 - [ ] 后续候选需求可以通过唯一需求 ID、合同、迁移和验收进入实现，不需要修改产品资源模型。
 - [ ] 未完成真实服务、Provider、TLS、平台或性能验证的结论保持“待运行验证”。
 
@@ -395,7 +395,8 @@ SSE 不依赖 replay。`Last-Event-ID` 可以校验，但不能让客户端假�
 当前代码能够证明以下合同快照：
 
 - `packages/api-client/src/routes.ts` 注册 `PRJ-01..PRJ-11`、`WSP-01..WSP-05` 和 `SES-01..SES-09`。
-- `packages/contracts-types/src/index.ts` 记录 117 条显式 Route、1 条 required Route 和 107 个错误码。
+- `packages/contracts-types/src/metadata.ts` 记录 118 条显式 Route、0 条 required Route、109 个错误码、来源 commit 和合同 digest。
+- `scripts/contracts-sync.mjs` 使用 AST 检查相邻 Core checkout 与 Facet Catalog/错误码快照的一致性。
 - `packages/contracts-types/src/index.ts:40-67` 定义 Project、Workspace、ProjectDetail 和 Task 的归属字段。
 - `packages/contracts-types/src/index.ts:174-269` 定义 Session、SessionDetail、SessionSnapshot、SessionCreateResponse 和 SessionAgentCreateResponse。
 

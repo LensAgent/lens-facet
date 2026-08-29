@@ -31,6 +31,7 @@ pnpm run dev
 | 前端技术栈与架构基线 | [docs/architecture/frontend-tech-stack.md](./docs/architecture/frontend-tech-stack.md) |
 | 前端 HTTP、SSE 和本地能力需求 | [docs/architecture/frontend-api-requirements.md](./docs/architecture/frontend-api-requirements.md) |
 | WebUI 当前实现合同 | [docs/architecture/webui-implementation.md](./docs/architecture/webui-implementation.md) |
+| 需求可追踪矩阵 | [docs/architecture/requirements-traceability.md](./docs/architecture/requirements-traceability.md) |
 | 历史资料说明 | [waste/README.md](./waste/README.md) |
 | 历史迁移清单 | [waste/manifest.md](./waste/manifest.md) |
 

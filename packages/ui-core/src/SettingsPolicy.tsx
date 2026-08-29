@@ -1,18 +1,18 @@
 import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
 import type { CapabilityCatalogEntry, ConfigDocument } from '@lens/contracts-types'
-import { ActionIcon, Badge, Button, Code, Input, Table, Tooltip } from '@mantine/core'
+import { ActionIcon, Badge, Button, Code, Input, Table, Tooltip, UnstyledButton } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { Plus, Trash2, X } from 'lucide-react'
 import { useEffect, useState, type CSSProperties } from 'react'
 import { useCapabilityCatalog } from './capability-catalog.js'
 import { LoadingState } from './presentation.js'
 import { ResizeHandle, ResizableSplit, useResizableSize } from './ResizableSplit.js'
 import { ErrorDetail } from './RouteRunner.js'
+import { editConfigValue, writeConfigDocument } from './config-editor.js'
 
 const CONFIG_QUERY_KEY = ['lens-settings', 'config']
 const CONFIG_OPTIONS_QUERY_KEY = ['lens-settings', 'config-options']
-const FORMATTING = { formattingOptions: { insertSpaces: true, tabSize: 2, eol: '\n' } } as const
 const POLICY_VALUES = ['read_only', 'workspace_write', 'external', 'ask', 'auto_approve', 'full_access'] as const
 type PolicyValue = (typeof POLICY_VALUES)[number]
 
@@ -115,10 +115,10 @@ export function SettingsPolicy({ client }: { readonly client: LensApiClient }) {
       {presets.length > 0 && <ResizableSplit className="settings-policy-layout" initialSize={224} minSize={176} maxSize={360} storageKey="settings-policy-presets-v2">
         <aside className="settings-provider-list" aria-label="Policy presets">
           {presets.map((preset) => (
-            <button className={preset.id === activeId ? 'settings-provider-link is-active' : 'settings-provider-link'} key={preset.id} type="button" onClick={() => setSelectedId(preset.id)}>
+            <UnstyledButton className={preset.id === activeId ? 'settings-provider-link is-active' : 'settings-provider-link'} key={preset.id} type="button" onClick={() => setSelectedId(preset.id)}>
               <span>{preset.id}</span>
               <small>{Object.keys(preset.capabilities).length} configured</small>
-            </button>
+            </UnstyledButton>
           ))}
         </aside>
         <section className="settings-policy-editor">
@@ -277,18 +277,17 @@ async function writePolicyValue(client: LensApiClient, document: ConfigDocument,
 
 async function writeConfigValue(client: LensApiClient, document: ConfigDocument, path: readonly (string | number)[], value: unknown): Promise<ConfigDocument> {
   if (document.content === null) throw new Error('Config content is unavailable.')
-  const nextContent = applyEdits(document.content, modify(document.content, [...path], value === null ? undefined : value, FORMATTING))
+  const nextContent = editConfigValue(document.content, path, value === null ? undefined : value)
   return validateAndWrite(client, document, nextContent)
 }
 
 async function removeConfigValue(client: LensApiClient, document: ConfigDocument, path: readonly (string | number)[]): Promise<ConfigDocument> {
   if (document.content === null) throw new Error('Config content is unavailable.')
-  return validateAndWrite(client, document, applyEdits(document.content, modify(document.content, [...path], undefined, FORMATTING)))
+  return validateAndWrite(client, document, editConfigValue(document.content, path, undefined))
 }
 
 async function validateAndWrite(client: LensApiClient, document: ConfigDocument, nextContent: string): Promise<ConfigDocument> {
-  const response = await client.request<ConfigDocument>({ route: requireRoute('CFG-03'), body: { content: nextContent, expected_file_digest: document.file_digest } })
-  return response.data
+  return writeConfigDocument(client, document, nextContent)
 }
 
 async function invalidateConfig(queryClient: ReturnType<typeof useQueryClient>): Promise<void> {

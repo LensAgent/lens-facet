@@ -24,7 +24,7 @@ export interface RouteDefinition {
   readonly description: string
   readonly response: 'json' | 'document' | 'text' | 'artifact' | 'sse'
   readonly idempotentMutation: boolean
-  /** `required` is a facet target contract that lens-core has not registered yet. */
+  /** `required` is a facet target contract that the pinned lens-core commit has not registered. */
   readonly availability: 'registered' | 'required'
   readonly queryTemplate?: Readonly<Record<string, unknown>>
   readonly bodyTemplate?: Readonly<Record<string, unknown>>
@@ -92,7 +92,7 @@ export const ROUTES = [
   route('TASK-02', 'POST', '/api/v1/tasks', 'task', 'Create Task', 'Create a Task container.', { bodyTemplate: { title: '' } }),
   route('TASK-03', 'GET', '/api/v1/tasks/:task_id', 'task', 'Task detail', 'Task and aggregate Agent/Run counts.'),
   route('SES-01', 'GET', '/api/v1/tasks/:task_id/sessions', 'session', 'Task Sessions', 'Page Sessions owned by a Task.', { queryTemplate: { ...page, archive: 'active' } }),
-  route('SES-02', 'POST', '/api/v1/tasks/:task_id/sessions', 'session', 'Create Session', 'Atomically create a Session and a Workspace-bound Root Agent.', { bodyTemplate: { title: '', workspace_id: '', model_reference: '', model_reasoning_effort: '', policy_preset: '', initial_prompt: '' } }),
+  route('SES-02', 'POST', '/api/v1/tasks/:task_id/sessions', 'session', 'Create Session', 'Atomically create a Session and a Workspace-bound Root Agent.', { idempotentMutation: true, bodyTemplate: { title: '', workspace_id: '', model_reference: '', model_reasoning_effort: '', policy_preset: '', initial_prompt: '', initial_message: '' } }),
   route('SES-03', 'GET', '/api/v1/sessions/:session_id', 'session', 'Session detail', 'Session metadata, Root Agent, runtime and active Run.'),
   route('SES-04', 'PATCH', '/api/v1/sessions/:session_id', 'session', 'Update Session', 'Update Session metadata with revision CAS.', { bodyTemplate: { title: '', expected_revision: 0 } }),
   route('SES-05', 'POST', '/api/v1/sessions/:session_id/archive', 'session', 'Archive Session', 'Archive a Session after its runtime objects are terminal.', { bodyTemplate: revision }),
@@ -188,7 +188,7 @@ export const ROUTES = [
     'runtime',
     'Run maintenance cycle',
     'Run one explicit archived Task purge and Artifact GC cycle.',
-    { bodyTemplate: { confirm: false }, availability: 'required' }
+    { bodyTemplate: { confirm: false } }
   )
 ] as const satisfies readonly RouteDefinition[]
 

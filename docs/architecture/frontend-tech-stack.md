@@ -143,7 +143,7 @@ project 不使用循环依赖。新增依赖前必须说明它属于哪一层，
 - `generated_at`：生成时间。
 - `contract_version`：facet 识别的合同版本。
 
-`contracts-sync.mjs` 可以读取指定的 lens-core checkout，生成 `contracts-types`，并报告 wire 类型、错误码和事件类型差异。正常构建不访问网络。CI 必须在合同更新时显式运行同步检查。
+`scripts/contracts-sync.mjs` 读取 `LENS_CORE_PATH` 指定的 checkout；未设置时读取相邻的 `../lens-core`。脚本使用 TypeScript AST 提取 Route Catalog 和错误码，不使用文本正则推断合同。`pnpm contracts:check` 检查 Route、错误码、来源 commit、合同 digest 和计数；`pnpm contracts:write` 更新生成快照。正常构建不访问网络。合同更新必须显式运行同步检查。
 
 API response 中没有 HTTP response Schema 的嵌套字段必须保留为 `unknown`。前端在边界层解析最小必要字段。前端不得根据历史报告补充不存在的字段。
 
@@ -225,7 +225,7 @@ Pair 管理不使用 HTTP API。未知客户端由 `lens-core` 写入 `config/pa
 - `operation_id` 当前表示 Compaction 的谱系。它是否扩展为通用后台任务 ID，记录在 [backend-collaboration-requirements.md](./backend-collaboration-requirements.md) 的后续候选需求中。
 - 采用的 compact fork 也必须遵守对应的同步合同。`AbortController.abort()` 只能停止客户端等待，不能表示 Server 已取消操作。
 - Task 和 Agent 当前通过既有 Route 创建、归档、恢复和清理。Fork 和 Config 选择可以产生新 Agent。Rename、元数据编辑和其他生命周期操作登记在后端协作需求总表。
-- `MaintenanceController` 当前负责 Recovery、shutdown、定时器和维护周期的进程边界。`TASK-08` 是现有单 Task 清理操作。手动执行一次 purge/GC 周期使用 [frontend-api-requirements.md](./frontend-api-requirements.md) 第 9.4 节的 `MAINT-01` 目标合同。后续维护控制进入统一后端需求总表。
+- `MaintenanceController` 当前负责 Recovery、shutdown、定时器和维护周期的进程边界。`TASK-08` 是现有单 Task 清理操作。手动执行一次 purge/GC 周期使用 [frontend-api-requirements.md](./frontend-api-requirements.md) 第 9.4 节的已注册 `MAINT-01` 合同。后续维护控制进入统一后端需求总表。
 - Tauri/TUI 只使用当前定义的本地能力，例如打开 Pair 或 Config 文件。它们不根据内部方法名猜测 HTTP Route 或 shell 维护命令。
 - Executive Snapshot、Agent IR、Prepared Model Attempt、Cache Plan 和 AgentOps 当前属于内核派生视图、preparation 或诊断。它们的直接页面和 API 作为后续候选需求登记。
 - Result 的 `artifact_ids` 当前用于定位 Artifact。客户端从 Artifact GET 响应头读取长度、媒体类型、ETag 和 Range 信息。独立 metadata API 作为后续候选需求登记。
@@ -318,7 +318,7 @@ WebUI 使用持久 Project -> Task -> Session rail 和 Harness-first 对话工�
 - Context：可见性、重排、Override、Preview、Compaction 和 Fork。
 - Results：Result detail、批量读取、Context include、CORE-31/CORE-32 Artifact metadata 和 Artifact GET/Range。
 - Runtime：连接事实、CORE-19 至 CORE-23/CORE-33 至 CORE-35 有界诊断、attention 队列和 MAINT-01 显式维护周期。
-- APIs：118 条目标 Route reference（117 条已注册 + MAINT-01 required）和按领域的 Route Console。
+- APIs：118 条已注册 Route reference 和按领域的 Route Console；其中 `MAINT-01` 提供显式维护周期。
 - Config：validate、CAS 更新、热加载和 `pending_restart`。
 - Pair：设备白名单状态、`client_id`、人工重新验证和连接诊断。Pair 管理 API 作为后续候选需求登记。
 
@@ -407,7 +407,7 @@ git diff --check
 
 | 编号 | 项目 | 当前处理 | 状态 |
 |---|---|---|---|
-| O-01 | `contracts-types` 的快照格式和来源 commit | 使用 TypeScript + metadata 文件，当前记录 `5930fd25ccde47a55de3362f123bd5f05a514527`。禁止运行时导入 core。 | 已实现，自动同步脚本待实现 |
+| O-01 | `contracts-types` 的快照格式和来源 commit | 使用 TypeScript + metadata 文件记录 `0dba62ff8bfe8e01710860e6fe7af5108ae156f1` 和合同 digest。禁止运行时导入 core。 | 已实现；AST 同步检查已加入脚本 |
 | O-02 | Context Item GET 读取路径 | `CORE-01` 已注册；客户端可按 `read_route` 读取 Context detail。 | 已实现，真实 Wire 待运行验证 |
 | O-03 | WebUI 生产 reverse proxy | 开发使用 Vite proxy。生产部署方案需要单独确定 Caddy/nginx 或集成 Server。 | 待决策 |
 | O-04 | Tauri keyring 和 MAC API | 保留 Rust bridge。具体 crate、权限和 Windows/Linux/macOS 行为需要原型。 | 待验证 |

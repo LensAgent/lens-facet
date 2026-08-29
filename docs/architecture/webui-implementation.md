@@ -2,7 +2,7 @@
 
 > 状态：已实现
 > 日期：2026-08-30
-> `lens-core` 合同基线：`u/tuna@5930fd25ccde47a55de3362f123bd5f05a514527`
+> `lens-core` 合同基线：`u/tuna@0dba62ff8bfe8e01710860e6fe7af5108ae156f1`
 > 治理说明：本文描述当前 Harness-first 实现。HTTP Route、Schema、错误、SSE 和页面验收以 [frontend-api-requirements.md](./frontend-api-requirements.md) 为准。后端缺口和后续协作需求以 [backend-collaboration-requirements.md](./backend-collaboration-requirements.md) 为准。
 
 ## 1. 实现范围
@@ -15,7 +15,7 @@
 | Session 工作台 | Chat、Trace、Context、Agents、Runs、Calls 标签页；Chat 显示对话、流式输出、Run 状态、错误和 Composer；工具 Call、审批和用户输入位于 Calls/Trace |
 | Project/Workspace | Project 拥有 Task 和 Workspace；Active Workspace 驱动新 Session、Direct Call 与文件操作；既有 Agent 显示自身持久化绑定 |
 | Session 归属 | Agent/Subagent 只在 Session 的 `Agents` 标签页管理；Files 保持 Project 入口并进入所选 Agent 的 Workspace |
-| 合同类型 | `packages/contracts-types` 保存来源 commit、107 个错误码、117 条已注册 Route 和关键 wire 类型 |
+| 合同类型 | `packages/contracts-types` 保存来源 commit、合同 digest、109 个错误码、118 条已注册 Route 和关键 wire 类型 |
 | HTTP/SSE | `packages/api-client` 是唯一 `fetch` 所有者 |
 | 状态 | `packages/domain` 保存连接、同步、事件、请求日志和流式 ring buffer |
 | UI | `packages/ui-core` 保存 Mantine Provider、Dashboard、领域操作页、会话工作台、设置和诊断组件 |
@@ -34,11 +34,12 @@ Call 的 `policy_review` 表示自动审核进行中，界面只显示等待状�
 
 ## 2. Route 覆盖
 
-当前目标 Catalog 登记 117 条已在 `lens-core` 注册的显式 Route 和 1 条需求型 `MAINT-01`，共 118 条唯一 `method + path`。Fastify 派生 HEAD 不是业务能力。
+当前 Catalog 登记 118 条已在 `lens-core` 注册的显式 Route，共 118 条唯一 `method + path`。Fastify 派生 HEAD 不是业务能力。
 
 - 已注册 Route 的领域入口分布在 Harness 主路径、`Operations*.tsx`、Settings 页面、Project Direct Call 工作台、同步控制器和 API client。
 - APIs 页的 Reference 显示每条 Route 的 availability；按领域的 Route Console 可执行剩余低频或调试调用。
-- `MAINT-01` 在 Runtime 页显式标记为 required Route，要求 `{confirm:true}`，并在后端采用前允许返回 `ROUTE_NOT_FOUND`。它不自动重试。
+- `MAINT-01` 在 Runtime 页标记为 registered Route。请求要求用户确认并提交 `{confirm:true}`，客户端不自动重试。
+- `pnpm contracts:check` 使用 TypeScript AST 比较相邻 `lens-core` checkout 的 Route 和错误码。`pnpm contracts:write` 更新来源 commit、合同 digest、计数和错误码快照。
 
 ## 3. 传输与身份边界
 
@@ -52,7 +53,8 @@ Call 的 `policy_review` 表示自动审核进行中，界面只显示等待状�
 
 ## 4. 幂等、revision 与分页
 
-- `AG-02`、`CALL-02`、`CORE-10`、`CORE-11` 和 `CORE-12` 使用服务端要求的 Idempotency-Key。
+- `SES-02`、`AG-02`、`CALL-02`、`CORE-10`、`CORE-11` 和 `CORE-12` 使用服务端要求的 Idempotency-Key。
+- Session 创建在 `sessionStorage` 中保留稳定请求键和完全相同的请求正文。响应丢失时，Task 空状态提供恢复入口；只有服务端成功重放或创建后才清除草稿。
 - pending mutation 禁止重复提交；网络错误不自动重试。
 - Task archive/restore/purge、Run cancel/retry、Call 决策、Context projection、Override 和 Capability load/unload 都使用后端返回的 revision CAS。
 - cursor 保持不透明；分页冲突时丢弃 cursor 并读取第一页。
@@ -61,7 +63,7 @@ Call 的 `policy_review` 表示自动审核进行中，界面只显示等待状�
 
 ## 5. SSE 与同步
 
-同步顺序固定为 health live、health ready、SSE 订阅、Snapshot。SSE 不 replay；sequence gap、epoch 变化、digest 变化、`snapshot_required` 或断开都会重新握手。`entity.changed` 通过 `read_route` 失效 Query，并根据归属字段补充 Session Snapshot、Run detail/timeline 和 Step output 的精确失效。`stream.delta` 写入按 step/attempt 分区的有界 buffer，最终事实必须回读 Message 或 CORE-04。Project 切换会递增 generation；上一代仍在途的 health、ready、SSE、Snapshot 或 retry 完成后不得覆盖新 Project 状态。
+同步顺序固定为 health live、health ready、SSE 订阅、Snapshot。SSE 不 replay；sequence gap、epoch 变化、digest 变化、`snapshot_required` 或断开都会重新握手。`entity.changed` 通过 `read_route` 失效 Query，并根据归属字段补充 Session Snapshot、Run detail/timeline 和 Step output 的精确失效。`stream.delta` 写入按 step/attempt 分区的有界 buffer：每项最多 32,768 字符，最多保留 128 个未观察项，已观察项在取消订阅后清除。最终事实必须回读 Message 或 CORE-04。Project 切换会递增 generation；上一代仍在途的 health、ready、SSE、Snapshot 或 retry 完成后不得覆盖新 Project 状态。
 
 Dashboard、Calls、History、Runtime 和 Context 页消费同一 Project 作用域的连接状态与 Query 缓存，不为同一实体建立第二事实源。Query key 使用 `client_id + project_id` 作用域。
 
@@ -69,11 +71,15 @@ Chat 始终读取活动或最近 Run 的 `CORE-02`。活动 Step 存在时读取
 
 Composer 在 IME 组合期间不处理提交快捷键。斜杠菜单存在可选项时拦截 Enter；没有匹配项时允许用户把以 `/` 开头的文本作为普通消息发送。
 
+Call answer 草稿和展开状态按 `call_id` 保存，切换 Session 标签不会丢失。成功回答或 Call 进入终态时清除对应状态。状态表最多保留 128 个 Call。
+
 ## 6. 视觉系统
 
 根目录 [design.md](../../design.md) 锁定现代极简运维风格与 Harness-first 工作台。左侧只显示 Project -> Task -> Session，并在 Project 下方显示 Active Workspace 控件；Workspace 不成为第四层导航。对话和高频 Run/Call 状态优先。Session runtime、Context、Agents/Subagents、Runs 和 Calls 位于 Session 顶部标签页。Project Files 从 Project 入口打开并明确当前 Workspace；多根 Workspace 还必须显式选择当前 Workspace folder，文件浏览和读取使用该根下的绝对路径。密集事实网格、有界表格和 JSON inspector 留在控制中心。绿色只用于产品标识和健康状态。主操作沿用 Mantine 默认主题。深色为默认模式，用户可以显式选择浅色。动画只用于小范围反馈，并遵守 reduced motion。移动宽度必须使用单列布局，元素不得重叠。
 
 Mantine 9 是 WebUI/GUI React 组件基线，并使用组件库默认主题。`packages/ui-core/src/theme.tsx` 只根据用户偏好选择深浅色，不覆盖 Mantine token 或组件默认值。`tokens.css` 只负责工作台布局和领域视图，不得重定义 Mantine 的按钮、输入、选择、Modal 或 Tabs 主题。正常工作流只展示对象、状态、错误和动作。Prompt、Schema 与实现说明只进入文档或诊断页。移动端 Session header 使用单列 Grid，并为固定 Burger 预留空间；长标题可以换行，状态 Badge 不参与收缩。组件属性和 Facet CSS 的边界见 [WebUI 组件系统决策](./ui-component-system-decision.md)。统一术语见 [UI 术语表](./ui-terminology.md)。
+
+`App.tsx` 只负责应用壳、导航 reducer 和功能入口。Session、Control Center、Project 工具和设置页面各自位于独立模块；低频 Control Center、设置和 Project 工具使用动态导入。样式入口按 cascade 顺序导入 `packages/ui-core/src/styles/` 下的功能层文件，不依赖 Mantine 私有类名。
 
 ## 7. 运行
 
@@ -101,5 +107,6 @@ pnpm run dev
 - Control Center 17 个区域均可读取；Models Provider 无变更保存返回 200，显示 `Saved. Changes are active.`，保存后仍为 `Synchronized`
 - 移动端 `390x844` 的 Models、New Project 和 Workspace Manager 无可见元素越界；Models 的 document/content scroll width 均为 390，Add provider 位于 24 至 366 px
 - 浏览器控制台没有 warning/error，联调期间没有 HTTP 4xx/5xx 响应
+- 生产构建主入口约 280 kB；Control Center、Project Modal 和各 Settings 页面为独立动态 chunk
 
-生产构建仍报告单个主 chunk 超过 500 kB 的非阻断提示。`MAINT-01` 后端采用、长时间重连、高频流式负载和各平台原生目录选择器仍属于独立交付验证范围。
+长时间重连、高频流式负载、维护周期真实数据和各平台原生目录选择器仍属于独立交付验证范围。需求与证据映射见 [requirements-traceability.md](./requirements-traceability.md)。

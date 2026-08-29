@@ -5,6 +5,7 @@ import type {
   RuntimeOperations,
   RuntimeRecordWindow,
   RuntimeStorageStats,
+  MaintenanceRunResult,
   RuntimeEvent,
   TraceRecord,
   WireRecord,
@@ -41,7 +42,7 @@ export function OperationsRuntime({ client }: { readonly client: LensApiClient }
   const traces = useOperationQuery<RuntimeRecordWindow<TraceRecord>>(client, 'CORE-35', {}, { limit: 100 })
   const queryClient = useQueryClient()
   const maintenance = useMutation({
-    mutationFn: async () => client.request({
+    mutationFn: async () => client.request<MaintenanceRunResult>({
       route: ROUTE_BY_ID.get('MAINT-01')!,
       body: { confirm: true }
     }),
@@ -77,11 +78,10 @@ export function OperationsRuntime({ client }: { readonly client: LensApiClient }
       <section className="operation-card operation-card--wide">
         <header>
           <div><h3><Recycle size={15} /> Maintenance cycle</h3><p>Explicit archived Task purge followed by Artifact GC.</p></div>
-          <StatusBadge tone={ROUTE_BY_ID.get('MAINT-01')?.availability === 'registered' ? 'success' : 'warning'}>required Route</StatusBadge>
+          <StatusBadge tone="success">registered Route</StatusBadge>
         </header>
         <p className="settings-note">
-          MAINT-01 is a facet target contract. The current lens-core commit registers only the background
-          MaintenanceController; this control will surface ROUTE_NOT_FOUND until the backend adopts the Route.
+          MAINT-01 runs one bounded maintenance cycle. A concurrent cycle returns a skipped result instead of queuing another run.
         </p>
         <div className="action-row">
           <Button

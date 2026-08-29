@@ -2,11 +2,12 @@ import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } f
 import type { ConfigDocument } from '@lens/contracts-types'
 import { ActionIcon, Button, Input, Textarea, Tooltip } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { Plus, Trash2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { LoadingState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
+import { editConfigValue, writeConfigDocument } from './config-editor.js'
 
 const CONFIG_QUERY_KEY = ['lens-settings', 'config']
 const SERVER_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/
@@ -34,7 +35,6 @@ interface ParsedLspServer {
   readonly initializationOptions: string
 }
 
-const formatting = { formattingOptions: { insertSpaces: true, tabSize: 2, eol: '\n' } }
 
 /**
  * MCP and LSP capability pages (2026-08-21) — configure the two config sections added to the
@@ -512,23 +512,19 @@ async function writeConfigValue(
 ): Promise<ConfigDocument> {
   const content = document.content
   if (content === null) throw new Error('Config content is unavailable.')
-  const nextContent = applyEdits(content, modify(content, path, value, formatting))
+  const nextContent = editConfigValue(content, path, value)
   return validateAndWrite(client, document, nextContent)
 }
 
 async function removeEntry(client: LensApiClient, document: ConfigDocument, path: (string | number)[]): Promise<ConfigDocument> {
   const content = document.content
   if (content === null) throw new Error('Config content is unavailable.')
-  const nextContent = applyEdits(content, modify(content, path, undefined, formatting))
+  const nextContent = editConfigValue(content, path, undefined)
   return validateAndWrite(client, document, nextContent)
 }
 
 async function validateAndWrite(client: LensApiClient, document: ConfigDocument, nextContent: string): Promise<ConfigDocument> {
-  const response = await client.request<ConfigDocument>({
-    route: requireRoute('CFG-03'),
-    body: { content: nextContent, expected_file_digest: document.file_digest }
-  })
-  return response.data
+  return writeConfigDocument(client, document, nextContent)
 }
 
 function validateServerId(id: string, existingIds: readonly string[]): void {

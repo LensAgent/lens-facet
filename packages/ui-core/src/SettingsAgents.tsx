@@ -2,15 +2,15 @@ import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } f
 import type { ConfigDocument, ConfigOptions } from '@lens/contracts-types'
 import { Button, Input, NativeSelect } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { Save } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { EmptyState, LoadingState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
+import { editConfigValue, writeConfigDocument } from './config-editor.js'
 
 const CONFIG_QUERY_KEY = ['lens-settings', 'config']
 const CONFIG_OPTIONS_QUERY_KEY = ['lens-settings', 'config-options']
-const FORMATTING = { formattingOptions: { insertSpaces: true, tabSize: 2, eol: '\n' } } as const
 interface ParsedRuntimeRole {
   readonly role: 'agent' | 'subagent' | 'compactor' | 'auto-review'
   readonly model: string
@@ -96,12 +96,12 @@ function RuntimeRoleEditor({ client, document, role, options }: { readonly clien
       const content = document.content
       if (content === null) throw new Error('Config content is unavailable.')
       let nextContent = content
-      nextContent = applyEdits(nextContent, modify(nextContent, ['roles', role.role, 'model'], model.trim(), FORMATTING))
-      nextContent = applyEdits(nextContent, modify(nextContent, ['roles', role.role, 'modelReasoningEffort'], effort.trim(), FORMATTING))
-      nextContent = applyEdits(nextContent, modify(nextContent, ['roles', role.role, 'policyPreset'], nextPolicy, FORMATTING))
-      nextContent = applyEdits(nextContent, modify(nextContent, ['roles', role.role, 'capabilities'], lockedCapabilities ? [] : commaList(capabilities), FORMATTING))
-      nextContent = applyEdits(nextContent, modify(nextContent, ['roles', role.role, 'contextStrategy'], nextContext, FORMATTING))
-      nextContent = applyEdits(nextContent, modify(nextContent, ['roles', role.role, 'providerRouting'], { retryMaxAttempts: retry, fallback: commaList(fallback) }, FORMATTING))
+      nextContent = editConfigValue(nextContent, ['roles', role.role, 'model'], model.trim())
+      nextContent = editConfigValue(nextContent, ['roles', role.role, 'modelReasoningEffort'], effort.trim())
+      nextContent = editConfigValue(nextContent, ['roles', role.role, 'policyPreset'], nextPolicy)
+      nextContent = editConfigValue(nextContent, ['roles', role.role, 'capabilities'], lockedCapabilities ? [] : commaList(capabilities))
+      nextContent = editConfigValue(nextContent, ['roles', role.role, 'contextStrategy'], nextContext)
+      nextContent = editConfigValue(nextContent, ['roles', role.role, 'providerRouting'], { retryMaxAttempts: retry, fallback: commaList(fallback) })
       return validateAndWrite(client, document, nextContent)
     },
     onSuccess: () => {
@@ -149,8 +149,7 @@ function parseRuntimeRoles(content: string): readonly ParsedRuntimeRole[] {
 }
 
 async function validateAndWrite(client: LensApiClient, document: ConfigDocument, nextContent: string): Promise<ConfigDocument> {
-  const response = await client.request<ConfigDocument>({ route: requireRoute('CFG-03'), body: { content: nextContent, expected_file_digest: document.file_digest } })
-  return response.data
+  return writeConfigDocument(client, document, nextContent)
 }
 function commaList(value: string): readonly string[] { return value.split(',').map((entry) => entry.trim()).filter((entry) => entry.length > 0) }
 function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value) }

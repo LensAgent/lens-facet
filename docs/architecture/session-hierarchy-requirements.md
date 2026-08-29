@@ -47,7 +47,7 @@ isolated compatibility layer for older low-frequency views:
 - `PRJ-01..PRJ-11` supply Project creation, selection, metadata, lifecycle, Project-scoped Task rows, the pre-creation server-folder browser and optional native host folder actions.
 - `WSP-01..WSP-05` supply each Project's Workspace records and ordered OS folder paths.
 - `SES-01` supplies the Session rows under each Task.
-- `SES-02` atomically creates a Session whose Root Agent is bound to the selected `workspace_id`; `initial_message` also creates the opening user Message and PendingMessage. `SES-03` reads that relationship.
+- `SES-02` atomically creates a Session whose Root Agent is bound to the selected `workspace_id`; `initial_message` also creates the opening user Message and PendingMessage. The client persists one Idempotency-Key and exact request body until it receives a successful response, so an uncertain response can be replayed without creating a second Session. `SES-03` reads that relationship.
 - `SES-07` supplies the bounded Session Snapshot for runtime tabs.
 - `SES-08` and `SES-09` supply Agent Tree and Subagent management inside the Session tabs.
 - `TASK-01`, `TASK-04` and `AG-01` remain available for legacy or detail-specific views.
@@ -66,6 +66,7 @@ not expose Agent or Subagent rows in the Project rail.
 7. New Session, Direct Call, Browse, Search and file actions show or submit the selected Workspace explicitly.
 8. A user can create a Project from the first screen, select one or more server-side folders for its default Workspace and continue directly into New Task.
 9. A user can open full Workspace creation/editing from the Project tree without depending on a native desktop chooser.
+10. A failed or uncertain Session create leaves the Task and draft recoverable; retry uses the original Idempotency-Key and exact body.
 
 ## Evidence Boundary
 

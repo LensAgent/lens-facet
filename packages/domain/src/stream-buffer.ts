@@ -33,10 +33,21 @@ export class StreamBufferStore {
   readonly #pending = new Set<string>()
   #frame: number | null = null
 
-  constructor(readonly maximumCharacters = 32_768) {}
+  constructor(
+    readonly maximumCharacters = 32_768,
+    readonly maximumBuffers = 128
+  ) {
+    if (!Number.isSafeInteger(maximumCharacters) || maximumCharacters <= 0) {
+      throw new RangeError('maximumCharacters must be a positive integer.')
+    }
+    if (!Number.isSafeInteger(maximumBuffers) || maximumBuffers <= 0) {
+      throw new RangeError('maximumBuffers must be a positive integer.')
+    }
+  }
 
   append(event: Extract<RuntimeEvent, { readonly kind: 'stream.delta' }>): void {
     const key = `${event.step_id}:${event.attempt_id}`
+    if (!this.#buffers.has(key)) this.#evictUnobservedBuffers(1)
     const existing = this.#buffers.get(key) ?? createBuffer(key)
     const field = event.delta_type === 'thinking' ? 'thinking' : 'text'
     const addition = event.text ?? ''
@@ -63,7 +74,10 @@ export class StreamBufferStore {
     this.#listeners.set(key, listeners)
     return () => {
       listeners.delete(listener)
-      if (listeners.size === 0) this.#listeners.delete(key)
+      if (listeners.size === 0) {
+        this.#listeners.delete(key)
+        this.#evictUnobservedBuffers()
+      }
     }
   }
 
@@ -81,6 +95,18 @@ export class StreamBufferStore {
       this.#pending.clear()
       for (const key of keys) this.#listeners.get(key)?.forEach((listener) => listener())
     })
+  }
+
+  #evictUnobservedBuffers(incoming = 0): void {
+    let excess = this.#buffers.size + incoming - this.maximumBuffers
+    if (excess <= 0) return
+    for (const key of this.#buffers.keys()) {
+      if (excess <= 0) break
+      if ((this.#listeners.get(key)?.size ?? 0) > 0) continue
+      this.#buffers.delete(key)
+      this.#pending.delete(key)
+      excess -= 1
+    }
   }
 }
 

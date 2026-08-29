@@ -13,7 +13,9 @@
     "preview": "pnpm --filter @lens/webui preview",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "contracts:check": "node scripts/contracts-sync.mjs --check",
+    "contracts:write": "node scripts/contracts-sync.mjs --write"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.90.0",

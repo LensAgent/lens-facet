@@ -8,6 +8,7 @@ import type { LucideIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useStore } from 'zustand'
 import { AgentsPanel } from './AgentsPanel.js'
+import { callUiStateStore } from './call-ui-state.js'
 import { CallTimelineItem, type CallActionRoute } from './ChatView.js'
 import { ContextPanel } from './ContextPanel.js'
 import { compactId, normalizeError, useOperationQuery, requireRoute } from './OperationsPrimitives.js'
@@ -15,6 +16,10 @@ import { Disclosure, EmptyState, LoadingState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
 
 export type SessionTab = 'chat' | 'timeline' | 'trace' | 'context' | 'agents' | 'runs' | 'calls'
+
+export function sessionTabIds(tab: SessionTab): { readonly tabId: string; readonly panelId: string } {
+  return { tabId: `session-tab-${tab}`, panelId: `session-tabpanel-${tab}` }
+}
 
 const SESSION_TABS: ReadonlyArray<{ readonly id: SessionTab; readonly icon: LucideIcon; readonly label: string; readonly hint: string }> = [
   { id: 'chat', icon: CircleDot, label: 'Chat', hint: 'Conversation' },
@@ -33,7 +38,14 @@ export function SessionTabBar({ activeTab, onChange }: { readonly activeTab: Ses
         <Tabs.List aria-label="Session views">
           {SESSION_TABS.map(({ id, icon: Icon, label, hint }) => (
             <Tooltip key={id} label={hint}>
-              <Tabs.Tab leftSection={<Icon size={15} />} value={id}>{label}</Tabs.Tab>
+              <Tabs.Tab
+                aria-controls={sessionTabIds(id).panelId}
+                id={sessionTabIds(id).tabId}
+                leftSection={<Icon size={15} />}
+                value={id}
+              >
+                {label}
+              </Tabs.Tab>
             </Tooltip>
           ))}
         </Tabs.List>
@@ -271,7 +283,10 @@ function useCallAction(client: LensApiClient) {
       path: { call_id: input.callId },
       body: input.body
     }),
-    onSuccess: () => void queryClient.invalidateQueries()
+    onSuccess: (_response, input) => {
+      if (input.routeId === 'CALL-07') callUiStateStore.clear(input.callId)
+      void queryClient.invalidateQueries()
+    }
   })
 }
 
