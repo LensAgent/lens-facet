@@ -21,7 +21,7 @@ import { ErrorDetail } from './RouteRunner.js'
  * Editing scope, confirmed against real backend source (not assumed):
  * - `model_reference`, `model_reasoning_effort`, `policy_preset` and `name` are
  *   stored per-Agent. CORE-25 edits them while the Agent is idle; the session
- *   inspector keeps this compact panel read-only and the Control Center Agents
+ *   inspector keeps this compact panel read-only and the low-frequency Agents
  *   page provides the complete metadata editor.
  * - `contextStrategy`/`providerRouting` are **not per-Agent data at all** (no such
  *   columns on the `agents` table) — they are global per-Role settings in

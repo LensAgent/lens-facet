@@ -1,7 +1,7 @@
 import type { LensApiClient } from '@lens/api-client'
 import { connectionStore, type SyncController } from '@lens/domain'
 import { Alert, Button, Code, Group, UnstyledButton } from '@mantine/core'
-import { Activity, Cable, ChevronRight, CircleAlert, LayoutDashboard, RefreshCw, ShieldCheck } from 'lucide-react'
+import { Activity, Cable, ChevronRight, CircleAlert, RefreshCw, Settings, ShieldCheck } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useStore } from 'zustand'
 import { NAV_GROUPS, type AppView } from './app-navigation.js'
@@ -9,26 +9,36 @@ import { ResizableSplit } from './ResizableSplit.js'
 
 export function SidebarFooter({
   client,
-  isActive,
-  onOpenControlCenter
+  isSettingsActive,
+  onOpenDiagnostics,
+  onOpenSettings
 }: {
   readonly client: LensApiClient
-  readonly isActive: boolean
-  readonly onOpenControlCenter: () => void
+  readonly isSettingsActive: boolean
+  readonly onOpenDiagnostics: () => void
+  readonly onOpenSettings: () => void
 }) {
   const phase = useStore(connectionStore, (state) => state.phase)
   return (
     <div className="sidebar-status">
-      <div><Cable size={15} /><span>{phaseLabel(phase)}</span></div>
-      <Code title={client.identity.clientId}>{compact(client.identity.clientId, 24)}</Code>
       <Button
         fullWidth
         justify="flex-start"
-        leftSection={<LayoutDashboard size={16} />}
-        onClick={onOpenControlCenter}
-        variant={isActive ? 'filled' : 'subtle'}
+        leftSection={<Cable size={15} />}
+        onClick={onOpenDiagnostics}
+        title={`${phaseLabel(phase)} - ${client.identity.clientId}`}
+        variant="subtle"
       >
-        Control center
+        {phaseLabel(phase)}
+      </Button>
+      <Button
+        fullWidth
+        justify="flex-start"
+        leftSection={<Settings size={16} />}
+        onClick={onOpenSettings}
+        variant={isSettingsActive ? 'filled' : 'subtle'}
+      >
+        Settings
       </Button>
     </div>
   )
@@ -45,15 +55,18 @@ export function ControlCenterShell({
   readonly onBack: () => void
   readonly onNavigate: (view: AppView) => void
 }) {
+  const activeGroup = NAV_GROUPS.find((group) => group.items.some((item) => item.id === activeView))
+    ?? NAV_GROUPS.find((group) => group.id === 'diagnostics')
+    ?? NAV_GROUPS[0]
   return (
     <div className="control-center">
       <header className="control-center-header">
         <Button leftSection={<ChevronRight size={14} className="control-center-header__back" />} onClick={onBack} variant="subtle">Back to session</Button>
-        <span>Control center</span>
+        <span>{activeGroup?.label ?? 'Settings'}</span>
       </header>
       <ResizableSplit className="control-center-body" initialSize={208} maxSize={288} minSize={168} storageKey="control-center-nav">
         <nav className="control-center-nav" aria-label="Control center sections">
-          {NAV_GROUPS.map((group) => (
+          {activeGroup === undefined ? null : [activeGroup].map((group) => (
             <div className="control-center-nav__group" key={group.id} role="group" aria-label={group.label}>
               <div className="control-center-nav__group-label">{group.label}</div>
               {group.items.map((item) => {
@@ -119,9 +132,4 @@ function phaseLabel(phase: string): string {
     disconnected: 'Disconnected', health: 'Health check', ready: 'Ready check', subscribing: 'Subscribing',
     snapshot: 'Snapshot', synced: 'Synchronized', resyncing: 'Resynchronizing', 'pair-gate': 'PairGate', error: 'Error'
   } as Record<string, string>)[phase] ?? phase
-}
-
-function compact(value: string, maximum: number): string {
-  if (value.length <= maximum) return value
-  return `${value.slice(0, maximum - 7)}…${value.slice(-6)}`
 }

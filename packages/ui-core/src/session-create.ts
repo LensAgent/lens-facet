@@ -1,3 +1,5 @@
+export const DEFAULT_SESSION_TITLE = 'Session 1'
+
 export function sessionCreateBody(input: {
   readonly title: string
   readonly initialMessage: string

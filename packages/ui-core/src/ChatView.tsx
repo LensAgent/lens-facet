@@ -6,6 +6,7 @@ import {
   type BatchReadResponse,
   type CallSummary,
   type CompactionResponse,
+  type ConfigOptions,
   type ContextItemSummary,
   type EnqueueMessageResponse,
   type MessageDocument,
@@ -24,8 +25,9 @@ import { batchMessageIds, CHAT_CONTEXT_PAGE_SIZE, orderContextPagesAscending } f
 import { isNearBottom } from './chat-scroll.js'
 import { getDraft, setDraft } from './draft-store.js'
 import { usePreferences, shouldSubmitOnEnter } from './local-preferences.js'
-import { compactId } from './OperationsPrimitives.js'
 import { Disclosure, EmptyState, LoadingState } from './presentation.js'
+import { runFailurePresentation } from './run-failure.js'
+import { latestRun } from './run-history.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { slashMenuBlocksSubmit, useSlashCommand, type SlashCategoryConfig, type SlashTopCommandConfig } from './slash-command.js'
 import { SlashMenu } from './SlashMenu.js'
@@ -82,13 +84,15 @@ export function ChatView({
   agentId,
   agents,
   onSwitchAgent,
-  onSwitchSession
+  onSwitchSession,
+  onOpenModelSettings
 }: {
   readonly client: LensApiClient
   readonly agentId: string
   readonly agents: readonly AgentSummary[]
   readonly onSwitchAgent: (agentId: string) => void
   readonly onSwitchSession: (projectId: string, taskId: string) => void
+  readonly onOpenModelSettings: () => void
 }) {
   const phase = useStore(connectionStore, (state) => state.phase)
   const queryClient = useQueryClient()
@@ -103,6 +107,15 @@ export function ChatView({
   })
 
   const activeRun = agentQuery.data?.data.active_run ?? null
+  const configOptionsQuery = useQuery({
+    queryKey: queryKeys.route(identity, 'CORE-15', {}, {}),
+    queryFn: async ({ signal }) => client.request<ConfigOptions>({ route: requireRoute('CORE-15'), signal }),
+    enabled: synced,
+    meta: { readRoute: '/api/v1/config/options' }
+  })
+  const agentModel = agentQuery.data?.data.agent.model_reference ?? null
+  const agentModelOption = configOptionsQuery.data?.data.models.find((option) => option.model_reference === agentModel)
+  const providerCredentialMissing = agentModelOption?.credential_status === 'missing'
   const recentRunsQuery = useQuery({
     queryKey: queryKeys.route(identity, 'HIST-01', { agent_id: agentId }, { limit: 10 }),
     queryFn: async ({ signal }) => client.request<Page<RunSummary>>({
@@ -115,7 +128,7 @@ export function ChatView({
     meta: { readRoute: `/api/v1/agents/${agentId}/runs` }
   })
   const recentRuns = recentRunsQuery.data?.data.items ?? []
-  const trackedRun = activeRun ?? recentRuns[0] ?? null
+  const trackedRun = activeRun ?? latestRun(recentRuns)
   const trackedRunId = trackedRun?.run_id ?? null
   const runIsActive = activeRun !== null && ACTIVE_RUN_STATUSES.includes(activeRun.status)
 
@@ -331,30 +344,24 @@ export function ChatView({
 
   const loadError = firstError(
     agentQuery.error,
+    configOptionsQuery.error,
     recentRunsQuery.error,
     runDetailQuery.error,
     stepOutputQuery.error,
     contextQuery.error,
     messagesQuery.error
   )
-  const disabled = !synced || send.isPending || text.trim().length === 0 || slashMenuBlocksSubmit(slash.isOpen, slash.items.length)
+  const disabled = !synced || configOptionsQuery.isPending || providerCredentialMissing
+    || send.isPending || text.trim().length === 0 || slashMenuBlocksSubmit(slash.isOpen, slash.items.length)
   return (
     <div className="chat-view">
       <RunStatusBar
-        contextRevision={contextRevision}
         isPending={runAction.isPending}
         onCancel={() => {
           if (activeRun === null) return
           runAction.mutate({
             routeId: 'AG-03',
             body: { run_id: activeRun.run_id, expected_revision: activeRun.revision }
-          })
-        }}
-        onRetry={() => {
-          if (trackedRun === null || trackedRun.status !== 'FAILED') return
-          runAction.mutate({
-            routeId: 'AG-04',
-            body: { failed_run_id: trackedRun.run_id, expected_failed_run_revision: trackedRun.revision }
           })
         }}
         run={trackedRun}
@@ -399,7 +406,24 @@ export function ChatView({
       </div>
 
       {loadError !== null && <ErrorDetail error={loadError} />}
-      {runDetailQuery.data !== undefined && runDetailQuery.data.data.error !== null && <div className="run-error"><CircleAlert size={14} /><span>{runDetailQuery.data.data.error.message}</span></div>}
+      {trackedRun?.status === 'FAILED' && (
+        <RunFailureNotice
+          code={trackedRun.error_code ?? runDetailQuery.data?.data.error?.code ?? 'MODEL_STREAM_FAILED'}
+          message={runDetailQuery.data?.data.error?.message ?? 'The model response could not be completed.'}
+          modelReference={agentModel}
+          onOpenModelSettings={onOpenModelSettings}
+          onRetry={() => runAction.mutate({
+            routeId: 'AG-04',
+            body: { failed_run_id: trackedRun.run_id, expected_failed_run_revision: trackedRun.revision }
+          })}
+          providerCredentialMissing={providerCredentialMissing}
+          retryPending={runAction.isPending}
+          runId={trackedRun.run_id}
+        />
+      )}
+      {providerCredentialMissing && trackedRun?.status !== 'FAILED' && (
+        <ModelCredentialNotice onOpenModelSettings={onOpenModelSettings} />
+      )}
       {send.error !== null && <ErrorDetail error={normalizeError(send.error)} />}
       {compact.error !== null && <ErrorDetail error={normalizeError(compact.error)} />}
       {runAction.error !== null && <ErrorDetail error={normalizeError(runAction.error)} />}
@@ -460,48 +484,90 @@ export function ChatView({
 }
 
 function RunStatusBar({
-  contextRevision,
   isPending,
   onCancel,
-  onRetry,
   run
 }: {
-  readonly contextRevision: number | null
   readonly isPending: boolean
   readonly onCancel: () => void
-  readonly onRetry: () => void
   readonly run: RunSummary | null
 }) {
-  if (run === null) {
-    return (
-      <div className="run-status-bar run-status-bar--idle">
-        <Badge color="gray" variant="light">Ready</Badge>
-      </div>
-    )
-  }
+  if (run === null) return null
   const active = ACTIVE_RUN_STATUSES.includes(run.status)
+  if (!active) return null
   const statusClass = `run-status--${run.status.toLowerCase()}`
   return (
     <div className="run-status-bar">
       <div className="run-status-bar__identity">
         <span className={`run-status ${statusClass}`} aria-hidden="true" />
-        <strong>{run.status}</strong>
-        <Code title={run.run_id}>{compactId(run.run_id)}</Code>
-      </div>
-      <div className="run-status-bar__facts">
-        <span>Context {contextRevision === null ? '—' : contextRevision}</span>
-        {run.tool_continuation_pending && <span>Tool continuation</span>}
-        {run.error_code !== null && <span className="run-status-bar__error">{run.error_code}</span>}
+        <strong>{run.status === 'READY' ? 'Starting...' : run.status === 'WAITING' ? 'Waiting for input' : 'Working...'}</strong>
       </div>
       <div className="run-status-bar__actions">
         {active && (
           <Button color="red" disabled={isPending} leftSection={<Ban size={14} />} onClick={onCancel} variant="subtle">Stop</Button>
         )}
-        {run.status === 'FAILED' && (
-          <Button disabled={isPending} leftSection={<RotateCcw size={14} />} onClick={onRetry} variant="subtle">Retry</Button>
-        )}
       </div>
     </div>
+  )
+}
+
+function ModelCredentialNotice({ onOpenModelSettings }: { readonly onOpenModelSettings: () => void }) {
+  return (
+    <section className="run-failure-notice" role="alert">
+      <CircleAlert size={18} />
+      <div className="run-failure-notice__content">
+        <strong>Model unavailable</strong>
+        <p>Lens Core is missing the credential required by this Agent's model Provider.</p>
+        <div className="run-failure-notice__actions">
+          <Button leftSection={<Wrench size={14} />} onClick={onOpenModelSettings} size="xs" variant="light">Open model settings</Button>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function RunFailureNotice({
+  code,
+  message,
+  modelReference,
+  providerCredentialMissing,
+  retryPending,
+  runId,
+  onOpenModelSettings,
+  onRetry
+}: {
+  readonly code: string
+  readonly message: string
+  readonly modelReference: string | null
+  readonly providerCredentialMissing: boolean
+  readonly retryPending: boolean
+  readonly runId: string
+  readonly onOpenModelSettings: () => void
+  readonly onRetry: () => void
+}) {
+  const presentation = runFailurePresentation(code, providerCredentialMissing)
+  return (
+    <section className="run-failure-notice" role="alert">
+      <CircleAlert size={18} />
+      <div className="run-failure-notice__content">
+        <strong>{presentation.title}</strong>
+        <p>{presentation.message}</p>
+        <div className="run-failure-notice__actions">
+          <Button leftSection={<Wrench size={14} />} onClick={onOpenModelSettings} size="xs" variant="light">Open model settings</Button>
+          {presentation.retryable && (
+            <Button disabled={providerCredentialMissing} leftSection={<RotateCcw size={14} />} loading={retryPending} onClick={onRetry} size="xs">Retry</Button>
+          )}
+        </div>
+        <Disclosure label="Technical details">
+          <div className="run-failure-notice__details">
+            <span>Error</span><Code>{code}</Code>
+            <span>Run</span><Code>{runId}</Code>
+            {modelReference !== null && <><span>Model</span><Code>{modelReference}</Code></>}
+            <span>Server message</span><span>{message}</span>
+          </div>
+        </Disclosure>
+      </div>
+    </section>
   )
 }
 
@@ -532,7 +598,6 @@ export function CallTimelineItem({
             {call.state}
           </Badge>
         </div>
-        <Code title={call.call_id}>{compactId(call.call_id)}</Code>
       </header>
       <p className="call-timeline-item__summary">
         {waitingForReview ? 'Automatic policy review is in progress.' : waitingForUser ? 'This action is waiting for your answer.' : `${call.source === 'llm' ? 'Agent' : 'User'} call · ${outcomeLabel}`}
@@ -540,7 +605,6 @@ export function CallTimelineItem({
       <dl className="call-timeline-item__facts">
         <div><dt>Policy</dt><dd>{call.policy_value ?? '—'}</dd></div>
         <div><dt>Effect</dt><dd>{call.effect_scope ?? '—'}</dd></div>
-        <div><dt>Revision</dt><dd>{call.revision}</dd></div>
       </dl>
       {waitingForUser && (
         <CallUserPrompt
@@ -553,10 +617,16 @@ export function CallTimelineItem({
       {!terminal && !waitingForReview && !waitingForUser && (
         <Button color="red" disabled={actionPending} leftSection={<Ban size={14} />} onClick={() => onAction('CALL-06', { expected_revision: call.revision })} variant="subtle">Cancel call</Button>
       )}
-      {terminal && call.error_code !== null && <p className="call-timeline-item__error"><CircleAlert size={14} /> {call.error_code}</p>}
+      {terminal && call.error_code !== null && <p className="call-timeline-item__error"><CircleAlert size={14} /> This call failed.</p>}
       {terminal && call.outcome_unknown && <p className="call-timeline-item__error"><CircleAlert size={14} /> The final side effect outcome is unknown.</p>}
-      <CallDisclosure callId={call.call_id} disclosureId="facts" label="Call facts">
-        <code>step {call.step_id ?? '—'} · attempt {call.attempt_id ?? '—'}</code>
+      <CallDisclosure callId={call.call_id} disclosureId="facts" label="Technical details">
+        <dl className="technical-details__facts">
+          <div><dt>Call</dt><dd><Code>{call.call_id}</Code></dd></div>
+          <div><dt>Revision</dt><dd>{call.revision}</dd></div>
+          <div><dt>Step</dt><dd><Code>{call.step_id ?? 'Not assigned'}</Code></dd></div>
+          <div><dt>Attempt</dt><dd><Code>{call.attempt_id ?? 'Not assigned'}</Code></dd></div>
+          {call.error_code !== null && <div><dt>Error</dt><dd><Code>{call.error_code}</Code></dd></div>}
+        </dl>
       </CallDisclosure>
     </article>
   )

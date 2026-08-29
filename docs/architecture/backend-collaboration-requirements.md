@@ -4,7 +4,7 @@
 >
 > 日期：2026-08-30
 >
-> 当前后端基线：`lens-core/u/tuna@0dba62ff8bfe8e01710860e6fe7af5108ae156f1`
+> 当前后端基线：`lens-core/u/tuna@3481f8eb6e866baaa5991f3b4d8f76723497c63e`
 >
 > 适用范围：`lens-facet` WebUI、GUI、TUI 与 `lens-core` 的资源模型、HTTP、SSE、数据、权限、运行时和平台协作。
 
@@ -31,7 +31,7 @@ Project
         Subagent
 ```
 
-左侧导航只展示 `Project -> Task -> Session`。Agent 和 Subagent 在所选 Session 的 Inspector 中管理。Workspace 是 Project 拥有的属性，不是导航层级；它保存一个或多个实际操作系统文件夹路径，并为绑定 Agent 提供默认工作环境。Session Transcript、Context、Runs、Calls 和 Agent Tree 属于 Session。
+左侧先展示 Project 和 Active Workspace，再展示 `Task -> Session`。Agent 和 Subagent 在所选 Session 中管理。Workspace 是 Project 拥有的属性，不是树层级；它保存一个或多个实际操作系统文件夹路径，并为绑定 Agent 提供默认工作环境。Chat、Activity、Context 和 Agent Tree 属于 Session。
 
 后端返回的实体引用必须在适用时包含以下归属字段：
 
@@ -180,11 +180,11 @@ Project 和 Session Route 已可用。旧 Task/Agent Route 仍作为兼容适配
 | `Runs` | 当前 Session 的 Run 历史。 | `SES-07`、`HIST-*` |
 | `Calls` | 当前 Session 的 Call 队列、prompt 回答和取消。 | `SES-07`、`CALL-03`、`CALL-06`、`CALL-07` |
 
-左侧导航只显示 Project、Task、Session 三层。Agent/Subagent 不得出现在左侧树中。Settings 承载全局配置、Model、Capability、Integration、API Reference 和日志；Control Center 承载跨 Session 的 Dashboard、History、Results、Runtime 和低频 Route Console。后续能力可以增加标签页或设置页，但必须保持这条归属链，或者在变更合同中明确新的归属。
+左侧显示 Project、Active Workspace 和 Task -> Session。Agent/Subagent 不得出现在左侧树中。Settings 承载全局配置、Model、Runtime Role、Policy、Tool 和 Integration；Diagnostics 承载跨 Session 的 Overview、Runtime、日志和低频 Route Console。后续能力可以增加页面，但必须保持这条归属链，或者在变更合同中明确新的归属。
 
 ## 4. 已采用的后端合同覆盖
 
-当前 facet Catalog 包含 118 条已在 `lens-core/u/tuna@0dba62ff8bfe8e01710860e6fe7af5108ae156f1` 注册的显式 Route。Fastify 派生 `HEAD` 不计入业务能力。
+当前 facet Catalog 包含 118 条已在 `lens-core/u/tuna@3481f8eb6e866baaa5991f3b4d8f76723497c63e` 注册的显式 Route。Fastify 派生 `HEAD` 不计入业务能力。
 
 | 领域 | Route 范围 | 数量 | 后端协作重点 |
 |---|---|---:|---|
@@ -381,7 +381,7 @@ SSE 不依赖 replay。`Last-Event-ID` 可以校验，但不能让客户端假�
 - [ ] 用户可以进入 Project，展开 Task，并选择 Session。
 - [ ] 左侧导航不显示 Agent 或 Subagent。
 - [ ] 选择 Session 后，Transcript 能展示 Message、流、Run、Step、Call、审批和输入请求。
-- [ ] Session Inspector 能读取和管理 Agent Tree、Context、Runs、Calls、Results 和 Runtime。
+- [ ] Session 的 Chat、Activity、Context 和 Agents 能覆盖对话、Message/Run/Call 记录、Context 和 Agent Tree 管理。
 - [ ] Project、Task、Session、Agent、Run、Step、Call、Context、Result 和 Artifact 的归属字段一致。
 - [ ] Session 级事件只失效相关 Query，不触发整个 Project 的无界刷新。
 - [ ] SSE 先订阅再读取 Snapshot。断线、gap、epoch、digest 和 `snapshot_required` 会触发完整重同步。
@@ -395,7 +395,7 @@ SSE 不依赖 replay。`Last-Event-ID` 可以校验，但不能让客户端假�
 当前代码能够证明以下合同快照：
 
 - `packages/api-client/src/routes.ts` 注册 `PRJ-01..PRJ-11`、`WSP-01..WSP-05` 和 `SES-01..SES-09`。
-- `packages/contracts-types/src/metadata.ts` 记录 118 条显式 Route、0 条 required Route、109 个错误码、来源 commit 和合同 digest。
+- `packages/contracts-types/src/metadata.ts` 记录 118 条显式 Route、0 条 required Route、110 个错误码、来源 commit 和合同 digest。
 - `scripts/contracts-sync.mjs` 使用 AST 检查相邻 Core checkout 与 Facet Catalog/错误码快照的一致性。
 - `packages/contracts-types/src/index.ts:40-67` 定义 Project、Workspace、ProjectDetail 和 Task 的归属字段。
 - `packages/contracts-types/src/index.ts:174-269` 定义 Session、SessionDetail、SessionSnapshot、SessionCreateResponse 和 SessionAgentCreateResponse。

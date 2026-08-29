@@ -418,7 +418,9 @@ export interface CapabilityCatalogEntry extends WireRecord {
 }
 
 export interface ConfigOptionModel extends WireRecord {
+  readonly provider_id: string
   readonly model_reference: string
+  readonly credential_status: 'available' | 'missing' | 'not_required'
   readonly allowed_reasoning_efforts: readonly string[]
   readonly default_reasoning_effort: string
   readonly harness_profile_id: string

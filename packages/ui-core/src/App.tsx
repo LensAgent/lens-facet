@@ -10,6 +10,7 @@ import {
   appNavigationReducer,
   initialAppNavigation,
   isControlCenterView,
+  isSettingsView,
   type AppView
 } from './app-navigation.js'
 import { usePreferences } from './local-preferences.js'
@@ -288,8 +289,9 @@ function AppContent({
 
         <SidebarFooter
           client={client}
-          isActive={isControlCenterView(view)}
-          onOpenControlCenter={() => navigate(isControlCenterView(view) ? view : 'dashboard')}
+          isSettingsActive={isSettingsView(view)}
+          onOpenDiagnostics={() => navigate('dashboard')}
+          onOpenSettings={() => navigate('general')}
         />
         <ResizeHandle className="sidebar__resize-handle" direction="horizontal" label="Resize navigation" {...sidebarResize} />
       </AppShell.Navbar>
@@ -319,6 +321,7 @@ function AppContent({
               workspaceId={selectedWorkspaceId}
               onSessionSelected={openTask}
               onTaskSelected={openTask}
+              onOpenModelSettings={() => navigate('models')}
             />
           )}
           {view === 'task' && selectedTaskId !== null && (
@@ -335,6 +338,7 @@ function AppContent({
               onSwitchTask={openTask}
               onChangeTab={(tab) => dispatch({ type: 'tab', tab })}
               onOpenProject={openProject}
+              onOpenModelSettings={() => navigate('models')}
             />
           )}
         </div>

@@ -1,9 +1,9 @@
 import type { LensApiClient } from '@lens/api-client'
 import type { Page, SessionSnapshot, SessionTimelineEntry } from '@lens/contracts-types'
 import { connectionStore, queryKeys } from '@lens/domain'
-import { Badge, Button, Code, Input, NativeSelect, Tabs, Tooltip } from '@mantine/core'
+import { Badge, Button, Code, Input, NativeSelect, SegmentedControl, Tabs, Tooltip } from '@mantine/core'
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Braces, CircleDot, History, ListTree, MessageSquare, Users, Wrench } from 'lucide-react'
+import { Braces, CircleDot, ListTree, Users } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useStore } from 'zustand'
@@ -11,11 +11,12 @@ import { AgentsPanel } from './AgentsPanel.js'
 import { callUiStateStore } from './call-ui-state.js'
 import { CallTimelineItem, type CallActionRoute } from './ChatView.js'
 import { ContextPanel } from './ContextPanel.js'
-import { compactId, normalizeError, useOperationQuery, requireRoute } from './OperationsPrimitives.js'
+import { normalizeError, useOperationQuery, requireRoute } from './OperationsPrimitives.js'
 import { Disclosure, EmptyState, LoadingState } from './presentation.js'
+import { newestRuns } from './run-history.js'
 import { ErrorDetail } from './RouteRunner.js'
 
-export type SessionTab = 'chat' | 'timeline' | 'trace' | 'context' | 'agents' | 'runs' | 'calls'
+export type SessionTab = 'chat' | 'activity' | 'context' | 'agents'
 
 export function sessionTabIds(tab: SessionTab): { readonly tabId: string; readonly panelId: string } {
   return { tabId: `session-tab-${tab}`, panelId: `session-tabpanel-${tab}` }
@@ -23,12 +24,9 @@ export function sessionTabIds(tab: SessionTab): { readonly tabId: string; readon
 
 const SESSION_TABS: ReadonlyArray<{ readonly id: SessionTab; readonly icon: LucideIcon; readonly label: string; readonly hint: string }> = [
   { id: 'chat', icon: CircleDot, label: 'Chat', hint: 'Conversation' },
-  { id: 'timeline', icon: MessageSquare, label: 'Timeline', hint: 'Aggregate messages' },
-  { id: 'trace', icon: ListTree, label: 'Trace', hint: 'Steps and calls' },
+  { id: 'activity', icon: ListTree, label: 'Activity', hint: 'Messages, Runs and Calls' },
   { id: 'context', icon: Braces, label: 'Context', hint: 'Full context' },
-  { id: 'agents', icon: Users, label: 'Agents', hint: 'Agent tree' },
-  { id: 'runs', icon: History, label: 'Runs', hint: 'Run history' },
-  { id: 'calls', icon: Wrench, label: 'Calls', hint: 'Call queue' }
+  { id: 'agents', icon: Users, label: 'Agents', hint: 'Agent tree' }
 ]
 
 export function SessionTabBar({ activeTab, onChange }: { readonly activeTab: SessionTab; readonly onChange: (tab: SessionTab) => void }) {
@@ -68,16 +66,41 @@ export function SessionTabContent({
   if (tab === 'chat') {
     return null
   }
-  if (tab === 'timeline') return <SessionTimelineInspector client={client} sessionId={sessionId} />
-  if (tab === 'trace') return <TraceInspector client={client} sessionId={sessionId} />
+  if (tab === 'activity') return <SessionActivity client={client} sessionId={sessionId} />
   if (tab === 'context') {
     return activeAgentId === null
       ? <EmptyState className="session-view-empty">Select an Agent to inspect Context.</EmptyState>
       : <ContextPanel client={client} agentId={activeAgentId} />
   }
-  if (tab === 'agents') return <AgentsPanel client={client} sessionId={sessionId} />
-  if (tab === 'runs') return <RunsInspector client={client} sessionId={sessionId} />
-  return <CallsInspector client={client} sessionId={sessionId} />
+  return <AgentsPanel client={client} sessionId={sessionId} />
+}
+
+type ActivityFilter = 'all' | 'messages' | 'runs' | 'calls'
+
+function SessionActivity({ client, sessionId }: { readonly client: LensApiClient; readonly sessionId: string }) {
+  const [filter, setFilter] = useState<ActivityFilter>('all')
+  return (
+    <section className="session-activity-view">
+      <header className="session-activity-view__toolbar">
+        <div><span className="eyebrow">Session history</span><h2>Activity</h2></div>
+        <SegmentedControl
+          aria-label="Activity filter"
+          data={[
+            { value: 'all', label: 'All' },
+            { value: 'messages', label: 'Messages' },
+            { value: 'runs', label: 'Runs' },
+            { value: 'calls', label: 'Calls' }
+          ]}
+          onChange={(value) => setFilter(value as ActivityFilter)}
+          value={filter}
+        />
+      </header>
+      {filter === 'all' && <TraceInspector client={client} sessionId={sessionId} />}
+      {filter === 'messages' && <SessionTimelineInspector client={client} sessionId={sessionId} />}
+      {filter === 'runs' && <RunsInspector client={client} sessionId={sessionId} />}
+      {filter === 'calls' && <CallsInspector client={client} sessionId={sessionId} />}
+    </section>
+  )
 }
 
 function useSessionSnapshot(client: LensApiClient, sessionId: string) {
@@ -139,11 +162,11 @@ function SessionTimelineInspector({ client, sessionId }: { readonly client: Lens
               <Badge color={entry.role === 'user' ? 'blue' : entry.role === 'assistant' ? 'green' : 'gray'} variant="light">{entry.role}</Badge>
               <strong>{entry.agent_name}</strong>
               {entry.parent_agent_id !== null && <span>subagent</span>}
-              <Code title={entry.message_id}>{compactId(entry.message_id)}</Code>
               <time>{new Date(entry.created_at).toLocaleString()}</time>
             </div>
             <p className="session-timeline-entry__body">{entry.body_text}</p>
             {entry.structured !== null && <Disclosure label="Structured content"><pre className="operation-data">{JSON.stringify(entry.structured, null, 2)}</pre></Disclosure>}
+            <TechnicalDetails items={[['Message', entry.message_id]]} />
           </article>
         ))}
       </div>
@@ -161,7 +184,7 @@ function TraceInspector({ client, sessionId }: { readonly client: LensApiClient;
   if (snapshot === undefined) return <EmptyState className="session-view-empty">Trace is unavailable.</EmptyState>
 
   const agents = new Map(snapshot.agents.map((agent) => [agent.agent_id, agent.name]))
-  const runs = [...snapshot.runs].reverse()
+  const runs = newestRuns(snapshot.runs)
   const stepsByRun = groupBy(snapshot.steps, (step) => step.run_id)
   const callsByStep = groupBy(snapshot.calls, (call) => call.step_id ?? '')
   return (
@@ -187,13 +210,16 @@ function TraceInspector({ client, sessionId }: { readonly client: LensApiClient;
                 <div className="trace-run__title">
                   <span className={`run-status run-status--${run.status.toLowerCase()}`} />
                   <strong>{run.status}</strong>
-                  <Code title={run.run_id}>{compactId(run.run_id)}</Code>
                 </div>
                 <div className="trace-run__meta">
                   <span>{run.initial_step_pending ? 'Initial step pending' : `${runSteps.length} step${runSteps.length === 1 ? '' : 's'}`}</span>
                   <span>{new Date(run.created_at).toLocaleString()}</span>
                 </div>
               </header>
+              <TechnicalDetails items={[
+                ['Run', run.run_id],
+                ...(run.error_code === null ? [] : [['Error', run.error_code] as const])
+              ]} />
               {runSteps.length === 0 && <p className="trace-run__empty">No committed steps in this Run yet.</p>}
               {runSteps.map((step) => (
                 <div className="trace-step" key={step.step_id}>
@@ -204,13 +230,16 @@ function TraceInspector({ client, sessionId }: { readonly client: LensApiClient;
                         <strong>{step.status.replaceAll('_', ' ')}</strong>
                         <span>{agents.get(snapshot.agent_sessions.find((session) => session.agent_session_id === run.agent_session_id)?.agent_id ?? '') ?? 'Agent'}</span>
                       </div>
-                      <Code title={step.step_id}>{compactId(step.step_id)}</Code>
                     </header>
                     <div className="trace-step__facts">
                       <span>{step.stream_closed ? 'Stream closed' : 'Streaming'}</span>
-                      {step.error_code !== null && <span className="trace-step__error">{step.error_code}</span>}
+                      {step.error_code !== null && <span className="trace-step__error">Failed</span>}
                       <span>{(callsByStep.get(step.step_id) ?? []).length} Calls</span>
                     </div>
+                    <TechnicalDetails items={[
+                      ['Step', step.step_id],
+                      ...(step.error_code === null ? [] : [['Error', step.error_code] as const])
+                    ]} />
                     {(callsByStep.get(step.step_id) ?? []).map((call) => (
                       <CallTimelineItem actionPending={action.isPending} call={call} key={call.call_id} onAction={(routeId, body) => action.mutate({ routeId, callId: call.call_id, body })} />
                     ))}
@@ -241,12 +270,14 @@ function RunsInspector({ client, sessionId }: { readonly client: LensApiClient; 
         <Badge color="blue" variant="light">{snapshot.runs.length} records</Badge>
       </header>
       <div className="session-record-list">
-        {[...snapshot.runs].reverse().map((run) => (
+        {newestRuns(snapshot.runs).map((run) => (
           <article className="session-record" key={run.run_id}>
             <div className="session-record__leading"><span className={`run-status run-status--${run.status.toLowerCase()}`} /><div><strong>{run.status}</strong><span>{agentNames.get(runtimeAgents.get(run.agent_session_id) ?? '') ?? 'Agent'}</span></div></div>
-            <Code title={run.run_id}>{compactId(run.run_id)}</Code>
             <time>{new Date(run.created_at).toLocaleString()}</time>
-            {run.error_code !== null && <em>{run.error_code}</em>}
+            <TechnicalDetails items={[
+              ['Run', run.run_id],
+              ...(run.error_code === null ? [] : [['Error', run.error_code] as const])
+            ]} />
           </article>
         ))}
       </div>
@@ -292,6 +323,17 @@ function useCallAction(client: LensApiClient) {
 
 function TraceMetric({ label, value }: { readonly label: string; readonly value: number }) {
   return <div><strong>{value}</strong><span>{label}</span></div>
+}
+
+function TechnicalDetails({ items }: { readonly items: ReadonlyArray<readonly [string, string | number]> }) {
+  return (
+    <details className="technical-details">
+      <summary>Technical details</summary>
+      <dl className="technical-details__facts">
+        {items.map(([label, value]) => <div key={label}><dt>{label}</dt><dd><Code>{value}</Code></dd></div>)}
+      </dl>
+    </details>
+  )
 }
 
 function groupBy<T>(items: readonly T[], keyOf: (item: T) => string): Map<string, T[]> {

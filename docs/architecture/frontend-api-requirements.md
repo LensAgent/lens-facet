@@ -8,7 +8,7 @@
 >
 > 本文不修改 `lens-core` 的后端合同。本文把当前已注册的接口整理为 facet 的客户端适配合同，并记录后端协作和演进所需的客户端约束。后端协作需求总表见 [backend-collaboration-requirements.md](./backend-collaboration-requirements.md)。
 >
-> 治理说明：本文已基于当前 `lens-core` 工作树重新核对。Project、Workspace、Session、Maintenance Route、109 个错误码和 118 条已注册显式 Route 已同步到当前客户端合同；`docs/2026-8-13-01/` 等日期快照仍按生命周期规则保留，不代表当前规范。
+> 治理说明：本文已基于当前 `lens-core` 工作树重新核对。Project、Workspace、Session、Maintenance Route、110 个错误码和 118 条已注册显式 Route 已同步到当前客户端合同；`docs/2026-8-13-01/` 等日期快照仍按生命周期规则保留，不代表当前规范。
 
 ## 1. 事实来源与结论
 
@@ -41,7 +41,7 @@
 - `C:\Users\Xiao Qing\CodingProjects\lens-core\CONTEXT.md`：`Canonical State` 和进程内派生对象的术语边界。
 - [前端技术栈与架构基线](./frontend-tech-stack.md)：facet 的三端、Project、客户端分层和同步设计。
 
-当前代码基线为 `lens-core/u/tuna@0dba62ff8bfe8e01710860e6fe7af5108ae156f1`，并包含 sessionless Direct Call、可重放的原子 Session 创建和显式维护周期合同。本文的 Route 结论来自该基线和 `packages/api-client/src/routes.ts` 的合同快照。
+当前代码基线为 `lens-core/u/tuna@3481f8eb6e866baaa5991f3b4d8f76723497c63e`，并包含 sessionless Direct Call、可重放的原子 Session 创建、Provider 凭据预检和显式维护周期合同。本文的 Route 结论来自该基线和 `packages/api-client/src/routes.ts` 的合同快照。
 
 facet 的静态门禁和本轮原生联调结果记录在 [webui-implementation.md](./webui-implementation.md)。当前 `lens-core/u/tuna` 的新增 Route、Schema、Session 首消息和 sessionless Direct Call 合同已完成源代码核对。
 
@@ -338,6 +338,7 @@ type ErrorCode =
   | 'CALL_WAITING_USER'
   | 'USER_INPUT_INVALID'
   | 'POLICY_PRESET_MISSING'
+  | 'PROVIDER_CREDENTIAL_MISSING'
   | 'POLICY_REQUIRES_DIRECT_CALL'
   | 'DIRECT_REQUEST_KEY_REQUIRED'
   | 'DIRECT_REQUEST_KEY_CONFLICT'
@@ -613,7 +614,9 @@ interface CapabilityDetail {
 interface ConfigOptions {
   config_digest: Digest; catalog_revision: string;
   models: Array<{
-    model_reference: string; allowed_reasoning_efforts: string[];
+    provider_id: string; model_reference: string;
+    credential_status: 'available' | 'missing' | 'not_required';
+    allowed_reasoning_efforts: string[];
     default_reasoning_effort: string; harness_profile_id: string;
     harness_profile_version: number; context_window_tokens: number | null;
     usage_reliable: boolean | null; cache_supported: boolean | null;
@@ -1517,7 +1520,7 @@ Project、Session 和 Agent 的归属链由 Server 校验。WebUI 左侧只消�
 | AG-01 | `GET /api/v1/agents/:agent_id`。无 Query 或 Body。 | `200 SuccessEnvelope<{agent:AgentSummary; session:SessionSummary; active_run:RunSummary\|null}>`。 | `404 AGENT_NOT_FOUND`。多个只读查询不保证显式同一 transaction。 |
 | AG-02 | `POST /api/v1/agents/:agent_id/messages`。Header `Idempotency-Key` 必填。Body `{text:Text}`。 | `202 SuccessEnvelope<{message_id:Id; pending_seq:number; run_id:Id}>`。 | 缺 key 返回 `428 MESSAGE_REQUEST_KEY_REQUIRED`。其他错误为 `400 IDEMPOTENCY_KEY_INVALID`、`404 AGENT_NOT_FOUND`、`409 TASK_ARCHIVED`、`409 MESSAGE_REQUEST_KEY_CONFLICT`。同一 verified client、key 和 request digest 重放原响应。单事务写入 Message、PendingMessage 和必要 Run，commit 后 kick Agent。 |
 | AG-03 | `POST /api/v1/agents/:agent_id/cancel`。Body `{run_id:Id; expected_revision:Revision}`。 | `200 SuccessEnvelope<RunSummary>`。 | `404 RUN_NOT_FOUND`，包括 Agent 不匹配；`409 REVISION_CONFLICT` 或 `409 RUN_TERMINAL`。单事务取消 Run 和关联活跃对象，commit 后发送 Provider、AutoReview 和 Worker abort。 |
-| AG-04 | `POST /api/v1/agents/:agent_id/retry`。Body `{failed_run_id:Id; expected_failed_run_revision:Revision}`。 | `202 SuccessEnvelope<RunSummary>`。 | `404 AGENT_NOT_FOUND` 或 `RUN_NOT_FOUND`；`409 REVISION_CONFLICT` 或 `RUN_NOT_RETRYABLE`。只允许合同定义的最新 Compaction 失败 Run。成功后创建 READY sibling 并异步 kick。 |
+| AG-04 | `POST /api/v1/agents/:agent_id/retry`。Body `{failed_run_id:Id; expected_failed_run_revision:Revision}`。 | `202 SuccessEnvelope<RunSummary>`。 | `404 AGENT_NOT_FOUND` 或 `RUN_NOT_FOUND`；`409 REVISION_CONFLICT` 或 `RUN_NOT_RETRYABLE`；`503 PROVIDER_CREDENTIAL_MISSING`。只允许错误为 `MODEL_STREAM_FAILED`、`PROVIDER_CREDENTIAL_MISSING` 或 `COMPACTION_FAILED` 的最新失败 Run。成功后创建 READY sibling 并异步 kick。 |
 | MSG-01 | `GET /api/v1/messages/:message_id`。无 Query 或 Body。 | `200 SuccessEnvelope<MessageDocument>`。 | `404 MESSAGE_NOT_FOUND`。只读。 |
 | MSG-02 | `GET /api/v1/pending-messages/:pending_message_id`。无 Query 或 Body。 | `200 SuccessEnvelope<PendingMessageSummary>`。 | `404 PENDING_MESSAGE_NOT_FOUND`。消息被消费后对象可能消失。前端收到 404 时删除本地 pending 项。 |
 | AG-05 | `GET /api/v1/agents/:agent_id/capabilities`。Query `limit?`、`cursor?`、`view?:'assigned'\|'loaded'\|'catalog'`，默认 `assigned`。 | `200 SuccessEnvelope<Page<CapabilityAssignmentSummary\|LoadedCapabilitySummary\|CapabilityCatalogEntry>>`。排序 key 为 capability ID 和 definition digest/version。 | `404 AGENT_NOT_FOUND`、`400 PAGE_CURSOR_INVALID`、`409 PAGE_REVISION_CONFLICT`。`catalog` 是该 Agent assignment 表中的冻结 catalog JSON，不等于全局 Catalog。 |
@@ -1740,7 +1743,7 @@ Server 没有 `Content-Disposition`、下载文件名、multipart Range、`If-Ra
 | CORE-12 | `POST /api/v1/agents/:agent_id/subagent-broadcasts` | Header `Idempotency-Key` 必填。Body `SubagentBroadcastRequest`。返回 `202 SuccessEnvelope<SubagentBroadcastResponse>`。 | Root Agent 广播到直接 Children。Subagent 广播到 Parent 和同 Parent 的其他 Siblings，排除调用者且不递归到更深后代。没有目标时返回 `delivered:0`，不是错误。Server 计算目标集合，客户端不得提交跨 Task 目标。错误包括 `400 IDEMPOTENCY_KEY_INVALID`、`404 AGENT_NOT_FOUND`、`409 TASK_ARCHIVED` 和 `409 MESSAGE_REQUEST_KEY_CONFLICT`。一次广播必须在一个写事务中保持目标顺序和结果对应关系，每个目标创建独立 Message 和 PendingMessage。 |
 | CORE-13 | `GET /api/v1/capabilities/:capability_id` | 无 Query 或 Body。返回 `200 SuccessEnvelope<CapabilityDetail>`。未分配给 Agent 的 Capability 也允许读取全局安全 detail。 | 返回 input/output Schema、effect scope、load mode、model surfaces、definition version/digest、timeout、output limit 和安全 Adapter metadata。不得返回 secret、Provider key、本地绝对路径或原始 Provider wire 请求。未知 Definition 返回 `422 CAPABILITY_UNAVAILABLE`，沿用当前 ErrorCode 映射。 |
 | CORE-14 | `GET /api/v1/agents/:agent_id/capabilities/:capability_id` | 无 Query 或 Body。返回 `200 SuccessEnvelope<AgentCapabilityDetail>`。 | `404 AGENT_NOT_FOUND`、`422 CAPABILITY_UNAVAILABLE` 或 `422 CAPABILITY_NOT_ASSIGNED`。Capability 存在但不属于该 Agent 时返回 `CAPABILITY_NOT_ASSIGNED`。detail 不能绕过 Agent Assignment 读取被隐藏的运行时 Schema。 |
-| CORE-15 | `GET /api/v1/config/options` | 无 Query 或 Body。返回 `200 SuccessEnvelope<ConfigOptions>`，包含 `config_digest`、`catalog_revision`、可提交的 Model reference、上下文窗口、允许的 reasoning effort、四种 Runtime Role 默认值、fallback routing、Model Harness Profile 语义摘要、Policy preset、五种 Policy value 的说明和 effect scope 说明。 | 只读，不改变 metadata revision。必须返回可提交的逻辑 `model_reference`，但不得返回 Provider options、API key、secret、原始 wire model ID 或完整 system prompt。配置不可用返回 `503 CONFIG_INVALID`、`503 ADAPTER_INCOMPATIBLE` 或 `503 STORE_UNAVAILABLE`。 |
+| CORE-15 | `GET /api/v1/config/options` | 无 Query 或 Body。返回 `200 SuccessEnvelope<ConfigOptions>`，包含 `config_digest`、`catalog_revision`、可提交的 Model reference、`provider_id`、`credential_status`、上下文窗口、允许的 reasoning effort、四种 Runtime Role 默认值、fallback routing、Model Harness Profile 语义摘要、Policy preset、五种 Policy value 的说明和 effect scope 说明。 | 只读，不改变 metadata revision。`credential_status` 只能是 `available`、`missing` 或 `not_required`。响应不得返回 Provider options、环境变量值、API key、secret、原始 wire model ID 或完整 system prompt。配置不可用返回 `503 CONFIG_INVALID`、`503 ADAPTER_INCOMPATIBLE` 或 `503 STORE_UNAVAILABLE`。 |
 | CORE-16 | `GET /api/v1/agents/:agent_id/context/turn-groups` | Query 使用 `TurnGroupPageQuery`。返回 `200 SuccessEnvelope<Page<TurnGroupSummary>>`，集合 revision 为 Session context revision。 | 返回 Group `state`、`kind`、`ordinal`、首尾 Context ordinal、item count、`locked`、`visible` 和 revision。`locked` 必须按最新 Compaction boundary 计算，不能由客户端根据 ordinal 猜测。错误包括 `404 AGENT_NOT_FOUND`、`400 PAGE_CURSOR_INVALID` 和 `409 PAGE_REVISION_CONFLICT`。 |
 | CORE-17 | `GET /api/v1/agents/:agent_id/context/projection/decisions` | Query 使用 `limit?`、`cursor?`。返回 `200 SuccessEnvelope<Page<ProjectionDecisionDocument>>`，集合 revision 为 Context revision。 | 返回 stage、decision key、source/override digest、tokenizer、stage version、config digest 和结构化 decision。`decision` 没有更窄 Schema 时按 `unknown` 解析。错误包括 `404 AGENT_NOT_FOUND` 和分页错误。不得返回完整 Provider Request 或 Prompt 正文。 |
 | CORE-18 | `GET /api/v1/steps/:step_id/goal` | 无 Query 或 Body。返回 `200 SuccessEnvelope<GoalDocument>`，包含 source digest、source byte length、`truncated` 和有界 Message 正文。 | 当前 Runtime 有 `currentGoalView()`，但没有 HTTP 读取 Route。不存在 Step 返回 `404 STEP_NOT_FOUND`。Goal Message 缺失返回 `404 MESSAGE_NOT_FOUND`。正文上限必须固定，截断后仍保留 source digest，客户端不得把截断正文当作完整 Goal。 |
@@ -1930,7 +1933,8 @@ interface UpdaterPort {
 - [ ] Context Inspector 能读取 TurnGroup、Projection Decision 和有界 Goal detail，并保留 context revision 和 source digest。
 - [ ] Run/Step 页面能通过 CORE-04 区分 SSE 临时增量、partial output 和最终 Assistant Message。
 - [ ] Dashboard 通过只读 Runtime Diagnostics 显示运行摘要，不暴露日志、Prompt、路径或 secret。
-- [ ] 首屏导航只显示 Project -> Task -> Session；Project 区域单独显示 Active Workspace，且不把 Workspace 或 Agent 变成第四层树节点；Session Inspector 能进入 Agents/Subagents、Context、Runs 和 Calls；Control Center 能进入 Dashboard、Tasks、History、Results、Runtime 和 APIs，Settings 能进入 General、Agents、Capabilities 和 Diagnostics，其中 Capabilities 包含 Policy、Tools、MCP 和 LSP；移动宽度为单列且焦点顺序稳定。
+- [ ] 首屏先显示 Project 和 Active Workspace，再显示 Task -> Session，且不把 Workspace 或 Agent 变成树节点；Session 只显示 Chat、Activity、Context 和 Agents；Activity 能筛选 Message、Run 和 Call；Settings 能进入 General、Models、Runtime Roles、Policy、Tools、MCP 和 LSP；Diagnostics 能进入 Overview、Runtime、Logs 和 APIs；移动宽度为单列且焦点顺序稳定。
+- [ ] `CORE-15` 显示模型凭据可用性但不泄露密钥；凭据缺失时创建和发送操作被阻止并能打开 Models；失败 Run 只对合同允许的错误提供显式 Retry。
 - [ ] 切换 Project 会清除旧 Project 的 Snapshot、revision 和 Query cache，并使用新 Project 重新执行 SSE -> Snapshot 握手；未激活 Project 不读取其 Task 下的 Session。
 - [ ] New Session、Direct Call、Browse、Search、Read 和 New Folder 都提交或显示有效 `workspace_id`；既有 Session 显示 Root Agent 实际绑定的 Workspace。
 - [ ] Runtime 页的 `MAINT-01` 显示 registered 状态，要求显式 `{confirm:true}`，禁用自动重试，并呈现成功、并发跳过或错误结果。

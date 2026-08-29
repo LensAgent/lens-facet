@@ -18,8 +18,8 @@ type LogsTab = 'requests' | 'events'
  * logging plumbing. Bounded to the same limits as before: 100 requests, 200 events
  * (see `packages/domain/src/store.ts`).
  *
- * Rendered as a Control Center → Diagnostics → Logs view (see `App.tsx` `NAV_GROUPS`)
- * rather than a modal — all secondary navigation now lives inside the Control Center
+ * Rendered as the Diagnostics -> Logs view (see `App.tsx` `NAV_GROUPS`)
+ * rather than a modal; all secondary diagnostics navigation stays on that page
  * menu alongside Runtime and Settings entries.
  */
 export function LogsTabs() {

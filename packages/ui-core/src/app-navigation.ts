@@ -1,20 +1,14 @@
 import {
-  Activity,
   BookOpen,
-  Braces,
   Code2,
   Cpu,
   Gauge,
-  History,
-  Inbox,
   LayoutDashboard,
-  ListChecks,
   Plug,
   ScrollText,
   ShieldCheck,
   SlidersHorizontal,
   UserRound,
-  Users,
   Wrench
 } from 'lucide-react'
 import type { SessionTab } from './SessionSidePanel.js'
@@ -24,24 +18,10 @@ export type AppView =
   | 'agents' | 'results' | 'runtime' | 'api'
   | 'general' | 'models' | 'roles' | 'policy' | 'tools' | 'mcp' | 'lsp' | 'logs'
 
-export type NavItem = { readonly icon: typeof Activity; readonly id: AppView; readonly label: string }
+export type NavItem = { readonly icon: typeof LayoutDashboard; readonly id: AppView; readonly label: string }
 export type NavGroup = { readonly id: string; readonly label: string; readonly items: readonly NavItem[] }
 
 export const NAV_GROUPS: readonly NavGroup[] = [
-  {
-    id: 'runtime',
-    label: 'Runtime',
-    items: [
-      { icon: LayoutDashboard, id: 'dashboard', label: 'Dashboard' },
-      { icon: ListChecks, id: 'tasks', label: 'Tasks' },
-      { icon: Users, id: 'agents', label: 'Agents' },
-      { icon: Activity, id: 'calls', label: 'Calls' },
-      { icon: History, id: 'history', label: 'History' },
-      { icon: Braces, id: 'context', label: 'Context' },
-      { icon: Inbox, id: 'results', label: 'Results' },
-      { icon: Gauge, id: 'runtime', label: 'Runtime' }
-    ]
-  },
   {
     id: 'settings',
     label: 'Settings',
@@ -59,8 +39,10 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     id: 'diagnostics',
     label: 'Diagnostics',
     items: [
+      { icon: LayoutDashboard, id: 'dashboard', label: 'Overview' },
+      { icon: Gauge, id: 'runtime', label: 'Runtime' },
+      { icon: ScrollText, id: 'logs', label: 'Logs' },
       { icon: BookOpen, id: 'api', label: 'APIs' },
-      { icon: ScrollText, id: 'logs', label: 'Logs' }
     ]
   }
 ]
@@ -145,4 +127,8 @@ export function appNavigationReducer(
 
 export function isControlCenterView(view: AppView): boolean {
   return view !== 'new' && view !== 'task'
+}
+
+export function isSettingsView(view: AppView): boolean {
+  return NAV_GROUPS.find((group) => group.id === 'settings')?.items.some((item) => item.id === view) === true
 }

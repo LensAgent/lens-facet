@@ -28,10 +28,10 @@ selected Session view. Settings contains global configuration and integration co
 | --- | --- |
 | Project rail | Project picker, active Workspace selector, Task list, Session list and New Task |
 | Session transcript | Messages, streaming output, Run state, tool Calls, approval and input requests |
-| Session tabs | Session runtime, Context, Agents/Subagents, Runs and Calls |
+| Session tabs | Chat, filtered Activity, Context and Agents/Subagents |
 | Project browser | Workspace-scoped files and Project Workspace management |
-| Settings | Appearance, Runtime Role defaults, provider/model catalogs, capabilities, MCP/LSP integrations, API reference and logs |
-| Control center | Cross-Session diagnostics, history, results, runtime and route console |
+| Settings | Appearance, Runtime Role defaults, provider/model catalogs, Policy, Tools and MCP/LSP integrations |
+| Diagnostics | Cross-Session overview, runtime status, logs and route console |
 
 These ownership rules describe the current presentation model. They do not
 prevent later pages or controls from being added when the backend contract is
@@ -60,13 +60,15 @@ not expose Agent or Subagent rows in the Project rail.
 1. A user can enter a Project, expand a Task and select a Session without seeing Agent or Subagent rows in the left rail.
 2. Selecting a Session opens one transcript with its Run, stream and Call lifecycle visible.
 3. Agent and Subagent creation, tree inspection and capability management are available from the selected Session.
-4. Runtime Role defaults, provider, model, capability, integration, API and log controls are available from Settings or the bounded Control Center.
+4. Runtime Role defaults, provider, model, capability and integration controls are available from Settings; API, log and runtime status are available from Diagnostics.
 5. Diagnostics labels compatibility-derived Session data as a fallback, while the primary visual model remains Project -> Task -> Session.
 6. Switching Project clears Project-scoped navigation/cache state and repeats the SSE -> Snapshot handshake before reading Task or Session data.
 7. New Session, Direct Call, Browse, Search and file actions show or submit the selected Workspace explicitly.
 8. A user can create a Project from the first screen, select one or more server-side folders for its default Workspace and continue directly into New Task.
 9. A user can open full Workspace creation/editing from the Project tree without depending on a native desktop chooser.
 10. A failed or uncertain Session create leaves the Task and draft recoverable; retry uses the original Idempotency-Key and exact body.
+11. Session tabs are limited to Chat, Activity, Context and Agents. Activity filters Message, Run and Call records without adding more top-level tabs.
+12. Missing Provider credentials block new model work and link to Models without exposing a credential value.
 
 ## Evidence Boundary
 

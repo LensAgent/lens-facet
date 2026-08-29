@@ -22,7 +22,8 @@ export function SessionOverview({
   onSelectAgent,
   onSwitchTask,
   onChangeTab,
-  onOpenProject
+  onOpenProject,
+  onOpenModelSettings
 }: {
   readonly client: LensApiClient
   readonly projectName: string | null
@@ -36,6 +37,7 @@ export function SessionOverview({
   readonly onSwitchTask: (projectId: string, taskId: string, sessionId?: string | null) => void
   readonly onChangeTab: (tab: SessionTab) => void
   readonly onOpenProject: (workspaceId?: string | null) => void
+  readonly onOpenModelSettings: () => void
 }) {
   const phase = useStore(connectionStore, (state) => state.phase)
   const taskQuery = useQuery({
@@ -101,29 +103,18 @@ export function SessionOverview({
           <div className="session-breadcrumb" aria-label="Current location">
             <span>{projectName ?? 'Project'}</span>
             <ChevronRight size={13} />
-            <span>{taskTitle}</span>
-            <ChevronRight size={13} />
-            <strong>{detail.session.title}</strong>
+            <strong>{taskTitle}</strong>
           </div>
           <div className="session-overview__title-row">
             <div>
-              <h1>{detail.session.title}</h1>
-              <p className="session-overview__subtitle">
-                {activeAgent.name} · {activeAgent.is_subagent ? 'Subagent' : 'Root Agent'}
-                <code title={detail.session.session_id}>{compact(detail.session.session_id, 22)}</code>
-              </p>
+              <h1>{taskTitle}</h1>
             </div>
-            <Badge color={detail.session.status === 'failed' ? 'red' : detail.session.status === 'running' ? 'green' : 'gray'} variant="light">
-              {detail.session.status}
-            </Badge>
+            {['failed', 'running', 'waiting'].includes(detail.session.status) && (
+              <Badge color={detail.session.status === 'failed' ? 'red' : 'green'} variant="light">{detail.session.status}</Badge>
+            )}
           </div>
         </div>
         <div className="session-overview__actions">
-          <div className="session-overview__facts">
-            <span>{agents.length} Agent{agents.length === 1 ? '' : 's'}</span>
-            <span>{detail.session.active_run_count} active Run{detail.session.active_run_count === 1 ? '' : 's'}</span>
-            <span title={agentWorkspace?.paths.join('\n')}>Workspace: {agentWorkspace?.name ?? 'Unavailable'}</span>
-          </div>
           <Button
             leftSection={<FolderTree size={14} />}
             onClick={() => onOpenProject(agentWorkspace?.workspace_id ?? null)}
@@ -150,6 +141,7 @@ export function SessionOverview({
               agents={agents}
               onSwitchAgent={onSelectAgent}
               onSwitchSession={onSwitchTask}
+              onOpenModelSettings={onOpenModelSettings}
             />
           )}
           {sessionTab !== 'chat' && <SessionTabContent client={client} tab={sessionTab} sessionId={sessionId} activeAgentId={activeAgentId} />}
@@ -157,9 +149,4 @@ export function SessionOverview({
       </div>
     </section>
   )
-}
-
-function compact(value: string, maximum: number): string {
-  if (value.length <= maximum) return value
-  return `${value.slice(0, maximum - 7)}…${value.slice(-6)}`
 }

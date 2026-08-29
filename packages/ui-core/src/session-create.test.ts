@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createSessionAttempt, SessionRecoveryStore, sessionCreateBody, sessionRecoveryStore } from './session-create.js'
+import { createSessionAttempt, DEFAULT_SESSION_TITLE, SessionRecoveryStore, sessionCreateBody, sessionRecoveryStore } from './session-create.js'
 
 describe('Session creation request', () => {
+  it('uses a Session title distinct from the prompt-derived Task title', () => {
+    expect(DEFAULT_SESSION_TITLE).toBe('Session 1')
+  })
+
   it('sends the opening user message atomically through SES-02', () => {
     expect(sessionCreateBody({
       title: 'Inspect the repository',

@@ -4,7 +4,7 @@
 >
 > 日期：2026-08-30
 >
-> Core 基线：`LensAgent/lens-core@0dba62ff8bfe8e01710860e6fe7af5108ae156f1`
+> Core 基线：`LensAgent/lens-core@3481f8eb6e866baaa5991f3b4d8f76723497c63e`
 
 ## 1. 状态定义
 
@@ -18,8 +18,11 @@
 | ID | 需求 | 状态 | 实现证据 | 自动验证 |
 |---|---|---|---|---|
 | UI-01 | 用户可按 Project -> Task -> Session 导航；Workspace 属于 Project，不成为树层级 | 已联调 | `App.tsx`、`TaskTree.tsx`、`ProjectModal.tsx` | `app-navigation.test.ts`、浏览器矩阵 |
-| UI-02 | Control Center、Session 工作台和 Project 工具保持现有体验，但内部按功能边界拆分和按需加载 | 已实现 | `AppChrome.tsx`、`ControlCenterContent.tsx`、`SessionOverview.tsx`、`App.tsx` | typecheck、lint、build |
-| UI-03 | Config 页面保留 JSONC 注释；语义无变化时不发送 CFG-03 | 已实现 | `config-editor.ts`、`SettingsAgents.tsx`、`SettingsModels.tsx`、`SettingsPolicy.tsx`、`SettingsIntegrations.tsx` | `config-editor.test.ts` |
+| UI-02 | 左下角只显示连接状态和 Settings；Settings 与 Diagnostics 按意图分开，不再显示 Control Center 入口 | 已联调 | `AppChrome.tsx`、`app-navigation.ts`、`ControlCenterContent.tsx`、`App.tsx` | typecheck、lint、build、浏览器矩阵 |
+| UI-03 | Session 只保留 Chat、Activity、Context 和 Agents 四个标签；Activity 用筛选器合并 Message、Run 和 Call；ID、revision 和错误码默认收进 Technical details | 已联调 | `SessionSidePanel.tsx`、`ChatView.tsx` | `session-tabs.test.ts`、浏览器矩阵 |
+| UI-04 | 侧栏固定为 Project 选择、Workspace 选择和 Project 范围的 Task -> Session 树；Workspace 管理从 Project 动作打开，不成为树层级 | 已联调 | `TaskTree.tsx`、`App.tsx`、`ProjectModal.tsx` | `app-navigation.test.ts`、浏览器矩阵 |
+| CFG-UI-01 | Config 页面保留 JSONC 注释；语义无变化时不发送 CFG-03 | 已实现 | `config-editor.ts`、`SettingsAgents.tsx`、`SettingsModels.tsx`、`SettingsPolicy.tsx`、`SettingsIntegrations.tsx` | `config-editor.test.ts` |
+| MODEL-UI-01 | 新 Task 与 Chat 在模型凭据缺失时阻止新工作，显示可执行说明并打开 Models；旧 `MODEL_STREAM_FAILED` 可结合 `CORE-15` 映射为凭据问题 | 已联调 | `SessionComposer.tsx`、`ChatView.tsx`、`run-failure.ts` | `run-failure.test.ts`；Core model credential/retry tests；真实 Retry 完成 |
 | SES-REC-01 | SES-02 响应不确定时，使用原 Idempotency-Key 和完全相同正文恢复，不创建第二个 Session | 已实现 | `session-create.ts`、`SessionComposer.tsx`、`SessionRecoveryNotice.tsx` | `session-create.test.ts`；Core Session replay tests |
 | A11Y-01 | Session tab 与 tabpanel 使用稳定的双向关联 | 已实现 | `SessionSidePanel.tsx`、`SessionOverview.tsx` | `session-tabs.test.ts` |
 | CALL-UI-01 | Call answer 草稿和展开状态跨标签保留，成功或终态后清除 | 已实现 | `call-ui-state.ts`、`CallDisclosure.tsx`、`CallUserPrompt.tsx` | `call-ui-state.test.ts`、`call-user-prompt.test.ts` |

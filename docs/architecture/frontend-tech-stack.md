@@ -308,7 +308,7 @@ Tauri 原生 `wgpu` 表面属于后续原型和性能候选。进入实现评审
 
 ### 8.3 页面边界
 
-WebUI 使用持久 Project -> Task -> Session rail 和 Harness-first 对话工作台。首屏是 New Task 或当前 Session 的对话，Run/Step/Call/审批/错误状态进入对话时间线，Session runtime、Context、Agents/Subagents、Runs 和 Calls 由 Session 顶部标签页提供；Files 由 Project 入口提供。完整领域页面按 API 边界划分并进入二级 Control Center，模型、能力、集成和日志进入 Settings。Executive Snapshot、Agent IR、Prepared Model Attempt、Cache Plan 和 AgentOps 当前使用已有的有界读取合同，独立页面或操作进入后端协作需求总表。
+WebUI 使用 Project、Workspace 和 Task -> Session rail 以及 Harness-first 对话工作台。首屏是 New Task 或当前 Session 的 Chat；Message、Run 和 Call 记录在 Activity 中筛选，Context 与 Agents/Subagents 使用独立标签；Files 由 Project 入口提供。模型、Runtime Role、Policy、Tools、MCP 和 LSP 进入 Settings；Overview、Runtime、Logs 和 Route Console 进入 Diagnostics。Executive Snapshot、Agent IR、Prepared Model Attempt、Cache Plan 和 AgentOps 当前使用已有的有界读取合同，独立页面或操作进入后端协作需求总表。
 
 - Dashboard：health、ready、Snapshot 摘要和 attention。
 - Tasks：Task 列表、详情、创建、CORE-24 标题 CAS 编辑、归档、恢复和清理。
@@ -407,7 +407,7 @@ git diff --check
 
 | 编号 | 项目 | 当前处理 | 状态 |
 |---|---|---|---|
-| O-01 | `contracts-types` 的快照格式和来源 commit | 使用 TypeScript + metadata 文件记录 `0dba62ff8bfe8e01710860e6fe7af5108ae156f1` 和合同 digest。禁止运行时导入 core。 | 已实现；AST 同步检查已加入脚本 |
+| O-01 | `contracts-types` 的快照格式和来源 commit | 使用 TypeScript + metadata 文件记录 `3481f8eb6e866baaa5991f3b4d8f76723497c63e` 和合同 digest。禁止运行时导入 core。 | 已实现；AST 同步检查已加入脚本 |
 | O-02 | Context Item GET 读取路径 | `CORE-01` 已注册；客户端可按 `read_route` 读取 Context detail。 | 已实现，真实 Wire 待运行验证 |
 | O-03 | WebUI 生产 reverse proxy | 开发使用 Vite proxy。生产部署方案需要单独确定 Caddy/nginx 或集成 Server。 | 待决策 |
 | O-04 | Tauri keyring 和 MAC API | 保留 Rust bridge。具体 crate、权限和 Windows/Linux/macOS 行为需要原型。 | 待验证 |

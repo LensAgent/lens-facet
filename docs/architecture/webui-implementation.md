@@ -2,7 +2,7 @@
 
 > 状态：已实现
 > 日期：2026-08-30
-> `lens-core` 合同基线：`u/tuna@0dba62ff8bfe8e01710860e6fe7af5108ae156f1`
+> `lens-core` 合同基线：`u/tuna@3481f8eb6e866baaa5991f3b4d8f76723497c63e`
 > 治理说明：本文描述当前 Harness-first 实现。HTTP Route、Schema、错误、SSE 和页面验收以 [frontend-api-requirements.md](./frontend-api-requirements.md) 为准。后端缺口和后续协作需求以 [backend-collaboration-requirements.md](./backend-collaboration-requirements.md) 为准。
 
 ## 1. 实现范围
@@ -11,22 +11,24 @@
 |---|---|
 | Project | pnpm workspace、TypeScript/ESM、Node `>=24.0.0` |
 | WebUI | React 19、Vite、Mantine 9、Lucide、TanStack Query、Zustand |
-| 信息架构 | Harness-first；首屏是 New Task/Session 对话，左侧只显示 Project -> Task -> Session，控制中心为二级入口 |
-| Session 工作台 | Chat、Trace、Context、Agents、Runs、Calls 标签页；Chat 显示对话、流式输出、Run 状态、错误和 Composer；工具 Call、审批和用户输入位于 Calls/Trace |
+| 信息架构 | Harness-first；首屏是 New Task 对话，左侧固定为 Project、Workspace 和 Task -> Session；Settings 与 Diagnostics 是独立二级入口 |
+| Session 工作台 | Chat、Activity、Context、Agents 四个标签；Activity 筛选 Message、Run 和 Call；Chat 显示对话、流式输出、可执行错误和 Composer |
 | Project/Workspace | Project 拥有 Task 和 Workspace；Active Workspace 驱动新 Session、Direct Call 与文件操作；既有 Agent 显示自身持久化绑定 |
 | Session 归属 | Agent/Subagent 只在 Session 的 `Agents` 标签页管理；Files 保持 Project 入口并进入所选 Agent 的 Workspace |
-| 合同类型 | `packages/contracts-types` 保存来源 commit、合同 digest、109 个错误码、118 条已注册 Route 和关键 wire 类型 |
+| 合同类型 | `packages/contracts-types` 保存来源 commit、合同 digest、110 个错误码、118 条已注册 Route 和关键 wire 类型 |
 | HTTP/SSE | `packages/api-client` 是唯一 `fetch` 所有者 |
 | 状态 | `packages/domain` 保存连接、同步、事件、请求日志和流式 ring buffer |
 | UI | `packages/ui-core` 保存 Mantine Provider、Dashboard、领域操作页、会话工作台、设置和诊断组件 |
 
-主要入口是 `packages/ui-core/src/App.tsx`。默认入口是 `SessionComposer`；已选 Session 由 `ChatView.tsx` 和 `SessionSidePanel.tsx` 的标签页组件组成 Harness 工作台。Agent/Subagent 运行时管理位于 Session 的 `Agents` 标签；Runtime Role 默认值和模型配置位于 Settings → Agents。Settings 使用 General、Agents、Capabilities、Diagnostics 四个可折叠顶层分组；Capabilities 下包含 Policy、Tools、MCP 和 LSP，Logs 位于 Diagnostics 下。
+主要入口是 `packages/ui-core/src/App.tsx`。默认入口是 `SessionComposer`；已选 Session 由 `ChatView.tsx` 和 `SessionSidePanel.tsx` 组成 Harness 工作台。Agent/Subagent 运行时管理位于 `Agents`，Message、Run 和 Call 记录位于 `Activity`。Settings 包含 General、Models、Runtime Roles、Policy、Tools、MCP 和 LSP；Diagnostics 包含 Overview、Runtime、Logs 和 APIs。
 
 Tools 页面按 `kind=tool` 读取 Capability Catalog，并为每个工具提供 `eager`/`deferred` 选择。当前选择保存为浏览器本地偏好；它不会伪装成后端运行时配置，直到 `lens-core` 提供对应的配置覆盖合同。MCP 与 LSP 页面继续通过现有 `CFG-01`/`CFG-03` 配置文件 CAS 流程管理服务器。
 
 Policy 页面选择一个 `policyPresets` 预设，按普通 Capability 行编辑 `read_only`、`workspace_write`、`external`、`ask`、`auto_approve` 或 `full_access`。空选择会删除该 Capability 的映射，因此不会把它提供给 LLM。`kind=command` 的 Capability 不进入普通策略表；它们在独立的 `slash_command_list` 区域提供 schema/描述，再由 `slash_command_run` 调用。
 
 New Task 页面使用左侧当前 Project 和 Workspace，通过 `CORE-15` 读取同一组命名 Policy preset，并把 Workspace ID、preset 名称和首条用户消息分别提交到 `SES-02.workspace_id`、`SES-02.policy_preset` 和 `SES-02.initial_message`。创建后不得再通过 `AG-02` 重复发送首条消息。Policy value 不是可直接提交的 preset 名称。
+
+`CORE-15.models[].credential_status` 是 Provider 可用性的唯一前端信号。值为 `missing` 时，New Task 和 Chat 禁止创建新模型工作并提供 Models 入口。失败 Run 只在错误为 `MODEL_STREAM_FAILED`、`PROVIDER_CREDENTIAL_MISSING` 或 `COMPACTION_FAILED` 时显示 Retry；ID、revision、模型引用和错误码默认放在 Technical details。
 
 New Project 默认打开可见表单和 PRJ-09 服务端目录浏览器，支持多个绝对路径和创建缺失目录。PRJ-11 原生目录选择器保留为辅助按钮；取消后显示 `No folder selected.`。Project 树的 Workspace 动作打开完整 Workspace 管理器，而不是直接弹出原生目录选择器。
 
@@ -75,11 +77,11 @@ Call answer 草稿和展开状态按 `call_id` 保存，切换 Session 标签不
 
 ## 6. 视觉系统
 
-根目录 [design.md](../../design.md) 锁定现代极简运维风格与 Harness-first 工作台。左侧只显示 Project -> Task -> Session，并在 Project 下方显示 Active Workspace 控件；Workspace 不成为第四层导航。对话和高频 Run/Call 状态优先。Session runtime、Context、Agents/Subagents、Runs 和 Calls 位于 Session 顶部标签页。Project Files 从 Project 入口打开并明确当前 Workspace；多根 Workspace 还必须显式选择当前 Workspace folder，文件浏览和读取使用该根下的绝对路径。密集事实网格、有界表格和 JSON inspector 留在控制中心。绿色只用于产品标识和健康状态。主操作沿用 Mantine 默认主题。深色为默认模式，用户可以显式选择浅色。动画只用于小范围反馈，并遵守 reduced motion。移动宽度必须使用单列布局，元素不得重叠。
+根目录 [design.md](../../design.md) 锁定现代极简运维风格与 Harness-first 工作台。左侧先显示 Project 和 Active Workspace，再显示 Task -> Session；Workspace 不成为树层级。对话和当前 Run/Call 状态优先。Session 顶部只显示 Chat、Activity、Context 和 Agents。Project Files 从 Project 入口打开并明确当前 Workspace；多根 Workspace 还必须显式选择当前 Workspace folder。密集事实、ID、revision、错误码和 JSON 默认收进 Technical details 或 Diagnostics。绿色只用于产品标识和健康状态。主操作沿用 Mantine 默认主题。深色为默认模式，用户可以显式选择浅色。动画只用于小范围反馈，并遵守 reduced motion。移动宽度必须使用单列布局，元素不得重叠。
 
 Mantine 9 是 WebUI/GUI React 组件基线，并使用组件库默认主题。`packages/ui-core/src/theme.tsx` 只根据用户偏好选择深浅色，不覆盖 Mantine token 或组件默认值。`tokens.css` 只负责工作台布局和领域视图，不得重定义 Mantine 的按钮、输入、选择、Modal 或 Tabs 主题。正常工作流只展示对象、状态、错误和动作。Prompt、Schema 与实现说明只进入文档或诊断页。移动端 Session header 使用单列 Grid，并为固定 Burger 预留空间；长标题可以换行，状态 Badge 不参与收缩。组件属性和 Facet CSS 的边界见 [WebUI 组件系统决策](./ui-component-system-decision.md)。统一术语见 [UI 术语表](./ui-terminology.md)。
 
-`App.tsx` 只负责应用壳、导航 reducer 和功能入口。Session、Control Center、Project 工具和设置页面各自位于独立模块；低频 Control Center、设置和 Project 工具使用动态导入。样式入口按 cascade 顺序导入 `packages/ui-core/src/styles/` 下的功能层文件，不依赖 Mantine 私有类名。
+`App.tsx` 只负责应用壳、导航 reducer 和功能入口。Session、Diagnostics、Project 工具和 Settings 页面各自位于独立模块；低频 Diagnostics、Settings 和 Project 工具使用动态导入。样式入口按 cascade 顺序导入 `packages/ui-core/src/styles/` 下的功能层文件，不依赖 Mantine 私有类名。
 
 ## 7. 运行
 
@@ -104,9 +106,11 @@ pnpm run dev
 - `SES-02` 请求包含唯一 `initial_message`，创建期间没有 AG-02 请求；页面只出现 1 条 user Message 和 1 条目标 Assistant 回复
 - Project Files 的 CALL-02 请求包含 `workspace_id` 且省略 `session_id`；Direct Call 成功完成
 - `ask_user` 显示问题和单选项，CALL-07 提交标量答案；Policy 页面显示 `workspace_write`、`full_access`，不显示废弃的 `project_write`
-- Control Center 17 个区域均可读取；Models Provider 无变更保存返回 200，显示 `Saved. Changes are active.`，保存后仍为 `Synchronized`
+- Settings 和 Diagnostics 从独立入口打开；Models Provider 无变更保存返回 200，显示 `Saved. Changes are active.`，保存后仍为 `Synchronized`
+- `CORE-15` 返回 `codex-audit` 的 `credential_status=available` 且不包含 credential value；旧 `MODEL_STREAM_FAILED` 通过 AG-04 创建 sibling Run 并完成，成功后 Chat 不再显示旧失败提示
+- 简化界面 Playwright 验收 21/21：桌面四个 Session 标签、四个 Activity 筛选、Settings/Diagnostics 分流和 390x844 无横向溢出；console warning/error 与 HTTP 4xx/5xx 均为 0
 - 移动端 `390x844` 的 Models、New Project 和 Workspace Manager 无可见元素越界；Models 的 document/content scroll width 均为 390，Add provider 位于 24 至 366 px
 - 浏览器控制台没有 warning/error，联调期间没有 HTTP 4xx/5xx 响应
-- 生产构建主入口约 280 kB；Control Center、Project Modal 和各 Settings 页面为独立动态 chunk
+- 生产构建主入口约 280 kB；Diagnostics、Project Modal 和各 Settings 页面为独立动态 chunk
 
 长时间重连、高频流式负载、维护周期真实数据和各平台原生目录选择器仍属于独立交付验证范围。需求与证据映射见 [requirements-traceability.md](./requirements-traceability.md)。

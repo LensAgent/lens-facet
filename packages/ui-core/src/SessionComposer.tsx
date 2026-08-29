@@ -1,9 +1,9 @@
 import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
 import type { ConfigOptions, SessionCreateResponse, TaskSummary } from '@lens/contracts-types'
 import { connectionStore, queryKeys } from '@lens/domain'
-import { ActionIcon, Badge, Group, NativeSelect, Textarea, Tooltip } from '@mantine/core'
+import { ActionIcon, Alert, Badge, Button, Group, NativeSelect, Textarea, Tooltip } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowUp, ShieldCheck, X } from 'lucide-react'
+import { ArrowUp, CircleAlert, Settings, ShieldCheck, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useStore } from 'zustand'
 import { getDraft, NEW_SESSION_DRAFT_KEY, setDraft } from './draft-store.js'
@@ -12,7 +12,7 @@ import { ErrorDetail } from './RouteRunner.js'
 import { slashMenuBlocksSubmit, useSlashCommand, type SlashCategoryConfig, type SlashTopCommandConfig } from './slash-command.js'
 import { SlashMenu } from './SlashMenu.js'
 import { useTaskList } from './task-list.js'
-import { createSessionAttempt, sessionRecoveryStore } from './session-create.js'
+import { createSessionAttempt, DEFAULT_SESSION_TITLE, sessionRecoveryStore } from './session-create.js'
 
 /**
  * Raised once `PRJ-08` (Task create) has succeeded but atomic `SES-02` Session
@@ -63,13 +63,15 @@ export function SessionComposer({
   projectId,
   workspaceId,
   onSessionSelected,
-  onTaskSelected
+  onTaskSelected,
+  onOpenModelSettings
 }: {
   readonly client: LensApiClient
   readonly projectId: string | null
   readonly workspaceId: string | null
   readonly onSessionSelected: (projectId: string, taskId: string, sessionId: string) => void
   readonly onTaskSelected: (projectId: string, taskId: string) => void
+  readonly onOpenModelSettings: () => void
 }) {
   const phase = useStore(connectionStore, (state) => state.phase)
   const queryClient = useQueryClient()
@@ -95,14 +97,16 @@ export function SessionComposer({
     ?? policyPresets[0]?.name
     ?? null
   const policyPreset = selectedPolicyPreset ?? defaultPolicyPreset
+  const defaultModel = configOptions?.roles.find((role) => role.role === 'agent')?.default_model_reference ?? null
+  const effectiveModel = selectedModel ?? defaultModel
+  const effectiveModelOption = configOptions?.models.find((option) => option.model_reference === effectiveModel)
+  const credentialMissing = effectiveModelOption?.credential_status === 'missing'
 
   const providerModels = useMemo(() => {
     const models = configOptions?.models ?? []
     const byProvider = new Map<string, string[]>()
     for (const model of models) {
-      const separator = model.model_reference.indexOf('/')
-      if (separator < 0) continue
-      const providerId = model.model_reference.slice(0, separator)
+      const providerId = model.provider_id
       const existing = byProvider.get(providerId)
       if (existing === undefined) byProvider.set(providerId, [model.model_reference])
       else existing.push(model.model_reference)
@@ -164,7 +168,7 @@ export function SessionComposer({
       })
       const taskId = taskResponse.data.task_id
       const attempt = createSessionAttempt({
-        title: deriveTitle(prompt),
+        title: DEFAULT_SESSION_TITLE,
         initialMessage: prompt,
         modelReference: selectedModel,
         policyPreset,
@@ -186,11 +190,11 @@ export function SessionComposer({
         throw new PartialSessionError(projectId, taskId, error)
       }
     },
-    onSuccess: (result) => {
+    onSuccess: async (result) => {
       setMessage('')
       setSelectedModel(null)
       setSelectedPolicyPreset(null)
-      void queryClient.invalidateQueries()
+      await queryClient.invalidateQueries()
       onSessionSelected(result.projectId, result.taskId, result.sessionId)
     },
     onError: (error) => {
@@ -210,7 +214,8 @@ export function SessionComposer({
         ? new LensApiError({ message: create.error.message })
         : null
   const disabled = phase !== 'synced' || projectId === null || workspaceId === null
-    || create.isPending || trimmed.length === 0 || slashMenuBlocksSubmit(slash.isOpen, slash.items.length)
+    || configOptionsQuery.isPending || credentialMissing || create.isPending || trimmed.length === 0
+    || slashMenuBlocksSubmit(slash.isOpen, slash.items.length)
 
   const submit = (): void => {
     if (disabled) return
@@ -241,6 +246,13 @@ export function SessionComposer({
           </Tooltip>
         </Group>
       )}
+      {credentialMissing && (
+        <Alert color="red" icon={<CircleAlert size={18} />} title="Model unavailable">
+          <p>The selected Provider credential is missing from Lens Core.</p>
+          <Button leftSection={<Settings size={14} />} onClick={onOpenModelSettings} size="xs" variant="light">Open model settings</Button>
+        </Alert>
+      )}
+      {configOptionsQuery.error !== null && <ErrorDetail error={normalizeUnknownError(configOptionsQuery.error)} />}
       <div className="composer-wrap">
         {slash.isOpen && (
           <SlashMenu
