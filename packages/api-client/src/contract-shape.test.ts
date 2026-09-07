@@ -187,6 +187,27 @@ describe('server response shapes', async () => {
     }
   })
 
+  it.runIf(up)('answers a batch read with the documented envelope', async () => {
+    // The four batch Routes name their id list per entity and answer with `BatchReadResponse<T>`.
+    // A single `ids` parameter rejected every request written to the contract, and a bare array
+    // gave the caller no `items` and no way to learn which ids were missing.
+    const projects = await (await fetch(`${BASE}/api/v1/projects?limit=1`, { headers })).json() as { data: { items: { project_id: string }[] } }
+    const projectId = projects.data.items[0]?.project_id
+    if (projectId === undefined) return
+    const body = await (await fetch(`${BASE}/api/v1/messages/batch?project_id=${projectId}`, {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message_ids: ['message_absent'] })
+    })).json() as { data?: Record<string, unknown>, error?: { code: string } }
+    expect(body.error?.code, 'accepted the documented id field').toBeUndefined()
+    const data = body.data ?? {}
+    expect(Array.isArray(data.items), 'BatchReadResponse.items').toBe(true)
+    // An id that does not resolve is reported, not fatal: the caller asked about a set.
+    expect(data.missing_ids, 'BatchReadResponse.missing_ids').toEqual(['message_absent'])
+    expect(typeof data.state_revision, 'BatchReadResponse.state_revision').toBe('string')
+    expect(typeof data.generated_at, 'BatchReadResponse.generated_at').toBe('string')
+  })
+
   it.runIf(up)('names every wire field in snake_case', async () => {
     // The Server returned its internal objects verbatim on two Routes, so `file_digest` and
     // `capability_id` arrived as `fileDigest` and `id`. Nothing failed loudly: the reading side saw
