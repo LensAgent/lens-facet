@@ -69,7 +69,7 @@ Composer 在 IME 组合期间不处理提交快捷键。斜杠菜单存在可选
 
 根目录 [design.md](../../design.md) 锁定现代极简运维风格与 Harness-first 工作台。左侧只显示 Project -> Task -> Session，并在 Project 下方显示 Active Workspace 控件；Workspace 不成为第四层导航。对话和高频 Run/Call 状态优先。Session runtime、Context、Agents/Subagents、Runs 和 Calls 位于 Session 顶部标签页。Project Files 从 Project 入口打开并明确当前 Workspace；多根 Workspace 还必须显式选择当前 Workspace folder，文件浏览和读取使用该根下的绝对路径。密集事实网格、有界表格和 JSON inspector 留在控制中心。绿色只用于产品标识和健康状态。主操作沿用 Mantine 默认主题。深色为默认模式，用户可以显式选择浅色。动画只用于小范围反馈，并遵守 reduced motion。移动宽度必须使用单列布局，元素不得重叠。
 
-Mantine 9 是 WebUI/GUI React 组件基线，并使用组件库默认主题。`packages/ui-core/src/theme.tsx` 只根据用户偏好选择深浅色，不覆盖 Mantine token 或组件默认值。`tokens.css` 只负责工作台布局和领域视图，不得重定义 Mantine 的按钮、输入、选择、Modal 或 Tabs 主题。正常工作流只展示对象、状态、错误和动作。Prompt、Schema 与实现说明只进入文档或诊断页。移动端 Session header 使用单列 Grid，并为固定 Burger 预留空间；长标题可以换行，状态 Badge 不参与收缩。组件属性和 Facet CSS 的边界见 [WebUI 组件系统决策](./ui-component-system-decision.md)。统一术语见 [UI 术语表](./ui-terminology.md)。
+Mantine 9 是 WebUI/GUI React 组件基线。`packages/ui-core/src/theme.tsx` 是唯一的主题定义点：它用 `createTheme` 声明颜色、间距、字体、圆角、阴影与组件 `defaultProps`（密度基准比 Mantine 默认更紧），并根据用户偏好选择深浅色。`tokens.css` 是语义别名层，每个别名解析到 `var(--mantine-*)`，不含字面颜色值；深浅色因此完全由 Mantine 提供，Facet CSS 不再有按外观分支的颜色规则。`packages/ui-core/src/theme-boundary.test.ts` 以可执行方式约束这些边界。正常工作流只展示对象、状态、错误和动作。Prompt、Schema 与实现说明只进入文档或诊断页。移动端 Session header 使用单列 Grid，并为固定 Burger 预留空间；长标题可以换行，状态 Badge 不参与收缩。组件属性和 Facet CSS 的边界见 [WebUI 组件系统决策](./ui-component-system-decision.md)。统一术语见 [UI 术语表](./ui-terminology.md)。
 
 ## 7. 运行
 

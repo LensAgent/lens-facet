@@ -37,7 +37,7 @@
 3. TanStack Query 适合缓存对象和分页结果。Zustand 适合连接状态、UI 状态和高频流式文本。
 4. `fetch` 可以在三个端发送 `X-Lens-*` 请求头。浏览器 `EventSource` 不能满足该要求，因此 SSE 客户端不使用 `EventSource`。
 5. 独立的 `contracts-types` 避免 facet 在运行时导入 `lens-core` 源码。类型快照仍需记录来源 commit 和 digest。
-6. Mantine 提供可访问的 React 基础控件和默认主题。`packages/ui-core/src/theme.tsx` 只选择深浅色，不覆盖 Mantine 的颜色、间距、字体、圆角或组件默认值。Lucide 继续提供命令图标。具体边界见 [WebUI 组件系统决策](./ui-component-system-decision.md)。
+6. Mantine 提供可访问的 React 基础控件。`packages/ui-core/src/theme.tsx` 是唯一的主题定义点：它用 `createTheme` 声明 Facet 的颜色、间距、字体、圆角与组件默认值，并选择深浅色。Facet CSS 只消费 Mantine 的 `--mantine-*` 变量，不建立平行 token 集合。Lucide 继续提供命令图标。具体边界见 [WebUI 组件系统决策](./ui-component-system-decision.md)。
 
 ## 2. 证据边界
 
@@ -178,6 +178,7 @@ interface ErrorEnvelope {
 
 - WebUI 开发环境使用 Vite proxy，把同源 `/api/v1`、`/health` 和 SSE 路径转发到 `lens-core`。
 - WebUI 生产环境使用同源 reverse proxy。浏览器不得依赖直接跨源访问，因为当前 Server 没有 CORS 和 OPTIONS 合同。
+- **WebUI 使用基于路径的 URL（`/p/:projectId/t/:taskId/s/:sessionId`），因此生产环境的静态服务或 reverse proxy 必须为未命中静态文件的路径回落到 `index.html`。** 缺少该回落时首页正常、深链接返回 404。Vite 的 `dev` 与 `preview` 已自带该回落，生产部署必须显式配置。路由实现见 `apps/webui/src/location.ts`。
 - GUI/TUI 可以直接访问配置的 `baseUrl`。
 - `baseUrl` 变化时，客户端重新执行 health、身份和 SSE 握手。
 - TLS 启用时，客户端默认校验证书链，不提供“跳过证书校验”开关。

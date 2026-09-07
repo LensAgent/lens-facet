@@ -4,9 +4,9 @@
 
 ## 当前仓库状态
 
-本仓库当前只声明文档和历史资料的治理基线。`lens-core` 的产品边界、后端架构、状态机、数据库约束和 API 合同不会因为仓库名称相同而自动成为 facet 的规范。
+本仓库是 Lens Facet 的前端实现：pnpm workspace，`apps/webui`（React 19 + Vite）与 `packages/api-client`、`packages/domain`、`packages/contracts-types`、`packages/ui-core`。可执行脚本为 `pnpm run dev`、`pnpm run build`、`pnpm run preview`、`pnpm run typecheck`、`pnpm run lint`、`pnpm test`。
 
-在 facet 建立自己的实现、配置和测试基线前，不得臆测其技术栈、运行时、模块边界或产品行为。需要复用 Lens 约束时，必须在 facet 的当前文档中明确采用范围，并说明与 `lens-core` 的关系。
+`lens-core` 的产品边界、后端架构、状态机、数据库约束和 API 合同不会因为项目相关就自动成为 facet 的规范。需要复用 Lens 约束时，必须在 facet 的当前文档中明确采用范围，并说明与 `lens-core` 的关系。facet 只通过 `packages/api-client` 访问 HTTP 与 SSE，不在生产 bundle 中导入 `lens-core` 源码。
 
 ## 规范来源与优先级
 

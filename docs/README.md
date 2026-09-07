@@ -30,7 +30,9 @@
 
 | 主题 | 文档 | 状态 |
 |---|---|---|
+| WebUI 重构计划 | [webui-restructure-plan.md](./design/webui-restructure-plan.md) | 待决策，未开始实现；非当前规范 |
 | WebUI 组件库化与 Kimi 交互优化 | [webui-componentization-and-kimi-optimization-plan.md](./design/webui-componentization-and-kimi-optimization-plan.md) | 已实现并完成提交前核查；非当前规范 |
+| WebUI 会话式改版计划 | [webui-chat-redesign-plan.md](./design/webui-chat-redesign-plan.md) | 历史设计材料，已被当前架构文档取代；非当前规范 |
 
 ## 写作与维护
 

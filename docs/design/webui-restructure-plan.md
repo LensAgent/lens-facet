@@ -61,7 +61,7 @@ Mantine 9.5.1 本身已经安装了需要的机制：185 个 `--mantine-*` 变�
 | 偏差 | 代码 | 当前合同 |
 |---|---|---|
 | Workspace 成为第四层导航 | `TaskTree.tsx:380-390` 渲染 Project → Workspace → Task → Session | `session-hierarchy-requirements.md:20-23`、`webui-implementation.md:70`「Workspace 不成为第四层导航」。**由最近一次提交 `c25a0cb` 引入** |
-| Session 不再是用户可见层级 | 侧栏只到 Task | `ui-terminology.md:23`、`session-hierarchy-requirements.md:14-16` 要求 Session 是真实的第三层；代码跟随的是已废弃的 `webui-chat-redesign-plan.md:440-444` |
+| ~~Session 不再是用户可见层级~~ **不成立** | `TaskTree.tsx:555` 的 `SessionTreeNode` 已把 Session 渲染为 Task 的子层。初次审查依据的是侧栏文案改名（`webui-chat-redesign-plan.md:440-444`），据此推断层级缺失，属于误判 | 无偏差 |
 | Session tab 为 7 个，含 `timeline` | `SessionSidePanel.tsx:17` | `webui-implementation.md:15` 规定 6 个：Chat / Trace / Context / Agents / Runs / Calls |
 | 控制中心把 17 个页面压成一张平铺列表，入口在侧栏页脚按钮之后 | `App.tsx:74-110`、`:666-709` | `design.md:19-21` 要求 Runtime / 配置 / 诊断是有界的二级页面 |
 | 仓库根 `AGENTS.md` 声称本仓库「只声明文档和历史资料的治理基线」 | 实际已有完整应用 | 已过时，需要更新 |
@@ -113,11 +113,66 @@ Mantine 9.5.1 本身已经安装了需要的机制：185 个 `--mantine-*` 变�
 
 每个阶段独立可验证，且不产出下一阶段会删除的成果。
 
-**Phase A — 决策与契约修订。** 确定视觉方向与密度基准；修订组件系统决策；把第 4 节的合同偏差逐条确认为"改代码"还是"改合同"。产出物是文档，不含代码。
+**Phase A — 决策与契约修订（已完成，2026-09-05）。** 产出物是文档，不含代码。
 
-**Phase B — 骨架。** 路由（URL 承载 project / task / session / tab 选择）、选择状态进 zustand、单一主题定义点（`createTheme` + 直接消费 `--mantine-*`）。验收：深链接可用、前进后退可用、导航不再卸载主面板、`tokens.css` 与 191 条覆盖全部删除。
+已修订：
 
-**Phase C — 主工作流。** 三级 rail（Project → Task → Session，Workspace 降为 Project 头部的选择器）、Session 工作台与 6 个 tab。验收：第 6 节前 6 项行为通过；`webui-implementation.md:15` 的 tab 集合一致。
+- [组件系统决策](../architecture/ui-component-system-decision.md)：第 2 条改为「`theme.tsx` 是唯一的主题定义点」并允许 `createTheme`；新增第 7、8 条要求 Facet CSS 消费 `--mantine-*` 且禁止按外观分支的颜色覆盖；禁止项与验收清单同步更新。
+- [前端技术栈](../architecture/frontend-tech-stack.md) 第 1.1 节第 6 项：主题条款同步。
+- 根 `AGENTS.md`：删除「只声明文档和历史资料的治理基线」，改为记录实际的 workspace 结构与可执行脚本。
+
+第 4 节偏差的处置：**除最后两项外全部改代码，以当前架构合同为准**（`docs/architecture/` 是当前规范，代码是漂移的一方）。
+
+| 偏差 | 处置 | 落地阶段 |
+|---|---|---|
+| Workspace 成为第四层导航 | 改代码：Workspace 退回 Project 头部的执行环境选择器 | Phase C |
+| ~~Session 不是用户可见层级~~ | **更正（Phase C 核查）：该偏差不成立。** `TaskTree.tsx` 的 `SessionTreeNode` 已经把 Session 渲染为 Task 的子层；先前的判断来自侧栏文案把"Session"改成"Task"，误推为层级缺失。rail 实际是 Project → Workspace → Task → Session 四层，唯一的问题是多出的 Workspace 层 | 无需改动 |
+| Session tab 为 7 个 | 改代码：删除 `timeline`，回到合同的 6 个 | Phase C |
+| 控制中心平铺 17 项 | 改代码：拆成 Runtime / Settings / Diagnostics | Phase D |
+| 根 `AGENTS.md` 过时 | 改文档 | Phase A，已完成 |
+| 改版计划未登记 | 改文档 | Phase A，已完成 |
+
+视觉方向与密度基准（`theme.tsx` 落地，Phase B）：
+
+- 类型：延续 `design.md` 的 Modern-minimal 操作型软件定位。深色为默认，浅色是显式偏好。
+- 密度：比 Mantine 默认更紧。全局 `defaultProps` 把控件基准尺寸设为 `xs`/`sm`，`spacing` 与 `fontSizes` 相应下调，因为这是一个高信息密度的运行时工作台，不是营销页。
+- 颜色：绿色保留给产品标识与健康状态，不做装饰；主操作使用一个克制的中性偏冷主色，避免与健康态绿色抢占语义。
+- 圆角与阴影：小圆角，阴影仅用于真正的浮层（Modal、Popover），面板之间用分隔线而不是投影。
+- 动效：默认关闭，只保留 pending 反馈，并遵守 `prefers-reduced-motion`。
+
+**Phase B — 骨架（已完成，2026-09-05）。**
+
+已落地：
+
+| 项 | 结果 |
+|---|---|
+| 单一主题定义点 | `theme.tsx` 用 `createTheme` 声明全部视觉与密度基准；`tokens.css` 改为纯别名层（每个别名解析到 `var(--mantine-*)`，零字面颜色） |
+| 删除平行主题 | `styles.css` 6420 → 5779 行；191 条 `[data-appearance]` 覆盖、21 处 `.mantine-*` 覆盖、全部 `oklch()` 字面值归零 |
+| 导航与选择状态 | `navigation-store.ts`：`Surface` 取代 19 值 `AppView`；`App.tsx` 的 11 个 `useState` 归零；两个近乎重复的 Project 切换函数合并为一个返回"是否真的换了 Project"的 action |
+| URL 镜像 | `apps/webui/src/location.ts`：深链接、前进后退、刷新恢复；Workspace 作为 `?w=` 查询参数而不是路径层级 |
+| 移除重挂载 | 删除 `mainViewKey`，导航不再卸载主面板 |
+| Session tab | 删除合同外的 `timeline`，回到 6 个；`SessionTab` 由 navigation store 单点定义 |
+| 可执行边界 | 新增 `theme-boundary.test.ts`、`navigation-store.test.ts`、`location.test.ts`；测试 22 → 44 |
+
+未选用路由库：只有一种规范 URL 形态，没有嵌套路由、loader 或 blocking 需求，按第 5.3 节"新增依赖必须说明其所属层"的要求无法证明其必要性。实现集中在 `location.ts`，将来换成路由库不外溢。
+
+**新增部署要求：** 基于路径的 URL 要求生产静态服务或 reverse proxy 对未命中的路径回落到 `index.html`，否则首页正常但深链接 404。已写入 [前端技术栈](../architecture/frontend-tech-stack.md) 第 6.2 节。Vite `dev` 与 `preview` 已实测通过（`/`、`/p/:id`、`/p/:id/t/:id/s/:id`、`/p/:id/settings/policy` 均返回 200）。
+
+**Phase C — 主工作流（rail 部分已完成，2026-09-05）。**
+
+已落地：
+
+| 项 | 结果 |
+|---|---|
+| rail 回到三层 | 删除 `task-tree__workspace-list` / `-row` / `-tasks` 三层容器；Task 直接列在 Project 下，Session 仍是 Task 的子层（原本就在） |
+| Workspace 变成选择器 | Project 头部一个 `Select` 加上添加/移除动作，承载「Active Workspace」语义 |
+| 删除按 Workspace 分桶 | 连带删除 `useTaskWorkspaceMap`：它为了给每个 Task 推出一个分组键，需要「每个 Task 一次 Session 列表 + 每个首个 Session 一次详情」的扇出查询，而这些请求对非活动 Project 根本无法解析。`TaskTree.tsx` 600 → 489 行 |
+| 6 个 tab | 已在 Phase B 随类型统一完成 |
+| 可执行边界 | 新增 `rail-hierarchy.test.ts`，对「不得再出现第四层」做回归保护；测试 44 → 48 |
+
+`styles.css` 5779 → 5695 行。
+
+仍属 Phase C 但未做：Session 工作台自身的布局与密度重排（`SessionOverview` 的 12 个 prop 已可由 store 取代，但组件仍按原样渲染）。
 
 **Phase D — 次级面。** Runtime / Settings / Diagnostics 拆成真实目的地，替换页脚按钮后的嵌套平铺列表。
 
