@@ -1,7 +1,7 @@
 import { normalizeError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
 import { connectionStore, queryKeys, type SyncController } from '@lens/domain'
 import type { ProjectSummary, SessionDetail, TaskDetail, WorkspaceSummary } from '@lens/contracts-types'
-import { ActionIcon, Alert, AppShell, Badge, Burger, Button, Code, Group, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
+import { ActionIcon, Alert, AppShell, Badge, Burger, Button, Code, Group, Menu, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity,
@@ -12,17 +12,18 @@ import {
   Braces,
   BookOpen,
   Cpu,
-  FolderOpen,
   FolderTree,
   Gauge,
   History,
   Inbox,
   LayoutDashboard,
   ListChecks,
-  MessageSquarePlus,
   Plug,
   RefreshCw,
   ScrollText,
+  Check,
+  CirclePlus,
+  FolderPlus,
   Search,
   ShieldCheck,
   SlidersHorizontal,
@@ -45,6 +46,7 @@ import { OperationsRuntime } from './OperationsRuntime.js'
 import { OperationsTasks } from './OperationsTasks.js'
 import { usePreferences } from './local-preferences.js'
 import { setPreferences } from './local-preferences.js'
+import { navigation, surfaceGroup, useNavigation, type Surface } from '@lens/domain'
 import { SessionComposer } from './SessionComposer.js'
 import { useSessionAgents } from './session-agents.js'
 import { SessionTabBar, SessionTabContent, type SessionTab } from './SessionSidePanel.js'
@@ -60,15 +62,11 @@ import { TaskTree } from './TaskTree.js'
 import { dedupeName, deriveFolderName } from './folder-naming.js'
 import { ProjectModal } from './ProjectModal.js'
 import { useProjectList, useProjectWorkspaces } from './project-list.js'
+import { ErrorBoundary } from './ErrorBoundary.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { FacetThemeProvider } from './theme.js'
 
-type AppView =
-  | 'new' | 'dashboard' | 'task' | 'tasks' | 'calls' | 'history' | 'context'
-  | 'agents' | 'results' | 'runtime' | 'api'
-  | 'general' | 'models' | 'roles' | 'policy' | 'tools' | 'mcp' | 'lsp' | 'logs'
-
-type NavItem = { readonly icon: typeof Activity; readonly id: AppView; readonly label: string }
+type NavItem = { readonly icon: typeof Activity; readonly id: Surface; readonly label: string }
 type NavGroup = { readonly id: string; readonly label: string; readonly items: readonly NavItem[] }
 
 const NAV_GROUPS: readonly NavGroup[] = [
@@ -76,41 +74,41 @@ const NAV_GROUPS: readonly NavGroup[] = [
     id: 'runtime',
     label: 'Runtime',
     items: [
-      { icon: LayoutDashboard, id: 'dashboard', label: 'Dashboard' },
-      { icon: ListChecks, id: 'tasks', label: 'Tasks' },
-      { icon: Users, id: 'agents', label: 'Agents' },
-      { icon: Activity, id: 'calls', label: 'Calls' },
-      { icon: History, id: 'history', label: 'History' },
-      { icon: Braces, id: 'context', label: 'Context' },
-      { icon: Inbox, id: 'results', label: 'Results' },
-      { icon: Gauge, id: 'runtime', label: 'Runtime' }
+      { icon: LayoutDashboard, id: 'runtime-dashboard', label: 'Dashboard' },
+      { icon: ListChecks, id: 'runtime-tasks', label: 'Tasks' },
+      { icon: Users, id: 'runtime-agents', label: 'Agents' },
+      { icon: Activity, id: 'runtime-calls', label: 'Calls' },
+      { icon: History, id: 'runtime-history', label: 'History' },
+      { icon: Braces, id: 'runtime-context', label: 'Context' },
+      { icon: Inbox, id: 'runtime-results', label: 'Results' },
+      { icon: Gauge, id: 'runtime-runtime', label: 'Runtime' }
     ]
   },
   {
     id: 'settings',
     label: 'Settings',
     items: [
-      { icon: SlidersHorizontal, id: 'general', label: 'General' },
-      { icon: Cpu, id: 'models', label: 'Models' },
-      { icon: UserRound, id: 'roles', label: 'Runtime Roles' },
-      { icon: ShieldCheck, id: 'policy', label: 'Policy' },
-      { icon: Wrench, id: 'tools', label: 'Tools' },
-      { icon: Plug, id: 'mcp', label: 'MCP' },
-      { icon: Code2, id: 'lsp', label: 'LSP' }
+      { icon: SlidersHorizontal, id: 'settings-general', label: 'General' },
+      { icon: Cpu, id: 'settings-models', label: 'Models' },
+      { icon: UserRound, id: 'settings-roles', label: 'Runtime Roles' },
+      { icon: ShieldCheck, id: 'settings-policy', label: 'Policy' },
+      { icon: Wrench, id: 'settings-tools', label: 'Tools' },
+      { icon: Plug, id: 'settings-mcp', label: 'MCP' },
+      { icon: Code2, id: 'settings-lsp', label: 'LSP' }
     ]
   },
   {
     id: 'diagnostics',
     label: 'Diagnostics',
     items: [
-      { icon: BookOpen, id: 'api', label: 'APIs' },
-      { icon: ScrollText, id: 'logs', label: 'Logs' }
+      { icon: BookOpen, id: 'diagnostics-api', label: 'APIs' },
+      { icon: ScrollText, id: 'diagnostics-logs', label: 'Logs' }
     ]
   }
 ]
 
-function isControlCenterView(view: AppView): boolean {
-  return view !== 'new' && view !== 'task'
+function isControlCenterView(surface: Surface): boolean {
+  return surfaceGroup(surface) !== 'workbench'
 }
 
 export function App({
@@ -120,10 +118,14 @@ export function App({
   readonly client: LensApiClient
   readonly sync: SyncController
 }) {
+  // Outside the theme provider on purpose: if the theme layer is what failed, the boundary
+  // still has to be able to render.
   return (
-    <FacetThemeProvider>
-      <AppContent client={client} sync={sync} />
-    </FacetThemeProvider>
+    <ErrorBoundary>
+      <FacetThemeProvider>
+        <AppContent client={client} sync={sync} />
+      </FacetThemeProvider>
+    </ErrorBoundary>
   )
 }
 
@@ -134,19 +136,27 @@ function AppContent({
   readonly client: LensApiClient
   readonly sync: SyncController
 }) {
-  const [sidebarOpen, setSidebarOpen] = useState(false)
   const queryClient = useQueryClient()
   const preferences = usePreferences()
   const sidebarResize = useResizableSize({ direction: 'horizontal', initialSize: 288, minSize: 240, maxSize: 384, storageKey: 'app-sidebar' })
-  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(preferences.activeProjectId)
-  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(null)
-  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
-  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null)
-  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null)
-  const [sessionTab, setSessionTab] = useState<SessionTab>('chat')
-  const [view, setView] = useState<AppView>('new')
-  const [search, setSearch] = useState('')
-  const [projectOpen, setProjectOpen] = useState(false)
+  const view = useNavigation((state) => state.surface)
+  const selectedProjectId = useNavigation((state) => state.projectId)
+  const selectedWorkspaceId = useNavigation((state) => state.workspaceId)
+  const selectedTaskId = useNavigation((state) => state.taskId)
+  const selectedSessionId = useNavigation((state) => state.sessionId)
+  const selectedAgentId = useNavigation((state) => state.agentId)
+  const sessionTab = useNavigation((state) => state.tab)
+  const search = useNavigation((state) => state.search)
+  const projectOpen = useNavigation((state) => state.projectModalOpen)
+  const sidebarOpen = useNavigation((state) => state.sidebarOpen)
+  const setSidebarOpen = useNavigation((state) => state.setSidebarOpen)
+  const setSearch = useNavigation((state) => state.setSearch)
+  // Search is a toggle rather than a permanent field: the rail header holds a name and three
+  // actions, so the input only occupies a row while it is in use.
+  const [searchOpen, setSearchOpen] = useState(search.length > 0)
+  const [archiveMode, setArchiveMode] = useState<'active' | 'archived' | 'all'>('active')
+  const setSessionTab = useNavigation((state) => state.setTab)
+  const setSelectedAgentId = useNavigation((state) => state.selectAgent)
 
   const projectsQuery = useProjectList(client)
   const projects = projectsQuery.data?.data.items ?? []
@@ -156,79 +166,51 @@ function AppContent({
   const workspacesQuery = useProjectWorkspaces(client, activeProjectId)
   const workspaces = workspacesQuery.data?.data.items ?? []
 
-  const navigate = (nextView: AppView): void => {
-    setView(nextView)
-    setSidebarOpen(false)
-  }
+  const navigate = (surface: Surface): void => navigation().go(surface)
 
-  const activateProject = (projectId: string, resetNavigation: boolean): void => {
-    if (projectId === selectedProjectId && client.projectId === projectId) return
+  /**
+   * Everything a Project switch implies outside the navigation store: point the client
+   * at the new scope, drop the previous scope's cache, persist the preference and
+   * resubscribe SSE. The store reports whether the Project actually changed, so this no
+   * longer has to re-derive it from a possibly stale closure — which is what the two
+   * previous near-duplicate switch functions disagreed about.
+   */
+  const applyProjectSwitch = (projectId: string): void => {
     const previousScope = client.scopeKey
     client.setProjectId(projectId)
     void queryClient.cancelQueries({ queryKey: ['lens', previousScope] }).finally(() => {
       queryClient.removeQueries({ queryKey: ['lens', previousScope] })
     })
     setPreferences({ activeProjectId: projectId })
-    setSelectedProjectId(projectId)
-    setSelectedWorkspaceId(null)
-    setSelectedTaskId(null)
-    setSelectedSessionId(null)
-    setSelectedAgentId(null)
-    setSessionTab('chat')
-    if (resetNavigation) navigate('new')
     sync.reconnect()
+  }
+
+  const activateProject = (projectId: string, resetNavigation: boolean): void => {
+    if (projectId === selectedProjectId && client.projectId === projectId) return
+    const changed = navigation().selectProject(projectId, { resetSurface: resetNavigation })
+    if (changed || client.projectId !== projectId) applyProjectSwitch(projectId)
+  }
+
+  const rememberWorkspace = (projectId: string, workspaceId: string): void => {
+    setPreferences({
+      activeWorkspaceByProject: { ...preferences.activeWorkspaceByProject, [projectId]: workspaceId }
+    })
   }
 
   const activateWorkspace = (workspaceId: string): void => {
     if (activeProjectId === null) return
-    setSelectedWorkspaceId(workspaceId)
-    setPreferences({
-      activeWorkspaceByProject: {
-        ...preferences.activeWorkspaceByProject,
-        [activeProjectId]: workspaceId
-      }
-    })
+    navigation().selectWorkspace(activeProjectId, workspaceId)
+    rememberWorkspace(activeProjectId, workspaceId)
   }
 
-  // Clicking a Workspace in the sidebar's Project tree (TaskTree). Folds
-  // `activateProject`'s reset logic and the workspace selection into one
-  // state update using the just-clicked `projectId` directly — calling
-  // `activateProject` then `activateWorkspace` separately would read
-  // `activeProjectId` from this render's (stale, pre-update) closure when
-  // switching to a different Project, storing the choice under the wrong
-  // Project's preference key. Only resets navigation/Task selection when
-  // actually switching Projects; picking a different Workspace within the
-  // already-active Project just changes the Workspace, nothing else.
   const selectWorkspace = (projectId: string, workspaceId: string): void => {
-    const switchingProject = projectId !== selectedProjectId || client.projectId !== projectId
-    if (switchingProject) {
-      const previousScope = client.scopeKey
-      client.setProjectId(projectId)
-      void queryClient.cancelQueries({ queryKey: ['lens', previousScope] }).finally(() => {
-        queryClient.removeQueries({ queryKey: ['lens', previousScope] })
-      })
-      setPreferences({ activeProjectId: projectId })
-      setSelectedProjectId(projectId)
-      setSelectedTaskId(null)
-      setSelectedSessionId(null)
-      setSelectedAgentId(null)
-      setSessionTab('chat')
-      navigate('new')
-      sync.reconnect()
-    }
-    setSelectedWorkspaceId(workspaceId)
-    setPreferences({
-      activeWorkspaceByProject: {
-        ...preferences.activeWorkspaceByProject,
-        [projectId]: workspaceId
-      }
-    })
+    if (navigation().selectWorkspace(projectId, workspaceId)) applyProjectSwitch(projectId)
+    rememberWorkspace(projectId, workspaceId)
   }
 
   const openProject = (workspaceToOpen: string | null = selectedWorkspaceId): void => {
     if (workspaceToOpen !== null) activateWorkspace(workspaceToOpen)
-    setProjectOpen(true)
-    setSidebarOpen(false)
+    navigation().setProjectModalOpen(true)
   }
 
   const phase = useStore(connectionStore, (state) => state.phase)
@@ -267,12 +249,7 @@ function AppContent({
   })
 
   const openTask = (projectId: string, taskId: string, sessionId: string | null = null): void => {
-    activateProject(projectId, false)
-    setSelectedTaskId(taskId)
-    setSelectedSessionId(sessionId)
-    setSelectedAgentId(null)
-    setSessionTab('chat')
-    navigate('task')
+    if (navigation().openTask(projectId, taskId, sessionId)) applyProjectSwitch(projectId)
   }
 
   useEffect(() => {
@@ -282,6 +259,17 @@ function AppContent({
 
   useEffect(() => {
     if (projects.length === 0) return
+    // A scope the server does not know 404s every Project-scoped request, including the SSE
+    // subscription, so the connection retries forever and the workbench never renders. That
+    // happens whenever a stored or previously adopted Project no longer exists: a rebuilt
+    // database, a deleted Project, or an id read from a response field the server did not send.
+    // Recover by dropping the scope so the selection below can adopt a Project that does exist,
+    // rather than leaving the client wedged against a phantom.
+    if (client.projectId !== null && !projects.some((project) => project.project_id === client.projectId)) {
+      client.setProjectId(null)
+      sync.reconnect()
+      return
+    }
     const desired = projects.find((project) => project.project_id === selectedProjectId)
       ?? projects.find((project) => project.project_id === preferences.activeProjectId)
       ?? projects[0]
@@ -289,11 +277,11 @@ function AppContent({
     if (selectedProjectId !== desired.project_id || client.projectId !== desired.project_id) {
       activateProject(desired.project_id, false)
     }
-  }, [client, preferences.activeProjectId, projects, selectedProjectId])
+  }, [client, preferences.activeProjectId, projects, selectedProjectId, sync])
 
   useEffect(() => {
     if (activeProjectId === null || workspaces.length === 0) {
-      setSelectedWorkspaceId(null)
+      if (selectedWorkspaceId !== null) navigation().hydrate({ workspaceId: null })
       return
     }
     if (selectedWorkspaceId !== null
@@ -304,8 +292,6 @@ function AppContent({
       ?? workspaces[0]
     if (next !== undefined) activateWorkspace(next.workspace_id)
   }, [activeProjectId, preferences.activeWorkspaceByProject, selectedWorkspaceId, workspaces])
-
-  const mainViewKey = `${selectedProjectId ?? ''}:${view}:${selectedTaskId ?? ''}:${selectedSessionId ?? ''}`
 
   return (
     <AppShell
@@ -342,14 +328,10 @@ function AppContent({
           <div className="sidebar-nav sidebar-nav--primary">
             <Button
               fullWidth
-              justify="flex-start"
-              leftSection={<MessageSquarePlus size={16} />}
-              onClick={() => {
-                setSelectedTaskId(null)
-                setSelectedSessionId(null)
-                setSelectedAgentId(null)
-                navigate('new')
-              }}
+              justify="center"
+              leftSection={<CirclePlus size={16} />}
+              onClick={() => navigation().startNewTask()}
+              radius="md"
               type="button"
               variant={view === 'new' ? 'filled' : 'default'}
             >
@@ -357,35 +339,82 @@ function AppContent({
             </Button>
           </div>
 
-          <div className="session-rail__search-row">
-            <div className="session-rail__new-project">
+          <div className="rail-heading">
+            <p className="rail-heading__label">Projects</p>
+            <div className="rail-heading__actions">
+              <Tooltip label={searchOpen ? 'Hide search' : 'Search projects'}>
+                <ActionIcon
+                  aria-label={searchOpen ? 'Hide project search' : 'Search projects'}
+                  aria-pressed={searchOpen}
+                  onClick={() => {
+                    setSearchOpen((current) => !current)
+                    if (searchOpen) setSearch('')
+                  }}
+                  size="sm"
+                  variant="subtle"
+                >
+                  <Search size={15} />
+                </ActionIcon>
+              </Tooltip>
+              <Menu position="bottom-end" withinPortal>
+                <Menu.Target>
+                  <Tooltip label="Project list options">
+                    <ActionIcon aria-label="Project list options" size="sm" variant="subtle">
+                      <SlidersHorizontal size={15} />
+                    </ActionIcon>
+                  </Tooltip>
+                </Menu.Target>
+                <Menu.Dropdown>
+                  <Menu.Label>Show</Menu.Label>
+                  {/* `PRJ-01` serves all three, so each option is a real Server-side filter. */}
+                  {(['active', 'all', 'archived'] as const).map((mode) => (
+                    <Menu.Item
+                      key={mode}
+                      leftSection={archiveMode === mode ? <Check size={13} /> : <span className="rail-heading__tick" />}
+                      onClick={() => setArchiveMode(mode)}
+                    >
+                      {mode === 'active' ? 'Active projects' : mode === 'all' ? 'Active and archived' : 'Archived only'}
+                    </Menu.Item>
+                  ))}
+                </Menu.Dropdown>
+              </Menu>
               <Tooltip label="Choose a folder in the server's native file manager and create a Project from it">
-                <Button
+                <ActionIcon
+                  aria-label="New Project"
                   disabled={phase !== 'synced'}
-                  leftSection={<FolderOpen size={16} />}
                   loading={createProjectFromFolder.isPending}
                   onClick={() => createProjectFromFolder.mutate()}
-                  type="button"
-                  variant="default"
+                  size="sm"
+                  variant="subtle"
                 >
-                  New Project
-                </Button>
+                  <FolderPlus size={15} />
+                </ActionIcon>
               </Tooltip>
             </div>
+          </div>
+          {searchOpen && (
             <TextInput
               aria-label="Search project"
+              autoFocus
               className="session-rail__search-input"
               leftSection={<Search size={14} />}
-              type="search"
-              placeholder="Search project"
-              value={search}
               onChange={(event) => setSearch(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== 'Escape') return
+                event.preventDefault()
+                setSearch('')
+                setSearchOpen(false)
+              }}
+              placeholder="Search project"
+              type="search"
+              value={search}
             />
-          </div>
+          )}
           {createProjectFromFolder.error !== null && (
             <ErrorDetail error={normalizeError(createProjectFromFolder.error)} />
           )}
           <TaskTree
+            archiveMode={archiveMode}
             client={client}
             search={search}
             selectedSessionId={selectedSessionId}
@@ -401,24 +430,28 @@ function AppContent({
         <SidebarFooter
           client={client}
           isActive={isControlCenterView(view)}
-          onOpenControlCenter={() => navigate(isControlCenterView(view) ? view : 'dashboard')}
+          onOpenControlCenter={() => navigate(isControlCenterView(view) ? view : 'runtime-dashboard')}
         />
         <ResizeHandle className="sidebar__resize-handle" direction="horizontal" label="Resize navigation" {...sidebarResize} />
       </AppShell.Navbar>
 
       <AppShell.Main className="session-main">
         <ConnectionBanner sync={sync} />
-        <div className="session-main__view" key={mainViewKey}>
+        {/* No `key` here on purpose. It used to be a composite of project/view/task/session,
+            which remounted the whole main pane on every navigation and discarded scroll
+            position, chat position and in-progress local state. Views that must reset on
+            identity change carry their own `key` instead — see ChatView below. */}
+        <div className="session-main__view">
           {isControlCenterView(view) && (
             <ControlCenterShell
               activeView={view}
               onBack={() => navigate(selectedTaskId === null ? 'new' : 'task')}
               onNavigate={navigate}
             >
-              {view === 'tasks' && <OperationsTasks client={client} defaultTaskId={selectedTaskId ?? ''} />}
-              {view === 'agents' && <OperationsAgents client={client} defaultTaskId={selectedTaskId ?? ''} />}
-              {view === 'dashboard' && <OperationsDashboard client={client} onOpenTasks={(projectId, taskId) => openTask(projectId, taskId)} />}
-              {view === 'calls' && (
+              {view === 'runtime-tasks' && <OperationsTasks client={client} defaultTaskId={selectedTaskId ?? ''} />}
+              {view === 'runtime-agents' && <OperationsAgents client={client} defaultTaskId={selectedTaskId ?? ''} />}
+              {view === 'runtime-dashboard' && <OperationsDashboard client={client} onOpenTasks={(projectId, taskId) => openTask(projectId, taskId)} />}
+              {view === 'runtime-calls' && (
                 <OperationsCalls
                   client={client}
                   onWorkspaceSelected={activateWorkspace}
@@ -426,19 +459,19 @@ function AppContent({
                   workspaces={workspaces}
                 />
               )}
-              {view === 'history' && <OperationsHistory client={client} />}
-              {view === 'context' && <OperationsContext client={client} />}
-              {view === 'results' && <OperationsResults client={client} />}
-              {view === 'runtime' && <OperationsRuntime client={client} />}
-              {view === 'api' && <OperationsApi client={client} />}
-              {view === 'general' && <SettingsPage><SettingsGeneral /></SettingsPage>}
-              {view === 'models' && <SettingsPage><SettingsModels client={client} /></SettingsPage>}
-              {view === 'roles' && <SettingsPage><SettingsAgents client={client} /></SettingsPage>}
-              {view === 'policy' && <SettingsPage><SettingsPolicy client={client} /></SettingsPage>}
-              {view === 'tools' && <SettingsPage><SettingsTools client={client} /></SettingsPage>}
-              {view === 'mcp' && <SettingsPage><SettingsIntegrations client={client} section="mcp" /></SettingsPage>}
-              {view === 'lsp' && <SettingsPage><SettingsIntegrations client={client} section="lsp" /></SettingsPage>}
-              {view === 'logs' && <SettingsPage><LogsTabs /></SettingsPage>}
+              {view === 'runtime-history' && <OperationsHistory client={client} />}
+              {view === 'runtime-context' && <OperationsContext client={client} />}
+              {view === 'runtime-results' && <OperationsResults client={client} />}
+              {view === 'runtime-runtime' && <OperationsRuntime client={client} />}
+              {view === 'diagnostics-api' && <OperationsApi client={client} />}
+              {view === 'settings-general' && <SettingsPage><SettingsGeneral /></SettingsPage>}
+              {view === 'settings-models' && <SettingsPage><SettingsModels client={client} /></SettingsPage>}
+              {view === 'settings-roles' && <SettingsPage><SettingsAgents client={client} /></SettingsPage>}
+              {view === 'settings-policy' && <SettingsPage><SettingsPolicy client={client} /></SettingsPage>}
+              {view === 'settings-tools' && <SettingsPage><SettingsTools client={client} /></SettingsPage>}
+              {view === 'settings-mcp' && <SettingsPage><SettingsIntegrations client={client} section="mcp" /></SettingsPage>}
+              {view === 'settings-lsp' && <SettingsPage><SettingsIntegrations client={client} section="lsp" /></SettingsPage>}
+              {view === 'diagnostics-logs' && <SettingsPage><LogsTabs /></SettingsPage>}
             </ControlCenterShell>
           )}
           {view === 'new' && (
@@ -472,7 +505,7 @@ function AppContent({
       {projectOpen && (
         <ProjectModal
           client={client}
-          onClose={() => setProjectOpen(false)}
+          onClose={() => navigation().setProjectModalOpen(false)}
           projectId={activeProjectId}
           projectName={projectName}
           workspaceId={selectedWorkspaceId}
@@ -669,10 +702,10 @@ function ControlCenterShell({
   onBack,
   onNavigate
 }: {
-  readonly activeView: AppView
+  readonly activeView: Surface
   readonly children: ReactNode
   readonly onBack: () => void
-  readonly onNavigate: (view: AppView) => void
+  readonly onNavigate: (surface: Surface) => void
 }) {
   return (
     <div className="control-center">

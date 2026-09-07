@@ -26,3 +26,18 @@ describe('Route Catalog', () => {
     expect(ROUTES.some((route) => route.path.includes('/pair'))).toBe(false)
   })
 })
+
+describe('project scope', () => {
+  it('rejects an undefined project id instead of sending it as a header', async () => {
+    const { LensApiClient } = await import('./client.js')
+    const client = new LensApiClient({ identity: { clientId: 'sha256:a', fingerprint: 'f' } as never })
+    // Reading a field the response does not carry yields undefined; coercing it produced an
+    // `x-lens-project-id: undefined` header and a 404 on every request.
+    expect(() => client.setProjectId(undefined as never)).toThrow(TypeError)
+    expect(() => client.setProjectId('   ')).toThrow(TypeError)
+    client.setProjectId(null)
+    expect(client.projectId).toBeNull()
+    client.setProjectId(' project_1 ')
+    expect(client.projectId).toBe('project_1')
+  })
+})

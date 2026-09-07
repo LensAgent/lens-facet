@@ -78,6 +78,13 @@ export interface TaskSummary extends WireRecord {
   readonly task_id: Id
   readonly project_id: Id
   readonly title: string
+  /**
+   * The Workspaces this Task touches, ascending. A Task has no Workspace of its own -- the binding
+   * is on its Agents -- and a Task may hold several Root Agents, so this is a set: empty until the
+   * Task has an Agent, and longer than one when its Agents span Workspaces. Supplied for the whole
+   * page in one request; do not resolve it per Task.
+   */
+  readonly workspace_ids: readonly Id[]
   readonly revision: Revision
   readonly archived_at: Rfc3339Utc | null
   readonly purge_after: Rfc3339Utc | null

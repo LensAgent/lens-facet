@@ -164,7 +164,7 @@ function ProviderEditor({
     <div className={isNew ? 'settings-provider settings-provider--new' : 'settings-provider settings-provider--editor'}>
       <header>
         <div><span className="settings-kicker">{isNew ? 'New connection' : 'Provider'}</span><strong>{isNew ? 'Add provider' : provider?.providerId}</strong></div>
-        {!isNew && <code>{provider?.models.length ?? 0} models</code>}
+        {!isNew && <code>{provider?.models?.length ?? 0} models</code>}
       </header>
       <div className="settings-form-grid">
         <label><span>Provider ID</span><Input disabled={!isNew} value={providerId} placeholder="e.g. openai" onChange={(event) => setProviderId(event.target.value)} /></label>
@@ -220,7 +220,7 @@ function ModelEditor({ client, document, provider, model, options, onSaved }: { 
   }, [model])
 
   const reference = `${provider.providerId}/${modelId.trim()}`
-  const modelOption = options?.models.find((entry) => entry.model_reference === reference)
+  const modelOption = options?.models?.find((entry) => entry.model_reference === reference)
   const profileOptions = options?.model_profiles ?? []
   const selectedProfile = profileOptions.find((entry) => entry.id === harnessProfile)
   const contextValue = positiveNumber(contextWindowTokens)

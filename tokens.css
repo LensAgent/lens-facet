@@ -1,64 +1,103 @@
-/* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V4 */
-/* Hallmark · macrostructure: Workbench Shell · tone: operational · anchor hue: green */
+/*
+ * Semantic alias layer for Facet's workbench shell and domain views.
+ *
+ * Every value here resolves to a `--mantine-*` variable. This file contains no
+ * literal colour, spacing, font or radius value, which is what makes it a naming
+ * layer rather than a second palette — see
+ * docs/architecture/ui-component-system-decision.md item 7.
+ *
+ * The consequence that matters: Mantine redefines its colour variables per
+ * `[data-mantine-color-scheme]`, so every alias below is light/dark aware for free.
+ * Facet CSS must not branch on appearance. The previous version of this file hardcoded
+ * a single palette, which forced 191 hand-maintained `[data-appearance="light"]`
+ * override rules in styles.css; those are gone.
+ *
+ * The theme itself lives in packages/ui-core/src/theme.tsx.
+ */
 :root {
-  --color-paper: oklch(98.5% 0.004 100);
-  --color-surface: oklch(100% 0 0);
-  --color-surface-raised: oklch(96% 0.006 100);
-  --color-surface-inset: oklch(93% 0.008 100);
-  --color-ink: oklch(22% 0.018 245);
-  --color-ink-muted: oklch(48% 0.015 245);
-  --color-rule: oklch(82% 0.012 245);
-  --color-rule-strong: oklch(65% 0.018 245);
-  --color-accent: oklch(48% 0.13 158);
-  --color-accent-strong: oklch(36% 0.12 158);
-  --color-accent-soft: oklch(93% 0.045 158);
-  --color-accent-ink: oklch(100% 0 0);
-  --color-info: oklch(48% 0.12 230);
-  --color-info-soft: oklch(94% 0.035 230);
-  --color-warning: oklch(58% 0.14 75);
-  --color-warning-soft: oklch(94% 0.055 75);
-  --color-danger: oklch(50% 0.18 28);
-  --color-danger-soft: oklch(94% 0.045 28);
-  --color-focus: oklch(48% 0.17 255);
-  --color-overlay: oklch(15% 0.02 245 / 45%);
-  --color-sidebar: oklch(17% 0.012 245);
-  --color-sidebar-raised: oklch(20% 0.014 245);
-  --color-sidebar-hover: oklch(24% 0.016 245);
-  --color-sidebar-active: oklch(28% 0.02 245);
-  --color-chat: oklch(20% 0.012 245);
-  --color-chat-raised: oklch(23% 0.014 245);
-  --color-chat-user: oklch(25% 0.018 245);
-  --color-chat-border: oklch(31% 0.018 245);
-  --color-control-panel: oklch(19% 0.014 245);
-  --font-display: "Arial Narrow", "Roboto Condensed", "Segoe UI", sans-serif;
-  --font-body: "Segoe UI", "Noto Sans", sans-serif;
-  --font-mono: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
-  --space-2xs: 0.25rem;
-  --space-xs: 0.5rem;
-  --space-sm: 0.75rem;
-  --space-md: 1rem;
-  --space-lg: 1.5rem;
-  --space-xl: 2rem;
-  --space-2xl: 3rem;
-  --text-xs: 0.75rem;
-  --text-sm: 0.875rem;
-  --text-md: 1rem;
-  --text-lg: 1.125rem;
-  --text-xl: 1.375rem;
-  --text-2xl: 1.75rem;
-  --text-display: 2.25rem;
+  /* Surfaces. `body` is the page, `default` is a control/panel surface, and
+     `default-hover` reads as inset in both schemes. Use these for `background`, never for
+     `color`. */
+  --color-paper: var(--mantine-color-body);
+  --color-surface: var(--mantine-color-body);
+  --color-surface-raised: var(--mantine-color-default);
+  --color-surface-inset: var(--mantine-color-default-hover);
+
+  /* Text. Use these for `color`, never for `background`: the two roles were mixed up once
+     already, which put the page-surface colour on a panel surface at 1.14:1. `ink-muted` resolves through
+     theme.tsx so that secondary text clears WCAG AA in both schemes; see the resolver there. */
+  --color-ink: var(--mantine-color-text);
+  --color-ink-muted: var(--mantine-color-muted-text);
+
+  /* Separators. Panels are divided by rules rather than elevation. Use these for `border-color`,
+     never for `color` or `background`. */
+  --color-rule: var(--mantine-color-default-border);
+  --color-rule-strong: var(--mantine-color-dimmed);
+
+  /* Accent is the primary action colour, not the health colour. */
+  --color-accent: var(--mantine-primary-color-filled);
+  --color-accent-strong: var(--mantine-primary-color-filled-hover);
+  --color-accent-soft: var(--mantine-primary-color-light);
+  --color-accent-ink: var(--mantine-primary-color-contrast);
+
+  /* Status. Green stays reserved for identity and healthy state. */
+  --color-signal: var(--mantine-color-signal-filled);
+  --color-signal-soft: var(--mantine-color-signal-light);
+  --color-info: var(--mantine-color-blue-filled);
+  --color-info-soft: var(--mantine-color-blue-light);
+  --color-warning: var(--mantine-color-yellow-filled);
+  --color-warning-soft: var(--mantine-color-yellow-light);
+  --color-danger: var(--mantine-color-red-filled);
+  --color-danger-soft: var(--mantine-color-red-light);
+  --color-focus: var(--mantine-primary-color-filled);
+  --color-overlay: var(--mantine-color-dark-9);
+
+  /* The sidebar and chat column read as a distinct region in both schemes: one step
+     off the page surface, never a hardcoded dark slab. */
+  --color-sidebar: var(--mantine-color-default);
+  --color-sidebar-raised: var(--mantine-color-default-hover);
+  --color-sidebar-hover: var(--mantine-color-default-hover);
+  --color-sidebar-active: var(--mantine-color-selected-surface);
+  --color-chat: var(--mantine-color-body);
+  --color-chat-raised: var(--mantine-color-default);
+  --color-chat-user: var(--mantine-color-selected-surface);
+  --color-chat-border: var(--mantine-color-default-border);
+  --color-control-panel: var(--mantine-color-default);
+
+  --font-display: var(--mantine-font-family-headings);
+  --font-body: var(--mantine-font-family);
+  --font-mono: var(--mantine-font-family-monospace);
+
+  --space-2xs: calc(var(--mantine-spacing-xs) / 2);
+  --space-xs: var(--mantine-spacing-xs);
+  --space-sm: var(--mantine-spacing-sm);
+  --space-md: var(--mantine-spacing-md);
+  --space-lg: var(--mantine-spacing-lg);
+  --space-xl: var(--mantine-spacing-xl);
+  --space-2xl: calc(var(--mantine-spacing-xl) * 1.75);
+
+  --text-xs: var(--mantine-font-size-xs);
+  --text-sm: var(--mantine-font-size-sm);
+  --text-md: var(--mantine-font-size-md);
+  --text-lg: var(--mantine-font-size-lg);
+  --text-xl: var(--mantine-font-size-xl);
+  --text-2xl: var(--mantine-h2-font-size);
+  --text-display: var(--mantine-h1-font-size);
+
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --dur-fast: 100ms;
   --dur-base: 180ms;
+
   --rule-thin: 1px;
   --rule-strong: 2px;
-  --radius-sm: 3px;
-  --radius-md: 6px;
-  --shadow-dialog: 0 1.5rem 3rem oklch(0% 0 0 / 35%);
-  --shadow-popover: 0 0.5rem 1.5rem oklch(0% 0 0 / 45%);
-  --shadow-sidebar: 0.75rem 0 2rem oklch(0% 0 0 / 12%);
-  --shadow-button: 0 0.5rem 1rem oklch(0% 0 0 / 12%);
-  --shadow-composer: 0 0.75rem 2rem oklch(0% 0 0 / 16%);
+  --radius-sm: var(--mantine-radius-sm);
+  --radius-md: var(--mantine-radius-md);
+
+  --shadow-dialog: var(--mantine-shadow-xl);
+  --shadow-popover: var(--mantine-shadow-lg);
+  --shadow-sidebar: var(--mantine-shadow-sm);
+  --shadow-button: var(--mantine-shadow-xs);
+  --shadow-composer: var(--mantine-shadow-md);
 }

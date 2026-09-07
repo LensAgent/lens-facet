@@ -256,7 +256,7 @@ export function ChatView({
       label: 'Switch task',
       items: (taskListQuery.data?.data.items ?? []).map((task) => ({ id: task.task_id, label: task.title })),
       onPick: (item) => {
-        const task = taskListQuery.data?.data.items.find((candidate) => candidate.task_id === item.id)
+        const task = taskListQuery.data?.data.items?.find((candidate) => candidate.task_id === item.id)
         if (task !== undefined) onSwitchSession(task.project_id, task.task_id)
       }
     }
@@ -297,7 +297,7 @@ export function ChatView({
     stickToBottomRef.current = false
     if (element !== null) {
       prependAnchorRef.current = {
-        pageCount: contextQuery.data?.pages.length ?? 0,
+        pageCount: contextQuery.data?.pages?.length ?? 0,
         scrollHeight: element.scrollHeight,
         scrollTop: element.scrollTop
       }
@@ -316,7 +316,7 @@ export function ChatView({
     if (element === null) return
     const anchor = prependAnchorRef.current
     if (anchor !== null) {
-      const pageCount = contextQuery.data?.pages.length ?? 0
+      const pageCount = contextQuery.data?.pages?.length ?? 0
       if (pageCount > anchor.pageCount && !messagesPending) {
         prependAnchorRef.current = null
         element.scrollTop = Math.max(0, element.scrollHeight - anchor.scrollHeight + anchor.scrollTop)

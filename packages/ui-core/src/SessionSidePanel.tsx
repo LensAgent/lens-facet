@@ -3,7 +3,7 @@ import type { Page, SessionSnapshot, SessionTimelineEntry } from '@lens/contract
 import { connectionStore, queryKeys } from '@lens/domain'
 import { Badge, Button, Code, Input, NativeSelect, Tabs, Tooltip } from '@mantine/core'
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Braces, CircleDot, History, ListTree, MessageSquare, Users, Wrench } from 'lucide-react'
+import { Braces, CircleDot, History, ListTree, Users, Wrench } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useStore } from 'zustand'
@@ -11,14 +11,17 @@ import { AgentsPanel } from './AgentsPanel.js'
 import { CallTimelineItem, type CallActionRoute } from './ChatView.js'
 import { ContextPanel } from './ContextPanel.js'
 import { compactId, normalizeError, useOperationQuery, requireRoute } from './OperationsPrimitives.js'
+import type { SessionTab } from '@lens/domain'
 import { Disclosure, EmptyState, LoadingState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
 
-export type SessionTab = 'chat' | 'timeline' | 'trace' | 'context' | 'agents' | 'runs' | 'calls'
+// Re-exported from the navigation store so the tab set has one definition. The set is
+// fixed by webui-implementation.md at exactly these six; `timeline` was an extra that
+// the contract does not list and has been removed.
+export type { SessionTab } from '@lens/domain'
 
 const SESSION_TABS: ReadonlyArray<{ readonly id: SessionTab; readonly icon: LucideIcon; readonly label: string; readonly hint: string }> = [
   { id: 'chat', icon: CircleDot, label: 'Chat', hint: 'Conversation' },
-  { id: 'timeline', icon: MessageSquare, label: 'Timeline', hint: 'Aggregate messages' },
   { id: 'trace', icon: ListTree, label: 'Trace', hint: 'Steps and calls' },
   { id: 'context', icon: Braces, label: 'Context', hint: 'Full context' },
   { id: 'agents', icon: Users, label: 'Agents', hint: 'Agent tree' },
@@ -56,8 +59,20 @@ export function SessionTabContent({
   if (tab === 'chat') {
     return null
   }
-  if (tab === 'timeline') return <SessionTimelineInspector client={client} sessionId={sessionId} />
-  if (tab === 'trace') return <TraceInspector client={client} sessionId={sessionId} />
+  // Trace carries the aggregate message timeline as a collapsed section rather than a
+  // seventh tab. The tab set is fixed at six by webui-implementation.md, and dropping the
+  // timeline outright would leave CORE-30 with no UI at all, which the coverage principle
+  // in design.md does not allow.
+  if (tab === 'trace') {
+    return (
+      <>
+        <TraceInspector client={client} sessionId={sessionId} />
+        <Disclosure label="Messages">
+          <SessionTimelineInspector client={client} sessionId={sessionId} />
+        </Disclosure>
+      </>
+    )
+  }
   if (tab === 'context') {
     return activeAgentId === null
       ? <EmptyState className="session-view-empty">Select an Agent to inspect Context.</EmptyState>

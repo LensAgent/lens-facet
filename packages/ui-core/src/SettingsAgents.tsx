@@ -81,7 +81,7 @@ function RuntimeRoleEditor({ client, document, role, options }: { readonly clien
     setRetryMaxAttempts(String(role.retryMaxAttempts))
     setFallback(role.fallback.join(', '))
   }, [role])
-  const selectedModel = options?.models.find((entry) => entry.model_reference === model)
+  const selectedModel = options?.models?.find((entry) => entry.model_reference === model)
   const allowedEfforts = selectedModel?.allowed_reasoning_efforts ?? []
   const lockedPolicy = role.role === 'compactor' || role.role === 'auto-review'
   const lockedCapabilities = lockedPolicy
@@ -113,7 +113,7 @@ function RuntimeRoleEditor({ client, document, role, options }: { readonly clien
     <article className="settings-provider settings-role-editor">
       <header><div><span className="settings-kicker">Runtime Role</span><strong>{role.role}</strong></div><code>{model}</code></header>
       <div className="settings-form-grid">
-        <label><span>Model</span><NativeSelect value={model} onChange={(event) => { const next = event.target.value; setModel(next); const entry = options?.models.find((candidate) => candidate.model_reference === next); if (entry !== undefined && !entry.allowed_reasoning_efforts.includes(effort)) setEffort(entry.default_reasoning_effort) }}><option value={model}>{model}</option>{(options?.models ?? []).filter((entry) => entry.model_reference !== model).map((entry) => <option key={entry.model_reference} value={entry.model_reference}>{entry.model_reference}</option>)}</NativeSelect></label>
+        <label><span>Model</span><NativeSelect value={model} onChange={(event) => { const next = event.target.value; setModel(next); const entry = options?.models?.find((candidate) => candidate.model_reference === next); if (entry !== undefined && !entry.allowed_reasoning_efforts.includes(effort)) setEffort(entry.default_reasoning_effort) }}><option value={model}>{model}</option>{(options?.models ?? []).filter((entry) => entry.model_reference !== model).map((entry) => <option key={entry.model_reference} value={entry.model_reference}>{entry.model_reference}</option>)}</NativeSelect></label>
         <label><span>Reasoning effort</span><NativeSelect value={effort} onChange={(event) => setEffort(event.target.value)} disabled={allowedEfforts.length === 0}>{effort.length > 0 && !allowedEfforts.includes(effort) && <option value={effort}>{effort} (current)</option>}{allowedEfforts.map((entry) => <option key={entry} value={entry}>{entry}</option>)}</NativeSelect></label>
         <label><span>Policy preset{lockedPolicy ? ' (v1 requires empty)' : ''}</span><NativeSelect value={lockedPolicy ? '' : policyPreset} disabled={lockedPolicy} onChange={(event) => setPolicyPreset(event.target.value)}><option value="">{lockedPolicy ? '(none)' : '(select a preset)'}</option>{(options?.policy_presets ?? []).map((entry) => <option key={entry.name} value={entry.name}>{entry.name}</option>)}</NativeSelect></label>
         <label><span>Provider retry max attempts</span><Input type="number" min={1} value={retryMaxAttempts} onChange={(event) => setRetryMaxAttempts(event.target.value)} /></label>

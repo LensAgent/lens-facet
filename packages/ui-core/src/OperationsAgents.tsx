@@ -206,16 +206,16 @@ function AgentEditor({
 
   const modelOptions = uniqueOptions([
     agent.model_reference,
-    ...(options?.models.map((model) => model.model_reference) ?? [])
+    ...(options?.models?.map((model) => model.model_reference) ?? [])
   ])
-  const selectedModel = options?.models.find((model) => model.model_reference === modelReference)
+  const selectedModel = options?.models?.find((model) => model.model_reference === modelReference)
   const reasoningOptions = uniqueOptions([
     agent.model_reasoning_effort,
     ...(selectedModel?.allowed_reasoning_efforts ?? [])
   ])
   const policyOptions = uniqueOptions([
     agent.policy_preset,
-    ...(options?.policy_presets.map((preset) => preset.name) ?? [])
+    ...(options?.policy_presets?.map((preset) => preset.name) ?? [])
   ])
 
   return (
@@ -249,7 +249,7 @@ function AgentEditor({
           <NativeSelect disabled={active} onChange={(event) => {
             const nextModelReference = event.target.value
             setModelReference(nextModelReference)
-            const nextModel = options?.models.find((model) => model.model_reference === nextModelReference)
+            const nextModel = options?.models?.find((model) => model.model_reference === nextModelReference)
             if (nextModel !== undefined) setReasoningEffort(nextModel.default_reasoning_effort)
           }} value={modelReference}>
             {modelOptions.map((value) => <option key={value} value={value}>{value}</option>)}

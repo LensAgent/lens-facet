@@ -11,6 +11,7 @@ export interface LocalPreferences {
   readonly activeWorkspaceByProject: Readonly<Record<string, string>>
   readonly workspaceBrowsePaths: Readonly<Record<string, string>>
   readonly capabilityLoadModes: Readonly<Record<string, 'eager' | 'deferred'>>
+  readonly pinnedProjectIds: readonly string[]
 }
 
 /**
@@ -27,6 +28,8 @@ export interface LocalPreferences {
  *   requirements.
  * - `workspaceBrowsePaths` stores a client-local starting point per
  *   Project/Workspace pair. It never changes the server-owned Workspace paths.
+ * - `pinnedProjectIds` orders the rail only. Projects have no server-side pin field, so this is
+ *   deliberately client-local rather than a mirror of backend state.
  */
 const DEFAULT_PREFERENCES: LocalPreferences = {
   appearance: 'system',
@@ -35,7 +38,8 @@ const DEFAULT_PREFERENCES: LocalPreferences = {
   activeProjectId: null,
   activeWorkspaceByProject: {},
   workspaceBrowsePaths: {},
-  capabilityLoadModes: {}
+  capabilityLoadModes: {},
+  pinnedProjectIds: []
 }
 
 const STORAGE_KEY = 'lens-facet.preferences.v1'

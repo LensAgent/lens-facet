@@ -1,94 +1,27 @@
-import type { Page, SessionDetail, SessionSummary, TaskSummary, ProjectSummary, WorkspaceSummary } from '@lens/contracts-types'
+import type { SessionSummary, TaskSummary, ProjectSummary, WorkspaceSummary } from '@lens/contracts-types'
 import { normalizeError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
-import { connectionStore, queryKeys } from '@lens/domain'
-import { ActionIcon, Button, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
-import { ChevronDown, ChevronRight, Folder, FolderPlus, FolderTree, MessageCircle, Pencil, Rows3, Trash2 } from 'lucide-react'
+import { ActionIcon, Button, HoverCard, Menu, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
+import { ChevronDown, ChevronRight, Folder, FolderPlus, GitBranch, MessageCircle, MessageSquare, MoreHorizontal, Pencil, Pin, Settings, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query'
+import { connectionStore } from '@lens/domain'
 import { useStore } from 'zustand'
 import { deriveFolderName } from './folder-naming.js'
 import { useTaskSessions } from './session-list.js'
-import { useProjectList, useProjectTasks, useProjectWorkspaces } from './project-list.js'
+import { projectTasksQuery, useProjectDetail, useProjectList, useProjectWorkspaces, type ArchiveMode } from './project-list.js'
+import { getPreferences, setPreferences, usePreferences } from './local-preferences.js'
 import { ErrorDetail } from './RouteRunner.js'
 
 export type TaskTreeSelection = (projectId: string, taskId: string, sessionId: string | null) => void
 
-const SESSIONS_PAGE = { limit: 100, archive: 'active' as const }
+/** Rows shown before a list collapses behind "Show more". */
+const VISIBLE_TASKS = 5
+const VISIBLE_PROJECTS = 8
+const RECENT_TASKS = 6
 
-/**
- * Resolves which Workspace each Task "belongs to", for grouping the sidebar
- * tree under Workspace rather than flat under Project. A Task has no
- * Workspace of its own (`TaskSummary` carries no `workspace_id`) — only its
- * Root Agent does (`AgentSummary.workspace_id`, embedded in
- * `SessionDetail.root_agent`) — so this takes each Task's first/root Session
- * and reads that Session's Root Agent's Workspace. This is a real, deliberate
- * two-layer fetch (sessions per Task, then session detail per first session)
- * using `useQueries` rather than a hook-per-task loop (which the Rules of
- * Hooks disallow) — acceptable cost for the small per-Project Task counts
- * this app is scoped for. A `null` result (no sessions yet, or the Root
- * Agent's `workspace_id` is itself `null`) is treated by the caller as "use
- * the Project's default Workspace", matching the backend's own default
- * resolution for an unset Agent Workspace.
- */
-function useTaskWorkspaceMap(
-  client: LensApiClient,
-  taskIds: readonly string[]
-): { readonly workspaceIdByTask: ReadonlyMap<string, string | null>; readonly isPending: boolean } {
-  const phase = useStore(connectionStore, (state) => state.phase)
-  const enabled = phase === 'synced'
 
-  const sessionQueries = useQueries({
-    queries: taskIds.map((taskId) => ({
-      queryKey: queryKeys.route(client.scopeKey, 'SES-01', { task_id: taskId }, SESSIONS_PAGE),
-      queryFn: async ({ signal }: { readonly signal: AbortSignal }) => client.request<Page<SessionSummary>>({
-        route: requireRoute('SES-01'),
-        path: { task_id: taskId },
-        query: SESSIONS_PAGE,
-        signal
-      }),
-      enabled,
-      meta: { readRoute: `/api/v1/tasks/${taskId}/sessions` }
-    }))
-  })
-
-  const firstSessionIdByTask = new Map<string, string>()
-  taskIds.forEach((taskId, index) => {
-    const sessionId = sessionQueries[index]?.data?.data.items[0]?.session_id
-    if (sessionId !== undefined) firstSessionIdByTask.set(taskId, sessionId)
-  })
-  const sessionIds = [...new Set(firstSessionIdByTask.values())]
-
-  const detailQueries = useQueries({
-    queries: sessionIds.map((sessionId) => ({
-      queryKey: queryKeys.route(client.scopeKey, 'SES-03', { session_id: sessionId }, {}),
-      queryFn: async ({ signal }: { readonly signal: AbortSignal }) => client.request<SessionDetail>({
-        route: requireRoute('SES-03'),
-        path: { session_id: sessionId },
-        signal
-      }),
-      enabled,
-      meta: { readRoute: `/api/v1/sessions/${sessionId}` }
-    }))
-  })
-  const workspaceIdBySession = new Map<string, string | null>()
-  sessionIds.forEach((sessionId, index) => {
-    workspaceIdBySession.set(sessionId, detailQueries[index]?.data?.data.root_agent.workspace_id ?? null)
-  })
-
-  const workspaceIdByTask = new Map<string, string | null>()
-  taskIds.forEach((taskId) => {
-    const sessionId = firstSessionIdByTask.get(taskId)
-    workspaceIdByTask.set(taskId, sessionId === undefined ? null : workspaceIdBySession.get(sessionId) ?? null)
-  })
-
-  return {
-    workspaceIdByTask,
-    isPending: sessionQueries.some((q) => q.isPending) || detailQueries.some((q) => q.isPending)
-  }
-}
-
-/** Project navigation only. Agent/Subagent relationships stay inside a Session tab. */
 export function TaskTree({
+  archiveMode,
   client,
   search,
   selectedProjectId,
@@ -99,6 +32,7 @@ export function TaskTree({
   onSelectProject,
   onSelectWorkspace
 }: {
+  readonly archiveMode: ArchiveMode
   readonly client: LensApiClient
   readonly search: string
   readonly selectedProjectId: string | null
@@ -109,51 +43,114 @@ export function TaskTree({
   readonly onSelectProject: (projectId: string) => void
   readonly onSelectWorkspace: (projectId: string, workspaceId: string) => void
 }) {
-  const query = useProjectList(client)
+  const query = useProjectList(client, archiveMode)
+  const phase = useStore(connectionStore, (state) => state.phase)
+  const { pinnedProjectIds } = usePreferences()
   const [expandedProjects, setExpandedProjects] = useState<ReadonlySet<string>>(new Set())
+  const [showAllProjects, setShowAllProjects] = useState(false)
 
   useEffect(() => {
     if (selectedProjectId === null || expandedProjects.has(selectedProjectId)) return
     setExpandedProjects((current) => new Set(current).add(selectedProjectId))
   }, [expandedProjects, selectedProjectId])
 
+  const projects = query.data?.data.items ?? []
+  // One `PRJ-07` per Project, which is what the rail already issued when each Project row owned
+  // its own query. Lifting them here lets the same cache entries feed both a Project's branch and
+  // the cross-Project "Recent" list, so the count of requests is unchanged. The fan-out is bounded
+  // by the number of Projects; it is never per Task, which is the shape that caused trouble before.
+  const taskQueries = useQueries({
+    queries: projects.map((project) => projectTasksQuery(client, project.project_id, phase === 'synced'))
+  })
+  const tasksByProject = new Map<string, { readonly tasks: readonly TaskSummary[]; readonly pending: boolean }>()
+  projects.forEach((project, index) => {
+    const result = taskQueries[index]
+    tasksByProject.set(project.project_id, { tasks: result?.data?.data.items ?? [], pending: result?.isPending === true })
+  })
+
   if (query.isPending) return <div className="task-tree__empty">Loading projects...</div>
   if (query.error !== null) return <div className="task-tree__empty">Could not load projects.</div>
-  const projects = query.data?.data.items ?? []
   if (projects.length === 0) return <div className="task-tree__empty">No projects yet</div>
 
+  const needle = search.trim().toLowerCase()
+  const pinnedFirst = [...projects].sort((left, right) => {
+    const rank = Number(pinnedProjectIds.includes(right.project_id)) - Number(pinnedProjectIds.includes(left.project_id))
+    return rank === 0 ? 0 : rank
+  })
+  const visibleProjects = showAllProjects ? pinnedFirst : pinnedFirst.slice(0, VISIBLE_PROJECTS)
+
+  // "Recent" spans Projects, which no single Route provides: `GET /api/v1/tasks` is scoped to one
+  // Project despite its name. It is merged here from the per-Project pages already in cache.
+  const recent = [...tasksByProject.entries()]
+    .flatMap(([projectId, entry]) => entry.tasks.map((task) => ({ projectId, task })))
+    .filter((entry) => needle.length === 0 || entry.task.title.toLowerCase().includes(needle))
+    .sort((left, right) => right.task.updated_at.localeCompare(left.task.updated_at))
+    .slice(0, RECENT_TASKS)
+
   return (
-    <ul className="task-tree" aria-label="Project task session navigation">
-      {projects.map((project) => (
-        <ProjectTreeNode
-          client={client}
-          expanded={expandedProjects.has(project.project_id)}
-          key={project.project_id}
-          search={search}
-          selectedSessionId={selectedSessionId}
-          selectedTaskId={selectedTaskId}
-          selectedProjectId={selectedProjectId}
-          selectedWorkspaceId={selectedWorkspaceId}
-          project={project}
-          onSelect={onSelect}
-          onSelectProject={onSelectProject}
-          onSelectWorkspace={onSelectWorkspace}
-          onToggle={() => setExpandedProjects((current) => toggle(current, project.project_id))}
-        />
-      ))}
-    </ul>
+    <div className="rail-tree">
+      <div className="rail-section">
+        <ul className="task-tree" aria-label="Project task session navigation">
+          {visibleProjects.map((project) => (
+            <ProjectTreeNode
+              client={client}
+              expanded={expandedProjects.has(project.project_id)}
+              key={project.project_id}
+              pinned={pinnedProjectIds.includes(project.project_id)}
+              search={search}
+              selectedSessionId={selectedSessionId}
+              selectedTaskId={selectedTaskId}
+              selectedProjectId={selectedProjectId}
+              selectedWorkspaceId={selectedWorkspaceId}
+              project={project}
+              tasks={tasksByProject.get(project.project_id)?.tasks ?? []}
+              tasksPending={tasksByProject.get(project.project_id)?.pending === true}
+              onSelect={onSelect}
+              onSelectProject={onSelectProject}
+              onSelectWorkspace={onSelectWorkspace}
+              onToggle={() => setExpandedProjects((current) => toggle(current, project.project_id))}
+            />
+          ))}
+        </ul>
+        {pinnedFirst.length > VISIBLE_PROJECTS && (
+          <UnstyledButton className="task-tree__more" onClick={() => setShowAllProjects((current) => !current)}>
+            {showAllProjects ? 'Show fewer' : `Show more (${pinnedFirst.length - VISIBLE_PROJECTS})`}
+          </UnstyledButton>
+        )}
+      </div>
+
+      {recent.length > 0 && (
+        <div className="rail-section">
+          <p className="rail-section__label">Recent</p>
+          <div className="task-tree__recent">
+            {recent.map((entry) => (
+              <UnstyledButton
+                className={entry.task.task_id === selectedTaskId ? 'task-tree__recent-item is-active' : 'task-tree__recent-item'}
+                key={entry.task.task_id}
+                onClick={() => onSelect(entry.projectId, entry.task.task_id, null)}
+              >
+                {entry.task.title}
+              </UnstyledButton>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
   )
 }
 
 function ProjectTreeNode({
   client,
   expanded,
+  pinned,
   search,
   selectedProjectId,
   selectedTaskId,
   selectedSessionId,
   selectedWorkspaceId,
   project,
+  tasks,
+  tasksPending,
   onSelect,
   onSelectProject,
   onSelectWorkspace,
@@ -161,49 +158,38 @@ function ProjectTreeNode({
 }: {
   readonly client: LensApiClient
   readonly expanded: boolean
+  readonly pinned: boolean
   readonly search: string
   readonly selectedProjectId: string | null
   readonly selectedTaskId: string | null
   readonly selectedSessionId: string | null
   readonly selectedWorkspaceId: string | null
   readonly project: ProjectSummary
+  readonly tasks: readonly TaskSummary[]
+  readonly tasksPending: boolean
   readonly onSelect: TaskTreeSelection
   readonly onSelectProject: (projectId: string) => void
   readonly onSelectWorkspace: (projectId: string, workspaceId: string) => void
   readonly onToggle: () => void
 }) {
-  const query = useProjectTasks(client, project.project_id)
   const workspacesQuery = useProjectWorkspaces(client, project.project_id)
   const workspaces = workspacesQuery.data?.data.items ?? []
   const needle = search.trim().toLowerCase()
-  const allTasks = query.data?.data.items ?? []
-  const matchingTasks = allTasks.filter((task) => needle.length === 0 || task.title.toLowerCase().includes(needle))
+  const matchingTasks = tasks.filter((task) => needle.length === 0 || task.title.toLowerCase().includes(needle))
   const selected = project.project_id === selectedProjectId
-  // SES-01/SES-03 (unlike PRJ-07's task list) have no `:project_id` in their
-  // own path — the server resolves which Project's database to query purely
-  // from the client's current `X-Lens-Project-Id`. That means this Task ->
-  // Session -> Root Agent chain can only be fetched correctly for whichever
-  // Project is currently active; for every other Project visible in this
-  // same tree, it would 404 against the wrong database. Skip the fetch
-  // entirely for a non-active Project rather than firing requests that can't
-  // succeed — its Tasks fall back to the default-Workspace bucket below.
-  const taskIds = selected ? allTasks.map((task) => task.task_id) : []
-  const { workspaceIdByTask, isPending: workspaceMapPending } = useTaskWorkspaceMap(client, taskIds)
   const defaultWorkspace = workspaces.find((workspace) => workspace.is_default) ?? null
-  const tasksByWorkspace = new Map<string, TaskSummary[]>()
-  const unbucketedTasks: TaskSummary[] = []
-  for (const task of matchingTasks) {
-    // No sessions yet, or the Root Agent's workspace_id is itself null —
-    // both mean "use the Project's default Workspace", matching the
-    // backend's own default resolution for an unset Agent Workspace.
-    const bucketId = workspaceIdByTask.get(task.task_id) ?? defaultWorkspace?.workspace_id ?? null
-    if (bucketId === null) { unbucketedTasks.push(task); continue }
-    const bucket = tasksByWorkspace.get(bucketId) ?? []
-    bucket.push(task)
-    tasksByWorkspace.set(bucketId, bucket)
-  }
-  const tasksLoading = query.isPending || workspaceMapPending
+  // Tasks are listed flat under the Project. They used to be bucketed under a Workspace
+  // row, which made the rail four levels deep — session-hierarchy-requirements.md keeps it
+  // at three (Project, Task, Session) and treats the Workspace as an execution-environment
+  // selector. Removing the bucketing also removes the Task -> Session -> Root Agent fetch
+  // chain that existed only to derive a grouping key: one query per Task plus one per first
+  // Session, none of which could resolve for a non-active Project anyway.
+  const tasksLoading = tasksPending
   const queryClient = useQueryClient()
+  const [cardOpen, setCardOpen] = useState(false)
+  const [showAllTasks, setShowAllTasks] = useState(false)
+  // Totals come from `PRJ-03`, which is only fetched while the card is open.
+  const detailQuery = useProjectDetail(client, project.project_id, cardOpen)
   const [renaming, setRenaming] = useState(false)
   const [renameValue, setRenameValue] = useState(project.name)
   const [confirmingArchive, setConfirmingArchive] = useState(false)
@@ -294,6 +280,17 @@ function ProjectTreeNode({
 
   return (
     <li className={selected ? 'task-tree__project is-active' : 'task-tree__project'}>
+      <HoverCard
+        closeDelay={120}
+        offset={10}
+        onClose={() => setCardOpen(false)}
+        onOpen={() => setCardOpen(true)}
+        openDelay={320}
+        position="right-start"
+        shadow="md"
+        withinPortal
+      >
+        <HoverCard.Target>
       <div className="task-tree__project-row">
         <Tooltip label={expanded ? 'Collapse project' : 'Expand project'}>
         <UnstyledButton
@@ -336,30 +333,107 @@ function ProjectTreeNode({
         )}
         {!renaming && (
           <div className="task-tree__project-actions">
+            <Menu position="bottom-start" withinPortal>
+              <Menu.Target>
+                <ActionIcon aria-label={`More actions for ${project.name}`} size="sm" variant="subtle">
+                  <MoreHorizontal size={14} />
+                </ActionIcon>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Item
+                  leftSection={<Pin size={13} />}
+                  onClick={() => togglePinned(project.project_id)}
+                >
+                  {pinned ? 'Unpin project' : 'Pin project'}
+                </Menu.Item>
+                <Menu.Item leftSection={<FolderPlus size={13} />} onClick={() => addWorkspace.mutate()}>
+                  Add Workspace folder
+                </Menu.Item>
+                <Menu.Divider />
+                <Menu.Item color="red" leftSection={<Trash2 size={13} />} onClick={() => setConfirmingArchive(true)}>
+                  Archive project
+                </Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
             <Tooltip label="Rename project">
               <ActionIcon aria-label={`Rename ${project.name}`} onClick={startRename} size="sm" variant="subtle">
-                <Pencil size={13} />
-              </ActionIcon>
-            </Tooltip>
-            <Tooltip label="Add Workspace folder">
-              <ActionIcon
-                aria-label={`Add Workspace to ${project.name}`}
-                loading={addWorkspace.isPending}
-                onClick={() => addWorkspace.mutate()}
-                size="sm"
-                variant="subtle"
-              >
-                <FolderPlus size={13} />
-              </ActionIcon>
-            </Tooltip>
-            <Tooltip label="Archive project">
-              <ActionIcon aria-label={`Archive ${project.name}`} onClick={() => setConfirmingArchive(true)} size="sm" variant="subtle">
-                <Trash2 size={13} />
+                <Pencil size={14} />
               </ActionIcon>
             </Tooltip>
           </div>
         )}
       </div>
+        </HoverCard.Target>
+        <HoverCard.Dropdown className="project-card">
+          <div className="project-card__head">
+            <Folder size={15} />
+            <strong>{project.name}</strong>
+            <Tooltip label={pinned ? 'Unpin from the top of the rail' : 'Pin to the top of the rail'}>
+              <ActionIcon
+                aria-label={pinned ? `Unpin ${project.name}` : `Pin ${project.name}`}
+                className={pinned ? 'project-card__pin is-active' : 'project-card__pin'}
+                onClick={() => togglePinned(project.project_id)}
+                size="sm"
+                variant="subtle"
+              >
+                <Pin size={14} />
+              </ActionIcon>
+            </Tooltip>
+          </div>
+          <p className="project-card__count">
+            <MessageSquare size={14} />
+            {detailQuery.data === undefined
+              ? `${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}`
+              : `${detailQuery.data.data.active_task_count} of ${detailQuery.data.data.task_count} ${detailQuery.data.data.task_count === 1 ? 'task' : 'tasks'} active`}
+          </p>
+          {/*
+            The Workspace stays a selector rather than a rail level: clicking a path makes it the
+            execution environment for this Project. The reference layout shows the path here, and
+            a Project may own several.
+          */}
+          <div className="task-tree__workspace-select project-card__workspaces">
+            {workspaces.map((workspace) => (
+              <UnstyledButton
+                className={
+                  (selected ? selectedWorkspaceId : null) === workspace.workspace_id || (selectedWorkspaceId === null && workspace.is_default)
+                    ? 'project-card__workspace is-active'
+                    : 'project-card__workspace'
+                }
+                key={workspace.workspace_id}
+                onClick={() => onSelectWorkspace(project.project_id, workspace.workspace_id)}
+              >
+                <Folder size={13} />
+                <span className="project-card__paths">
+                  {workspace.paths.map((path) => <code key={path}>{path}</code>)}
+                </span>
+                {!workspace.is_default && (
+                  <Tooltip label="Remove this Workspace from the Project">
+                    <ActionIcon
+                      aria-label={`Remove ${workspace.name}`}
+                      color="red"
+                      component="span"
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        setConfirmingDeleteWorkspaceId(workspace.workspace_id)
+                      }}
+                      size="sm"
+                      variant="subtle"
+                    >
+                      <Trash2 size={13} />
+                    </ActionIcon>
+                  </Tooltip>
+                )}
+              </UnstyledButton>
+            ))}
+            {workspacesQuery.isPending && <span className="task-tree__loading">Loading Workspaces...</span>}
+            {workspacesQuery.error !== null && <span className="task-tree__loading">Workspaces unavailable</span>}
+          </div>
+          <button className="project-card__action" onClick={startRename} type="button">
+            <Settings size={14} />
+            Edit project
+          </button>
+        </HoverCard.Dropdown>
+      </HoverCard>
       {confirmingArchive && (
         <div className="task-tree__project-confirm">
           <span>Archive &quot;{project.name}&quot;? Its Tasks must already be finished. This does not delete history.</span>
@@ -373,103 +447,50 @@ function ProjectTreeNode({
       {deleteWorkspace.error !== null && <ErrorDetail error={normalizeError(deleteWorkspace.error)} />}
       {expanded && (
         <div className="task-tree__project-children">
-          {workspacesQuery.isPending && <div className="task-tree__loading">Loading Workspaces...</div>}
-          {workspacesQuery.error !== null && <div className="task-tree__loading">Workspaces unavailable</div>}
-          {query.error !== null && <div className="task-tree__loading">Tasks unavailable</div>}
-          {workspaces.length > 0 && (
-            <ul className="task-tree__workspace-list" aria-label={`Workspaces in ${project.name}`}>
-              {workspaces.map((workspace) => {
-                const workspaceSelected = selected && workspace.workspace_id === selectedWorkspaceId
-                const workspaceTasks = tasksByWorkspace.get(workspace.workspace_id) ?? []
-                return (
-                  <li key={workspace.workspace_id}>
-                    <div className="task-tree__workspace-row">
-                      <UnstyledButton
-                        aria-current={workspaceSelected ? 'true' : undefined}
-                        className={workspaceSelected ? 'task-tree__workspace is-active' : 'task-tree__workspace'}
-                        onClick={() => onSelectWorkspace(project.project_id, workspace.workspace_id)}
-                        title={workspace.paths.join('\n')}
-                      >
-                        <FolderTree size={13} />
-                        <span className="task-tree__workspace-copy">
-                          <strong>{workspace.name}</strong>
-                        </span>
-                      </UnstyledButton>
-                      {!workspace.is_default && (
-                        <Tooltip label="Delete Workspace">
-                          <ActionIcon
-                            aria-label={`Delete ${workspace.name}`}
-                            onClick={() => setConfirmingDeleteWorkspaceId(workspace.workspace_id)}
-                            size="sm"
-                            variant="subtle"
-                          >
-                            <Trash2 size={12} />
-                          </ActionIcon>
-                        </Tooltip>
-                      )}
-                    </div>
-                    {confirmingDeleteWorkspaceId === workspace.workspace_id && (
-                      <div className="task-tree__workspace-confirm">
-                        <span>Delete &quot;{workspace.name}&quot;? This cannot be undone.</span>
-                        <Button
-                          disabled={deleteWorkspace.isPending}
-                          onClick={() => setConfirmingDeleteWorkspaceId(null)}
-                          size="compact-xs"
-                          variant="subtle"
-                        >
-                          Cancel
-                        </Button>
-                        <Button
-                          color="red"
-                          loading={deleteWorkspace.isPending}
-                          onClick={() => deleteWorkspace.mutate(workspace)}
-                          size="compact-xs"
-                        >
-                          Delete
-                        </Button>
-                      </div>
-                    )}
-                    <div className="task-tree__workspace-tasks">
-                      {tasksLoading && <div className="task-tree__loading">Loading tasks...</div>}
-                      {!tasksLoading && workspaceTasks.length === 0 && (
-                        <div className="task-tree__loading">{needle.length === 0 ? 'No tasks yet' : 'No matching tasks'}</div>
-                      )}
-                      {workspaceTasks.map((task) => (
-                        <TaskTreeTask
-                          client={client}
-                          key={task.task_id}
-                          selectedSessionId={selectedSessionId}
-                          selectedTaskId={selectedTaskId}
-                          selectedProjectId={selectedProjectId}
-                          task={task}
-                          projectId={project.project_id}
-                          onSelect={onSelect}
-                          onSelectProject={onSelectProject}
-                        />
-                      ))}
-                    </div>
-                  </li>
-                )
-              })}
-            </ul>
+
+          {confirmingDeleteWorkspaceId !== null && (
+            <div className="task-tree__project-confirm">
+              <span>Remove this Workspace from the Project?</span>
+              <Button disabled={deleteWorkspace.isPending} onClick={() => setConfirmingDeleteWorkspaceId(null)} size="compact-xs" variant="subtle">Cancel</Button>
+              <Button
+                color="red"
+                loading={deleteWorkspace.isPending}
+                onClick={() => {
+                  const target = workspaces.find((workspace) => workspace.workspace_id === confirmingDeleteWorkspaceId)
+                  if (target !== undefined) deleteWorkspace.mutate(target)
+                }}
+                size="compact-xs"
+              >
+                Remove
+              </Button>
+            </div>
           )}
-          {!tasksLoading && unbucketedTasks.length > 0 && (
-            <ul className="task-tree__workspace-list" aria-label={`Tasks without a resolvable Workspace in ${project.name}`}>
-              {unbucketedTasks.map((task) => (
-                <TaskTreeTask
-                  client={client}
-                  key={task.task_id}
-                  selectedSessionId={selectedSessionId}
-                  selectedTaskId={selectedTaskId}
-                  selectedProjectId={selectedProjectId}
-                  task={task}
-                  projectId={project.project_id}
-                  onSelect={onSelect}
-                  onSelectProject={onSelectProject}
-                />
-              ))}
-            </ul>
-          )}
+          <div className="task-tree__task-list">
+            {tasksLoading && <div className="task-tree__loading">Loading tasks...</div>}
+            {!tasksLoading && matchingTasks.length === 0 && (
+              <div className="task-tree__loading">{needle.length === 0 ? 'No tasks yet' : 'No matching tasks'}</div>
+            )}
+            {(showAllTasks ? matchingTasks : matchingTasks.slice(0, VISIBLE_TASKS)).map((task) => (
+              <TaskTreeTask
+                client={client}
+                defaultWorkspaceId={defaultWorkspace?.workspace_id ?? null}
+                key={task.task_id}
+                selectedSessionId={selectedSessionId}
+                selectedTaskId={selectedTaskId}
+                selectedProjectId={selectedProjectId}
+                task={task}
+                projectId={project.project_id}
+                workspaces={workspaces}
+                onSelect={onSelect}
+                onSelectProject={onSelectProject}
+              />
+            ))}
+            {matchingTasks.length > VISIBLE_TASKS && (
+              <UnstyledButton className="task-tree__more" onClick={() => setShowAllTasks((current) => !current)}>
+                {showAllTasks ? 'Show fewer' : `Show more (${matchingTasks.length - VISIBLE_TASKS})`}
+              </UnstyledButton>
+            )}
+          </div>
         </div>
       )}
     </li>
@@ -478,20 +499,24 @@ function ProjectTreeNode({
 
 function TaskTreeTask({
   client,
+  defaultWorkspaceId,
   selectedProjectId,
   selectedTaskId,
   selectedSessionId,
   task,
   projectId,
+  workspaces,
   onSelect,
   onSelectProject
 }: {
   readonly client: LensApiClient
+  readonly defaultWorkspaceId: string | null
   readonly selectedProjectId: string | null
   readonly selectedTaskId: string | null
   readonly selectedSessionId: string | null
   readonly task: TaskSummary
   readonly projectId: string
+  readonly workspaces: readonly WorkspaceSummary[]
   readonly onSelect: TaskTreeSelection
   readonly onSelectProject: (projectId: string) => void
 }) {
@@ -500,6 +525,14 @@ function TaskTreeTask({
   const [expanded, setExpanded] = useState(selected)
   const sessionsQuery = useTaskSessions(client, projectIsActive && (expanded || selected) ? task.task_id : null)
   const sessions = sessionsQuery.data?.data.items ?? []
+  // `TaskSummary.workspace_ids` arrives with the Task, so the marker costs no request. Only a
+  // Workspace other than the Project default is worth marking: that is the case where the Task
+  // runs somewhere the Project row does not already imply.
+  const offDefault = task.workspace_ids.filter((id) => id !== defaultWorkspaceId)
+  const markerLabel = offDefault
+    .map((id) => workspaces.find((workspace) => workspace.workspace_id === id))
+    .map((workspace, index) => workspace?.paths.join(', ') ?? offDefault[index] ?? '')
+    .join('\n')
 
   useEffect(() => {
     if (selected) setExpanded(true)
@@ -521,11 +554,16 @@ function TaskTreeTask({
         </UnstyledButton>
         </Tooltip>
         <UnstyledButton className="task-tree__task-button" onClick={() => onSelect(projectId, task.task_id, null)}>
-          <Rows3 size={14} className="task-tree__task-icon" />
           <span className="task-tree__task-copy">
             <strong>{task.title}</strong>
-            <small>Task</small>
           </span>
+          {offDefault.length > 0 && (
+            <Tooltip label={markerLabel} multiline>
+              <span aria-label={`Runs in ${offDefault.length === 1 ? 'another Workspace' : `${offDefault.length} other Workspaces`}`} className="task-tree__task-marker">
+                <GitBranch size={13} />
+              </span>
+            </Tooltip>
+          )}
         </UnstyledButton>
       </div>
       {expanded && (
@@ -584,6 +622,19 @@ function SessionTreeNode({
       </UnstyledButton>
     </div>
   )
+}
+
+/**
+ * Pinning only reorders the rail. Projects carry no pin field on the server, so this stays in
+ * client-local preferences rather than pretending to be Project state.
+ */
+function togglePinned(projectId: string): void {
+  const current = getPreferences().pinnedProjectIds
+  setPreferences({
+    pinnedProjectIds: current.includes(projectId)
+      ? current.filter((entry) => entry !== projectId)
+      : [...current, projectId]
+  })
 }
 
 function toggle(current: ReadonlySet<string>, id: string): ReadonlySet<string> {

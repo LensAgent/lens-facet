@@ -1,9 +1,9 @@
 import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
 import type { ConfigOptions, SessionCreateResponse, TaskSummary } from '@lens/contracts-types'
 import { connectionStore, queryKeys } from '@lens/domain'
-import { ActionIcon, Badge, Group, NativeSelect, Textarea, Tooltip } from '@mantine/core'
+import { ActionIcon, Badge, Menu, Textarea, Tooltip, UnstyledButton } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowUp, ShieldCheck, X } from 'lucide-react'
+import { ArrowUp, ChevronDown, Plus, ShieldCheck } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useStore } from 'zustand'
 import { getDraft, NEW_SESSION_DRAFT_KEY, setDraft } from './draft-store.js'
@@ -81,6 +81,7 @@ export function SessionComposer({
     setDraft(NEW_SESSION_DRAFT_KEY, value)
   }
   const [selectedModel, setSelectedModel] = useState<string | null>(null)
+  const [selectedEffort, setSelectedEffort] = useState<string | null>(null)
   const [selectedPolicyPreset, setSelectedPolicyPreset] = useState<string | null>(null)
   const { enterBehavior } = usePreferences()
 
@@ -93,7 +94,7 @@ export function SessionComposer({
   const taskListQuery = useTaskList(client)
   const configOptions = configOptionsQuery.data?.data
   const policyPresets = configOptions?.policy_presets ?? []
-  const defaultPolicyPreset = configOptions?.roles.find((role) => role.role === 'agent')?.policy_preset
+  const defaultPolicyPreset = configOptions?.roles?.find((role) => role.role === 'agent')?.policy_preset
     ?? policyPresets[0]?.name
     ?? null
   const policyPreset = selectedPolicyPreset ?? defaultPolicyPreset
@@ -147,7 +148,7 @@ export function SessionComposer({
       label: 'Switch to a task',
       items: (taskListQuery.data?.data.items ?? []).map((task) => ({ id: task.task_id, label: task.title })),
       onPick: (item) => {
-        const task = taskListQuery.data?.data.items.find((candidate) => candidate.task_id === item.id)
+        const task = taskListQuery.data?.data.items?.find((candidate) => candidate.task_id === item.id)
         if (task !== undefined) onTaskSelected(task.project_id, task.task_id)
       }
     }
@@ -173,9 +174,11 @@ export function SessionComposer({
           body: {
             title: deriveTitle(prompt),
             ...(selectedModel === null ? {} : { model_reference: selectedModel }),
+            ...(selectedEffort === null ? {} : { model_reasoning_effort: selectedEffort }),
             ...(policyPreset === null ? {} : { policy_preset: policyPreset }),
             workspace_id: workspaceId
-          }
+          },
+          idempotencyKey: crypto.randomUUID()
         })
         const sessionId = sessionResponse.data.session.session_id
         try {
@@ -197,6 +200,7 @@ export function SessionComposer({
     onSuccess: (result) => {
       setMessage('')
       setSelectedModel(null)
+      setSelectedEffort(null)
       setSelectedPolicyPreset(null)
       void queryClient.invalidateQueries()
       onSessionSelected(result.projectId, result.taskId, result.sessionId)
@@ -226,30 +230,23 @@ export function SessionComposer({
     create.mutate(trimmed)
   }
 
+  const models = configOptions?.models ?? []
+  const activeModel = models.find((option) => option.model_reference === selectedModel) ?? null
+  const efforts = activeModel?.allowed_reasoning_efforts ?? []
+  const effortLabel = selectedEffort ?? activeModel?.default_reasoning_effort ?? null
+  const placeholder = phase !== 'synced'
+    ? 'Waiting for connection…'
+    : projectId === null
+      ? 'Create or choose a project to start'
+      : 'What should Lens do?'
+
   return (
     <div className="session-landing">
-      <div className="session-landing__mark">LF</div>
-      <h1>New task</h1>
-      <div className="composer-pills-row">
-        <NativeSelect
-          aria-label="Policy preset"
-          disabled={configOptionsQuery.isPending || policyPresets.length === 0}
-          leftSection={<ShieldCheck size={14} />}
-          value={policyPreset ?? ''}
-          onChange={(event) => setSelectedPolicyPreset(event.target.value.length > 0 ? event.target.value : null)}
-        >
-          {policyPresets.length === 0 && <option value="">No policy presets available</option>}
-          {policyPresets.map((preset) => <option key={preset.name} value={preset.name}>{preset.name}</option>)}
-        </NativeSelect>
+      <div className="session-landing__hero">
+        <div className="session-landing__mark">LF</div>
+        <h1>Lens Facet</h1>
+        <Badge color="gray" radius="sm" size="sm" variant="light">Preview</Badge>
       </div>
-      {selectedModel !== null && (
-        <Group gap="xs">
-          <Badge color="gray" variant="light">Model: {selectedModel}</Badge>
-          <Tooltip label="Clear selected model">
-            <ActionIcon aria-label="Clear selected model" onClick={() => setSelectedModel(null)} size="xs"><X size={13} /></ActionIcon>
-          </Tooltip>
-        </Group>
-      )}
       <div className="composer-wrap">
         {slash.isOpen && (
           <SlashMenu
@@ -264,7 +261,7 @@ export function SessionComposer({
           <Textarea
             className="composer__field"
             minRows={3}
-            placeholder={phase === 'synced' ? 'What should Lens do?' : 'Waiting for connection…'}
+            placeholder={placeholder}
             value={message}
             disabled={phase !== 'synced' || create.isPending}
             onChange={(event) => setMessage(event.target.value)}
@@ -288,11 +285,98 @@ export function SessionComposer({
               }
             }}
           />
-          <Tooltip label="Start task">
-            <ActionIcon aria-label="Start task" disabled={disabled} loading={create.isPending} onClick={submit}>
-              <ArrowUp size={18} />
-            </ActionIcon>
-          </Tooltip>
+          <div className="composer__bar">
+            {/* Opens the same "/" menu the keyboard does, so the button adds no second mechanism. */}
+            <Tooltip label="Insert a command">
+              <ActionIcon
+                aria-label="Insert a command"
+                className="composer__bar-add"
+                disabled={phase !== 'synced'}
+                onClick={() => setMessage(message.length === 0 || message.endsWith(' ') ? `${message}/` : `${message} /`)}
+                size="md"
+                variant="subtle"
+              >
+                <Plus size={16} />
+              </ActionIcon>
+            </Tooltip>
+
+            <Menu position="top-start" withinPortal>
+              <Menu.Target>
+                <UnstyledButton
+                  aria-label="Policy preset"
+                  className="composer__chip"
+                  disabled={policyPresets.length === 0}
+                >
+                  <ShieldCheck size={14} />
+                  {policyPreset ?? 'No policy preset'}
+                  <ChevronDown size={13} />
+                </UnstyledButton>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Label>Policy preset</Menu.Label>
+                {policyPresets.length === 0 && <Menu.Item disabled>No policy presets available</Menu.Item>}
+                {policyPresets.map((preset) => (
+                  <Menu.Item key={preset.name} onClick={() => setSelectedPolicyPreset(preset.name)}>
+                    {preset.name}
+                  </Menu.Item>
+                ))}
+              </Menu.Dropdown>
+            </Menu>
+
+            <div className="composer__bar-end">
+              <Menu position="top-end" withinPortal>
+                <Menu.Target>
+                  <UnstyledButton aria-label="Model" className="composer__chip composer__chip--quiet">
+                    {selectedModel ?? 'Project default model'}
+                    {effortLabel !== null && <span className="composer__effort">{effortLabel}</span>}
+                    <ChevronDown size={13} />
+                  </UnstyledButton>
+                </Menu.Target>
+                <Menu.Dropdown>
+                  <Menu.Label>Model</Menu.Label>
+                  <Menu.Item
+                    onClick={() => {
+                      setSelectedModel(null)
+                      setSelectedEffort(null)
+                    }}
+                  >
+                    Project default
+                  </Menu.Item>
+                  {models.map((option) => (
+                    <Menu.Item
+                      key={option.model_reference}
+                      onClick={() => {
+                        setSelectedModel(option.model_reference)
+                        setSelectedEffort(null)
+                      }}
+                    >
+                      {option.model_reference}
+                    </Menu.Item>
+                  ))}
+                  {efforts.length > 0 && <Menu.Divider />}
+                  {efforts.length > 0 && <Menu.Label>Reasoning effort</Menu.Label>}
+                  {efforts.map((effort) => (
+                    <Menu.Item key={effort} onClick={() => setSelectedEffort(effort)}>
+                      {effort}
+                    </Menu.Item>
+                  ))}
+                </Menu.Dropdown>
+              </Menu>
+              <Tooltip label="Start task">
+                <ActionIcon
+                  aria-label="Start task"
+                  className="composer__send"
+                  disabled={disabled}
+                  loading={create.isPending}
+                  onClick={submit}
+                  radius="xl"
+                  size="lg"
+                >
+                  <ArrowUp size={18} />
+                </ActionIcon>
+              </Tooltip>
+            </div>
+          </div>
         </div>
       </div>
       {submitError !== null && <ErrorDetail error={submitError} />}

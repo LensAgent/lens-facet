@@ -162,7 +162,7 @@ export function OperationsTasks({
           )}
         </QueryCard>
 
-        <QueryCard query={agentsQuery} subtitle={`${agentsQuery.data?.data.items.length ?? 0} loaded`} title="Task Agents">
+        <QueryCard query={agentsQuery} subtitle={`${agentsQuery.data?.data.items?.length ?? 0} loaded`} title="Task Agents">
           {(page) => (
             <ul className="record-list">
               {page.items.map((agent) => (

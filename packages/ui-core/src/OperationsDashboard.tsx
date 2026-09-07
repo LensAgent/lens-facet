@@ -38,10 +38,10 @@ export function OperationsDashboard({
           <p>{snapshot === null ? 'Waiting for the committed Snapshot.' : `Instance ${compactId(snapshot.instance_epoch)} · sequence #${sequence}`}</p>
         </div>
         <dl className="metric-row">
-          <Metric icon={<ListChecks size={15} />} label="Tasks loaded" value={String(tasks.data?.data.items.length ?? 0)} />
+          <Metric icon={<ListChecks size={15} />} label="Tasks loaded" value={String(tasks.data?.data.items?.length ?? 0)} />
           <Metric icon={<Activity size={15} />} label="Waiting Calls" value={String(waitingCalls.length)} />
-          <Metric icon={<Boxes size={15} />} label="Capabilities" value={String(capabilities.data?.data.items.length ?? 0)} />
-          <Metric icon={<Database size={15} />} label="Models" value={String(options.data?.data.models.length ?? 0)} />
+          <Metric icon={<Boxes size={15} />} label="Capabilities" value={String(capabilities.data?.data.items?.length ?? 0)} />
+          <Metric icon={<Database size={15} />} label="Models" value={String(options.data?.data.models?.length ?? 0)} />
         </dl>
       </section>
 

@@ -67,7 +67,15 @@ export async function consumeSse(
     throw normalizeError(error)
   } finally {
     input.signal.removeEventListener('abort', onAbort)
-    reader.releaseLock()
+    // Cancel on *every* exit path, not only on abort. The reasoning above applies just as
+    // much when `handlers.onEvent` throws — a handshake cross-check failure, say — which
+    // leaves the body unread with no abort ever firing. `releaseLock()` alone detaches this
+    // reader without telling the browser the connection is finished, so each such exit
+    // stranded one of the ~6 per-origin HTTP/1.1 slots. After a handful of failed
+    // reconnects the pool is exhausted and even a plain health check queues forever, which
+    // presents as a connection stuck on "Checking process liveness" against a server that
+    // is answering in milliseconds. `cancel()` releases the lock itself.
+    await reader.cancel().catch(() => undefined)
   }
   if (!input.signal.aborted) {
     throw new LensApiError({ message: 'The SSE connection closed.', code: 'CLIENT_STREAM_CLOSED', retryable: true })

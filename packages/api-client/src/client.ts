@@ -42,6 +42,14 @@ export class LensApiClient {
   }
 
   setProjectId(projectId: string | null): void {
+    // `undefined` is rejected rather than coerced. It reaches here whenever a response is
+    // missing the id field the caller read — a server sending `id` where the contract says
+    // `project_id`, say — and `projectId?.trim() ?? null` would quietly turn that into
+    // "no project", or worse, an `x-lens-project-id: undefined` header that 404s every
+    // request with no hint as to why. Failing at the assignment names the real fault.
+    if (projectId === undefined) {
+      throw new TypeError('projectId is undefined. The caller read an id field that the response does not contain.')
+    }
     if (projectId !== null && projectId.trim().length === 0) {
       throw new TypeError('projectId must be null or a non-empty ID.')
     }
