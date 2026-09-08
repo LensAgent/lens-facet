@@ -208,6 +208,33 @@ describe('server response shapes', async () => {
     expect(typeof data.generated_at, 'BatchReadResponse.generated_at').toBe('string')
   })
 
+  it.runIf(up)('honours the documented page direction', async () => {
+    // `backward` must start at the newest item: the transcript reverses each page to display it,
+    // and pages towards history. Ignoring the parameter rendered the newest turn first and would
+    // have paged away from the conversation. `forward` keeps ordinal order for the audit view.
+    const projects = await (await fetch(`${BASE}/api/v1/projects?limit=1`, { headers })).json() as { data: { items: { project_id: string }[] } }
+    const projectId = projects.data.items[0]?.project_id
+    if (projectId === undefined) return
+    const scope = `project_id=${projectId}`
+    const tasks = await (await fetch(`${BASE}/api/v1/tasks?limit=20&${scope}`, { headers })).json() as { data: { items: { task_id: string }[] } }
+    for (const task of tasks.data.items) {
+      const sessions = await (await fetch(`${BASE}/api/v1/tasks/${task.task_id}/sessions?${scope}`, { headers })).json() as { data: { items: { root_agent_id: string | null }[] } }
+      for (const session of sessions.data.items) {
+        if (session.root_agent_id === null) continue
+        const ordinals = async (direction: string): Promise<readonly number[]> => {
+          const body = await (await fetch(`${BASE}/api/v1/agents/${session.root_agent_id}/context?${scope}&limit=20&direction=${direction}`, { headers })).json() as { data: { items: { ordinal: number }[] } }
+          return body.data.items.map((item) => item.ordinal)
+        }
+        const forward = await ordinals('forward')
+        if (forward.length < 2) continue
+        const backward = await ordinals('backward')
+        expect(forward, 'forward is ascending').toEqual([...forward].sort((a, b) => a - b))
+        expect(backward, 'backward is descending').toEqual([...forward].reverse())
+        return
+      }
+    }
+  })
+
   it.runIf(up)('names every wire field in snake_case', async () => {
     // The Server returned its internal objects verbatim on two Routes, so `file_digest` and
     // `capability_id` arrived as `fileDigest` and `id`. Nothing failed loudly: the reading side saw
