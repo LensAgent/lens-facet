@@ -3882,12 +3882,6 @@ body.is-resizing-panel-vertical * {
   color: var(--color-ink-muted);
 }
 
-.session-overview__actions {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--space-md);
-}
-
 .session-overview__facts {
   gap: var(--space-sm);
   color: var(--color-ink-muted);
@@ -4179,12 +4173,6 @@ body.is-resizing-panel-vertical * {
     padding: var(--space-md) var(--space-sm) var(--space-sm);
   }
 
-  .session-overview__actions {
-    align-items: flex-start;
-    justify-content: space-between;
-    width: 100%;
-  }
-
   .chat-view__messages {
     padding-right: var(--space-sm);
     padding-left: var(--space-sm);
@@ -4251,10 +4239,6 @@ body.is-resizing-panel-vertical * {
   max-width: 64rem;
   margin: 0;
   overflow-wrap: anywhere;
-}
-
-.session-overview__actions {
-  flex: 0 0 auto;
 }
 
 .session-tabs {
@@ -4804,12 +4788,6 @@ body.is-resizing-panel-vertical * {
   }
 
   .session-overview__header > div:first-child {
-    width: 100%;
-  }
-
-  .session-overview__actions {
-    align-items: center;
-    justify-content: space-between;
     width: 100%;
   }
 
@@ -5697,11 +5675,6 @@ body.is-resizing-panel-vertical * {
 
   .workspace-manager__item > span {
     flex: 1 1 10rem;
-  }
-
-  .session-overview__actions {
-    align-items: flex-start;
-    flex-direction: column;
   }
 
   .session-overview__facts {

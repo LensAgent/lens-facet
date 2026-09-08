@@ -491,7 +491,6 @@ function AppContent({
               sessionId={selectedSessionId}
               selectedAgentId={selectedAgentId}
               sessionTab={sessionTab}
-              activeWorkspaceId={selectedWorkspaceId}
               workspaces={workspaces}
               onSelectAgent={setSelectedAgentId}
               onSwitchTask={(projectId, taskId) => openTask(projectId, taskId)}
@@ -523,7 +522,6 @@ function SessionOverview({
   sessionId,
   selectedAgentId,
   sessionTab,
-  activeWorkspaceId,
   workspaces,
   onSelectAgent,
   onSwitchTask,
@@ -536,7 +534,6 @@ function SessionOverview({
   readonly sessionId: string | null
   readonly selectedAgentId: string | null
   readonly sessionTab: SessionTab
-  readonly activeWorkspaceId: string | null
   readonly workspaces: readonly WorkspaceSummary[]
   readonly onSelectAgent: (agentId: string | null) => void
   readonly onSwitchTask: (projectId: string, taskId: string) => void
@@ -598,7 +595,6 @@ function SessionOverview({
   const agentWorkspace = activeAgent.workspace_id === null
     ? workspaces.find((workspace) => workspace.is_default) ?? null
     : workspaces.find((workspace) => workspace.workspace_id === activeAgent.workspace_id) ?? null
-  const opensActiveWorkspace = agentWorkspace?.workspace_id === activeWorkspaceId
 
   return (
     <section className="session-overview">
@@ -641,23 +637,13 @@ function SessionOverview({
             </Tooltip>
           </div>
         </div>
-        <div className="session-overview__actions">
-          {detailsVisible && (
-            <div className="session-overview__facts">
-              <span>{agents.length} Agent{agents.length === 1 ? '' : 's'}</span>
-              <span>{detail.session.active_run_count} active Run{detail.session.active_run_count === 1 ? '' : 's'}</span>
-              <span title={agentWorkspace?.paths.join('\n')}>Workspace: {agentWorkspace?.name ?? 'Unavailable'}</span>
-            </div>
-          )}
-          <Button
-            leftSection={<FolderTree size={14} />}
-            onClick={() => onOpenProject(agentWorkspace?.workspace_id ?? null)}
-            title={opensActiveWorkspace ? 'Open Workspace files' : 'Use this Workspace for new work and open its files'}
-            variant="subtle"
-          >
-            {opensActiveWorkspace ? 'Files' : 'Use & open files'}
-          </Button>
-        </div>
+        {detailsVisible && (
+          <div className="session-overview__facts">
+            <span>{agents.length} Agent{agents.length === 1 ? '' : 's'}</span>
+            <span>{detail.session.active_run_count} active Run{detail.session.active_run_count === 1 ? '' : 's'}</span>
+            <span title={agentWorkspace?.paths.join('\n')}>Workspace: {agentWorkspace?.name ?? 'Unavailable'}</span>
+          </div>
+        )}
       </header>
       <SessionTabBar activeTab={sessionTab} onChange={onChangeTab} />
       <div
