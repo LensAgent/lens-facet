@@ -7,7 +7,7 @@ import { ArrowUp, ChevronDown, Plus, ShieldCheck } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useStore } from 'zustand'
 import { getDraft, NEW_SESSION_DRAFT_KEY, setDraft } from './draft-store.js'
-import { shouldSubmitOnEnter, usePreferences } from './local-preferences.js'
+import { getPreferences, setPreferences, shouldSubmitOnEnter, usePreferences } from './local-preferences.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { slashMenuBlocksSubmit, useSlashCommand, type SlashCategoryConfig, type SlashTopCommandConfig } from './slash-command.js'
 import { SlashMenu } from './SlashMenu.js'
@@ -80,8 +80,18 @@ export function SessionComposer({
     setMessageState(value)
     setDraft(NEW_SESSION_DRAFT_KEY, value)
   }
-  const [selectedModel, setSelectedModel] = useState<string | null>(null)
-  const [selectedEffort, setSelectedEffort] = useState<string | null>(null)
+  // Seeded from and written back to local preferences, so a chosen model carries to the next Task
+  // instead of resetting to the Project default after every send.
+  const [selectedModel, setSelectedModelState] = useState<string | null>(() => getPreferences().modelReference)
+  const [selectedEffort, setSelectedEffortState] = useState<string | null>(() => getPreferences().modelReasoningEffort)
+  const setSelectedModel = (value: string | null): void => {
+    setSelectedModelState(value)
+    setPreferences({ modelReference: value })
+  }
+  const setSelectedEffort = (value: string | null): void => {
+    setSelectedEffortState(value)
+    setPreferences({ modelReasoningEffort: value })
+  }
   const [selectedPolicyPreset, setSelectedPolicyPreset] = useState<string | null>(null)
   const { enterBehavior } = usePreferences()
 
@@ -199,8 +209,6 @@ export function SessionComposer({
     },
     onSuccess: (result) => {
       setMessage('')
-      setSelectedModel(null)
-      setSelectedEffort(null)
       setSelectedPolicyPreset(null)
       void queryClient.invalidateQueries()
       onSessionSelected(result.projectId, result.taskId, result.sessionId)

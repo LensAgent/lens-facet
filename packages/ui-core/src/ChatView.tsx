@@ -6,6 +6,7 @@ import {
   type BatchReadResponse,
   type CallSummary,
   type CompactionResponse,
+  type ConfigOptions,
   type ContextItemSummary,
   type EnqueueMessageResponse,
   type MessageDocument,
@@ -15,9 +16,9 @@ import {
   type StepOutputSnapshot
 } from '@lens/contracts-types'
 import { connectionStore, queryKeys, streamBufferStore, type StreamBufferSnapshot } from '@lens/domain'
-import { ActionIcon, Badge, Button, Code, Loader, Textarea, Tooltip } from '@mantine/core'
+import { ActionIcon, Badge, Button, Code, Loader, Menu, Textarea, Tooltip, UnstyledButton } from '@mantine/core'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowUp, Ban, Check, CircleAlert, RotateCcw, Wrench, X } from 'lucide-react'
+import { ArrowUp, Ban, Check, ChevronDown, CircleAlert, RotateCcw, Wrench, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type UIEvent } from 'react'
 import { useStore } from 'zustand'
 import { batchMessageIds, CHAT_CONTEXT_PAGE_SIZE, orderContextPagesAscending } from './chat-history.js'
@@ -97,6 +98,29 @@ export function ChatView({
     queryFn: async ({ signal }) => client.request<AgentDetail>({ route: requireRoute('AG-01'), path: { agent_id: agentId }, signal }),
     enabled: synced,
     meta: { readRoute: `/api/v1/agents/${agentId}` }
+  })
+
+  const agentDetail = agentQuery.data?.data ?? null
+  const configOptionsQuery = useQuery({
+    queryKey: queryKeys.route(identity, 'CORE-15', {}, {}),
+    queryFn: async ({ signal }) => client.request<ConfigOptions>({ route: requireRoute('CORE-15'), signal }),
+    enabled: synced,
+    meta: { readRoute: '/api/v1/config/options' }
+  })
+  const models = configOptionsQuery.data?.data.models ?? []
+  const agentModel = agentDetail?.agent.model_reference ?? null
+  const agentEffort = agentDetail?.agent.model_reasoning_effort ?? null
+  const efforts = models.find((option) => option.model_reference === agentModel)?.allowed_reasoning_efforts ?? []
+  const changeModel = useMutation({
+    mutationFn: async (patch: { readonly model_reference?: string; readonly model_reasoning_effort?: string }) => {
+      if (agentDetail === null) throw new Error('The Agent is not loaded.')
+      return client.request({
+        route: requireRoute('CORE-25'),
+        path: { agent_id: agentId },
+        body: { ...patch, expected_revision: Number(agentDetail.agent.revision) }
+      })
+    },
+    onSuccess: () => { void queryClient.invalidateQueries() }
   })
 
   const activeRun = agentQuery.data?.data.active_run ?? null
@@ -396,7 +420,15 @@ export function ChatView({
       </div>
 
       {loadError !== null && <ErrorDetail error={loadError} />}
-      {runDetailQuery.data !== undefined && runDetailQuery.data.data.error !== null && <div className="run-error"><CircleAlert size={14} /><span>{runDetailQuery.data.data.error.message}</span></div>}
+      {/* Only worth a banner when the message says more than the code already shown above it. */}
+      {runDetailQuery.data?.data.error != null
+        && runDetailQuery.data.data.error.message !== runDetailQuery.data.data.error.code
+        && (
+          <div className="run-error">
+            <CircleAlert size={14} />
+            <span>{runDetailQuery.data.data.error.message}</span>
+          </div>
+        )}
       {send.error !== null && <ErrorDetail error={normalizeError(send.error)} />}
       {compact.error !== null && <ErrorDetail error={normalizeError(compact.error)} />}
       {runAction.error !== null && <ErrorDetail error={normalizeError(runAction.error)} />}
@@ -445,12 +477,56 @@ export function ChatView({
               }
             }}
           />
-          <Tooltip label="Send message">
-            <ActionIcon aria-label="Send message" disabled={disabled} loading={send.isPending} onClick={() => send.mutate()}>
-              <ArrowUp size={18} />
-            </ActionIcon>
-          </Tooltip>
+          <div className="composer__bar">
+            <Menu position="top-start" withinPortal>
+              <Menu.Target>
+                <UnstyledButton
+                  aria-label="Model for this Agent"
+                  className="composer__chip"
+                  disabled={changeModel.isPending || agentDetail === null}
+                >
+                  {agentModel ?? 'Agent model'}
+                  {agentEffort !== null && <span className="composer__effort">{agentEffort}</span>}
+                  <ChevronDown size={13} />
+                </UnstyledButton>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Label>Model for this Agent</Menu.Label>
+                {models.map((option) => (
+                  <Menu.Item
+                    key={option.model_reference}
+                    onClick={() => changeModel.mutate({ model_reference: option.model_reference })}
+                  >
+                    {option.model_reference}
+                  </Menu.Item>
+                ))}
+                {efforts.length > 0 && <Menu.Divider />}
+                {efforts.length > 0 && <Menu.Label>Reasoning effort</Menu.Label>}
+                {efforts.map((effort) => (
+                  <Menu.Item key={effort} onClick={() => changeModel.mutate({ model_reasoning_effort: effort })}>
+                    {effort}
+                  </Menu.Item>
+                ))}
+              </Menu.Dropdown>
+            </Menu>
+            <div className="composer__bar-end">
+              <Tooltip label="Send message">
+                <ActionIcon
+                  aria-label="Send message"
+                  className="composer__send"
+                  disabled={disabled}
+                  loading={send.isPending}
+                  onClick={() => send.mutate()}
+                  radius="xl"
+                  size="lg"
+                >
+                  <ArrowUp size={18} />
+                </ActionIcon>
+              </Tooltip>
+            </div>
+          </div>
         </div>
+        {changeModel.error !== null && <ErrorDetail error={normalizeError(changeModel.error)} />}
       </div>
     </div>
   )

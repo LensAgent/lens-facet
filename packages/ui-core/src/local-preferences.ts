@@ -12,6 +12,8 @@ export interface LocalPreferences {
   readonly workspaceBrowsePaths: Readonly<Record<string, string>>
   readonly capabilityLoadModes: Readonly<Record<string, 'eager' | 'deferred'>>
   readonly pinnedProjectIds: readonly string[]
+  readonly modelReference: string | null
+  readonly modelReasoningEffort: string | null
 }
 
 /**
@@ -30,6 +32,9 @@ export interface LocalPreferences {
  *   Project/Workspace pair. It never changes the server-owned Workspace paths.
  * - `pinnedProjectIds` orders the rail only. Projects have no server-side pin field, so this is
  *   deliberately client-local rather than a mirror of backend state.
+ * - `modelReference` and `modelReasoningEffort` are the composer's default for the *next* Task.
+ *   They are a client-side preference, not Agent state: an existing Agent's model lives on the
+ *   Agent and is changed through `AG-04`, so editing one never rewrites the other.
  */
 const DEFAULT_PREFERENCES: LocalPreferences = {
   appearance: 'system',
@@ -39,7 +44,9 @@ const DEFAULT_PREFERENCES: LocalPreferences = {
   activeWorkspaceByProject: {},
   workspaceBrowsePaths: {},
   capabilityLoadModes: {},
-  pinnedProjectIds: []
+  pinnedProjectIds: [],
+  modelReference: null,
+  modelReasoningEffort: null
 }
 
 const STORAGE_KEY = 'lens-facet.preferences.v1'
