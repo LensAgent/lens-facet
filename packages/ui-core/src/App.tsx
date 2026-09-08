@@ -16,6 +16,7 @@ import {
   Gauge,
   History,
   Inbox,
+  Info,
   LayoutDashboard,
   ListChecks,
   Plug,
@@ -44,8 +45,7 @@ import { OperationsHistory } from './OperationsHistory.js'
 import { OperationsResults } from './OperationsResults.js'
 import { OperationsRuntime } from './OperationsRuntime.js'
 import { OperationsTasks } from './OperationsTasks.js'
-import { usePreferences } from './local-preferences.js'
-import { setPreferences } from './local-preferences.js'
+import { setPreferences, usePreferences } from './local-preferences.js'
 import { navigation, surfaceGroup, useNavigation, type Surface } from '@lens/domain'
 import { SessionComposer } from './SessionComposer.js'
 import { useSessionAgents } from './session-agents.js'
@@ -566,6 +566,7 @@ function SessionOverview({
     meta: sessionId === null ? {} : { readRoute: `/api/v1/sessions/${sessionId}` }
   })
   const agentsQuery = useSessionAgents(client, sessionId)
+  const preferences = usePreferences()
 
   if (phase !== 'synced') return <div className="session-landing"><p>Waiting for a synchronized connection.</p></div>
   if (sessionId === null) {
@@ -587,6 +588,7 @@ function SessionOverview({
   if (sessionQuery.error || sessionQuery.data === undefined) return <div className="session-landing"><p>Could not load this Session.</p></div>
 
   const detail = sessionQuery.data.data
+  const detailsVisible = preferences.sessionDetailsVisible
   const taskTitle = taskQuery.data?.data.task.title ?? 'Task'
   const agents = agentsQuery.data?.data.items ?? [detail.root_agent]
   const rootAgent = detail.root_agent
@@ -612,22 +614,41 @@ function SessionOverview({
           <div className="session-overview__title-row">
             <div>
               <h1>{detail.session.title}</h1>
-              <p className="session-overview__subtitle">
-                {activeAgent.name} · {activeAgent.is_subagent ? 'Subagent' : 'Root Agent'}
-                <code title={detail.session.session_id}>{compact(detail.session.session_id, 22)}</code>
-              </p>
+              {/* Identifiers and counts answer "which object am I looking at", which is a question
+                  for diagnosis rather than for every glance at the conversation. */}
+              {detailsVisible && (
+                <p className="session-overview__subtitle" id="session-details">
+                  {activeAgent.name} · {activeAgent.is_subagent ? 'Subagent' : 'Root Agent'}
+                  <code title={detail.session.session_id}>{compact(detail.session.session_id, 22)}</code>
+                </p>
+              )}
             </div>
             <Badge color={detail.session.status === 'failed' ? 'red' : detail.session.status === 'running' ? 'green' : 'gray'} variant="light">
               {detail.session.status}
             </Badge>
+            <Tooltip label={detailsVisible ? 'Hide session details' : 'Show session details'}>
+              <ActionIcon
+                aria-controls="session-details"
+                aria-expanded={detailsVisible}
+                aria-label={detailsVisible ? 'Hide session details' : 'Show session details'}
+                className="session-overview__details-toggle"
+                onClick={() => setPreferences({ sessionDetailsVisible: !detailsVisible })}
+                size="sm"
+                variant="subtle"
+              >
+                <Info size={15} />
+              </ActionIcon>
+            </Tooltip>
           </div>
         </div>
         <div className="session-overview__actions">
-          <div className="session-overview__facts">
-            <span>{agents.length} Agent{agents.length === 1 ? '' : 's'}</span>
-            <span>{detail.session.active_run_count} active Run{detail.session.active_run_count === 1 ? '' : 's'}</span>
-            <span title={agentWorkspace?.paths.join('\n')}>Workspace: {agentWorkspace?.name ?? 'Unavailable'}</span>
-          </div>
+          {detailsVisible && (
+            <div className="session-overview__facts">
+              <span>{agents.length} Agent{agents.length === 1 ? '' : 's'}</span>
+              <span>{detail.session.active_run_count} active Run{detail.session.active_run_count === 1 ? '' : 's'}</span>
+              <span title={agentWorkspace?.paths.join('\n')}>Workspace: {agentWorkspace?.name ?? 'Unavailable'}</span>
+            </div>
+          )}
           <Button
             leftSection={<FolderTree size={14} />}
             onClick={() => onOpenProject(agentWorkspace?.workspace_id ?? null)}

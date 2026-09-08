@@ -5965,3 +5965,18 @@ body.is-resizing-panel-vertical * {
   display: inline-block;
   width: 13px;
 }
+
+
+/* ---- Session header details toggle ---------------------------------------------------------
+   The identifiers and counts are diagnostic, so they collapse by default. The control stays quiet
+   until hovered: it should read as an affordance, not as a fourth thing competing in the header. */
+
+.session-overview__details-toggle {
+  flex: 0 0 auto;
+  color: var(--color-ink-muted);
+}
+
+.session-overview__details-toggle:hover,
+.session-overview__details-toggle[aria-expanded='true'] {
+  color: var(--color-ink);
+}
