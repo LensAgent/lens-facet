@@ -12,6 +12,28 @@ import { ErrorDetail } from './RouteRunner.js'
 const CONFIG_QUERY_KEY = ['lens-settings', 'config']
 const CONFIG_OPTIONS_QUERY_KEY = ['lens-settings', 'config-options']
 const FORMATTING = { formattingOptions: { insertSpaces: true, tabSize: 2, eol: '\n' } } as const
+/**
+ * An environment variable name. Most credential formats carry a character no name may hold (`-`,
+ * `.`), so this alone rejects them.
+ */
+const ENV_VARIABLE_SHAPE = /^[A-Za-z_][A-Za-z0-9_]*$/u
+
+/**
+ * Prefixes of credential formats that are otherwise shaped like a name -- a GitHub token is
+ * `ghp_...`, which is a legal variable name. Shape cannot separate those from a real name, so the
+ * well-known ones are named here. This list is necessarily incomplete: it catches the formats worth
+ * catching, not every possible secret.
+ */
+const CREDENTIAL_PREFIXES = ['ghp_', 'gho_', 'ghs_', 'github_pat_', 'sk_', 'pk_', 'rk_', 'xoxb_', 'xoxp_', 'glpat_']
+
+/** True when the value is usable as the name of an environment variable. */
+export function isEnvVariableName(value: string): boolean {
+  const trimmed = value.trim()
+  if (!ENV_VARIABLE_SHAPE.test(trimmed)) return false
+  const lower = trimmed.toLowerCase()
+  return !CREDENTIAL_PREFIXES.some((prefix) => lower.startsWith(prefix))
+}
+
 const ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,127}$/u
 
 interface ParsedModel {
@@ -144,6 +166,14 @@ function ProviderEditor({
       const id = providerId.trim()
       if (!ID_PATTERN.test(id)) throw inputError('Provider ID must use lowercase letters, digits, dot, underscore, or hyphen.')
       if (envName.trim().length === 0) throw inputError('An environment variable name is required.')
+      // The field holds the *name* of an environment variable; the Server reads the credential from
+      // its own environment. Pasting the key itself is silently accepted by the config schema, and
+      // the Server then looks up a variable that cannot exist -- a failure that only shows up as
+      // MODEL_CREDENTIAL_MISSING on the first Run, with the key now sitting in the config file and
+      // readable through the config Route. Requiring a well-formed name rejects that at the source.
+      if (!isEnvVariableName(envName)) {
+        throw inputError('Enter the name of an environment variable, such as PORTKEY_API_KEY, not the key itself. Set the key under that name in the server\'s environment.')
+      }
       if (isNew && parseProviders(document.content ?? '').some((item) => item.providerId === id)) throw inputError(`Provider "${id}" already exists.`)
       const current = provider?.raw ?? {}
       const options = { ...provider?.options, apiKey: { env: envName.trim() } } as Record<string, unknown>
@@ -169,7 +199,11 @@ function ProviderEditor({
       <div className="settings-form-grid">
         <label><span>Provider ID</span><Input disabled={!isNew} value={providerId} placeholder="e.g. openai" onChange={(event) => setProviderId(event.target.value)} /></label>
         <label><span>Adapter</span><NativeSelect value={adapter} onChange={(event) => setAdapter(event.target.value)}><option value="@ai-sdk/openai">@ai-sdk/openai</option><option value="@ai-sdk/openai-compatible">@ai-sdk/openai-compatible</option><option value="@ai-sdk/anthropic">@ai-sdk/anthropic</option></NativeSelect></label>
-        <label><span>API key environment variable</span><Input value={envName} placeholder="OPENAI_API_KEY" onChange={(event) => setEnvName(event.target.value)} /></label>
+        <label>
+          <span>API key environment variable</span>
+          <Input value={envName} placeholder="OPENAI_API_KEY" onChange={(event) => setEnvName(event.target.value)} />
+          <small>The variable name the server reads the key from, not the key.</small>
+        </label>
         <label><span>Base URL <small>(optional)</small></span><Input value={baseUrl} placeholder="https://api.example.com/v1" onChange={(event) => setBaseUrl(event.target.value)} /></label>
       </div>
       <div className="action-row"><Button type="button" leftSection={<Save size={15} />} disabled={apply.isPending} onClick={() => apply.mutate()}>{apply.isPending ? 'Saving…' : isNew ? 'Add provider' : 'Save provider'}</Button></div>
