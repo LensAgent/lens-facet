@@ -117,6 +117,49 @@ describe('SyncController PairGate retries', () => {
 })
 
 describe('SyncController precise ownership invalidation', () => {
+  it('survives a change entry that omits fields, and refreshes the owning Agent Context', async () => {
+    // A single unusable entry used to throw inside the handler. The controller cannot resynchronize
+    // through a throw, so the whole workbench sat at "waiting for a synchronized connection" until
+    // the tab was reloaded -- one malformed entry disabled live updates entirely.
+    const invalidated: string[] = []
+    const subscription = deferred<SseHandlers>()
+    const events = vi.fn(async (signal: AbortSignal, handlers: SseHandlers): Promise<void> => {
+      subscription.resolve(handlers)
+      await untilAborted(signal)
+    })
+    const controller = controllerWith(events, (routes) => invalidated.push(...routes))
+
+    controller.start()
+    await flushMicrotasks()
+    const handlers = await subscription.promise
+    handlers.onOpen?.()
+    await handlers.onEvent(subscriptionReadyEvent())
+    await flushMicrotasks()
+
+    const partial = { entity_type: 'task', entity_id: 'task_1' } as unknown as ChangedEntityRef
+    await handlers.onEvent(entityChangedEvent(2, [partial]))
+    await vi.advanceTimersByTimeAsync(20)
+    expect(connectionStore.getState().phase, 'stream survives an unusable entry').toBe('synced')
+
+    // Identifiers are `<entity>_<uuid>`, so an owner is recognised by that prefix. The previous
+    // `agent:` test never matched a real id, so an owner never refreshed its Context.
+    invalidated.length = 0
+    const owned = {
+      entity_type: 'message',
+      entity_id: 'message_1',
+      owner_id: 'agent_1',
+      read_route: '/api/v1/messages/message_1',
+      revision: 1,
+      change: 'updated'
+    } as ChangedEntityRef
+    await handlers.onEvent(entityChangedEvent(3, [owned]))
+    await vi.advanceTimersByTimeAsync(20)
+    expect(invalidated).toContain('/api/v1/messages/message_1')
+    expect(invalidated).toContain('/api/v1/agents/agent_1/context')
+
+    controller.stop()
+  })
+
   it('derives Session snapshot, Run detail/timeline and Step output reads from ownership fields', async () => {
     const invalidated: string[] = []
     const subscription = deferred<SseHandlers>()

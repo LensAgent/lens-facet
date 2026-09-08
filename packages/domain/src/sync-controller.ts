@@ -240,8 +240,12 @@ export class SyncController {
     if (event.kind === 'runtime.notice') this.#checkNotice(event)
     if (event.kind === 'stream.delta') this.#streams.append(event)
     if (event.kind === 'entity.changed') {
+      // A change entry describes what to re-read. Anything missing from one entry costs that
+      // entry's refresh and nothing more: a single malformed entry must not take down the stream,
+      // because the controller cannot resynchronize without it and the whole workbench then sits at
+      // "waiting for a synchronized connection" until the tab is reloaded.
       for (const change of event.changes) {
-        this.#pendingRoutes.add(normalizeReadRoute(change.read_route))
+        if (typeof change.read_route === 'string') this.#pendingRoutes.add(normalizeReadRoute(change.read_route))
         const ownerContextRoute = agentContextRouteFromOwner(change.owner_id)
         if (ownerContextRoute !== null) this.#pendingRoutes.add(ownerContextRoute)
         for (const route of ownershipReadRoutes(change)) this.#pendingRoutes.add(route)
@@ -360,22 +364,28 @@ function normalizeReadRoute(route: string): string {
   return route
 }
 
-/** Adds the owning Agent Context because entity detail Routes do not prefix-match it. */
-function agentContextRouteFromOwner(ownerId: string | null): string | null {
-  if (ownerId === null || !ownerId.startsWith('agent:')) return null
+/**
+ * Adds the owning Agent Context because entity detail Routes do not prefix-match it.
+ *
+ * Identifiers are minted as `<entity>_<uuid>`, so the previous `agent:` test never matched and the
+ * Context was never refreshed from an owner. The parameter is typed non-optional but arrives absent
+ * when the Server omits it, which is why the guard checks for a string rather than for null.
+ */
+function agentContextRouteFromOwner(ownerId: string | null | undefined): string | null {
+  if (typeof ownerId !== 'string' || !ownerId.startsWith('agent_')) return null
   return `/api/v1/agents/${ownerId}/context`
 }
 
 /** Derives workbench reads that do not share a prefix with the published Route. */
 function ownershipReadRoutes(change: ChangedEntityRef): readonly string[] {
   const routes: string[] = []
-  if (change.session_id !== undefined) routes.push(`/api/v1/sessions/${change.session_id}/snapshot`)
+  if (typeof change.session_id === 'string') routes.push(`/api/v1/sessions/${change.session_id}/snapshot`)
   if (change.entity_type === 'run') {
     routes.push(`/api/v1/runs/${change.entity_id}`, `/api/v1/runs/${change.entity_id}/timeline`)
   }
   if (change.entity_type === 'step') {
     routes.push(`/api/v1/steps/${change.entity_id}/output`)
-    if (change.owner_id !== null) {
+    if (typeof change.owner_id === 'string') {
       routes.push(`/api/v1/runs/${change.owner_id}`, `/api/v1/runs/${change.owner_id}/timeline`)
     }
   }
