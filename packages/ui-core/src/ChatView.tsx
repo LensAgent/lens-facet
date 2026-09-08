@@ -532,6 +532,15 @@ export function ChatView({
   )
 }
 
+/**
+ * Reports a Run only while there is something to report.
+ *
+ * A finished Run that succeeded says nothing the transcript does not already show: its reply is on
+ * screen, and the bar then carried only a status word, a Run id and a Context revision -- two
+ * identifiers and a restatement. It is worth a row while the Run is active (progress, and Stop), or
+ * when it failed (the code, and Retry). The identifiers follow the Session header's details toggle,
+ * since they answer the same diagnostic question.
+ */
 function RunStatusBar({
   contextRevision,
   isPending,
@@ -545,24 +554,22 @@ function RunStatusBar({
   readonly onRetry: () => void
   readonly run: RunSummary | null
 }) {
-  if (run === null) {
-    return (
-      <div className="run-status-bar run-status-bar--idle">
-        <Badge color="gray" variant="light">Ready</Badge>
-      </div>
-    )
-  }
+  const detailsVisible = usePreferences().sessionDetailsVisible
+  if (run === null) return null
   const active = ACTIVE_RUN_STATUSES.includes(run.status)
-  const statusClass = `run-status--${run.status.toLowerCase()}`
+  const failed = run.status === 'FAILED'
+  const notable = active || failed || run.error_code !== null || run.tool_continuation_pending
+  if (!notable) return null
+
   return (
     <div className="run-status-bar">
       <div className="run-status-bar__identity">
-        <span className={`run-status ${statusClass}`} aria-hidden="true" />
+        <span className={`run-status run-status--${run.status.toLowerCase()}`} aria-hidden="true" />
         <strong>{run.status}</strong>
-        <Code title={run.run_id}>{compactId(run.run_id)}</Code>
+        {detailsVisible && <Code title={run.run_id}>{compactId(run.run_id)}</Code>}
       </div>
       <div className="run-status-bar__facts">
-        <span>Context {contextRevision === null ? '—' : contextRevision}</span>
+        {detailsVisible && <span>Context {contextRevision === null ? '—' : contextRevision}</span>}
         {run.tool_continuation_pending && <span>Tool continuation</span>}
         {run.error_code !== null && <span className="run-status-bar__error">{run.error_code}</span>}
       </div>
@@ -570,7 +577,7 @@ function RunStatusBar({
         {active && (
           <Button color="red" disabled={isPending} leftSection={<Ban size={14} />} onClick={onCancel} variant="subtle">Stop</Button>
         )}
-        {run.status === 'FAILED' && (
+        {failed && (
           <Button disabled={isPending} leftSection={<RotateCcw size={14} />} onClick={onRetry} variant="subtle">Retry</Button>
         )}
       </div>

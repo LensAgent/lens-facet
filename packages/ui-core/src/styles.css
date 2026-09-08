@@ -3202,12 +3202,6 @@ body.is-resizing-panel-vertical * {
   font-size: var(--text-xs);
 }
 
-.run-status-bar--idle {
-  color: var(--color-ink-muted);
-  background: transparent;
-  border-style: dashed;
-}
-
 .run-status-bar__identity,
 .run-status-bar__facts,
 .run-status-bar__actions {
@@ -3972,10 +3966,6 @@ body.is-resizing-panel-vertical * {
   border: 0;
   border-bottom: var(--rule-thin) solid var(--color-chat-border);
   border-radius: 0;
-}
-
-.run-status-bar--idle {
-  color: var(--color-ink-muted);
 }
 
 .composer-wrap--chat {
