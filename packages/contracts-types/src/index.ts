@@ -1,0 +1,741 @@
+export const CONTRACT_METADATA = Object.freeze({
+  source_repository: 'LensAgent/lens-core',
+  source_commit: '89899a63083700f84f5b6e3fba2dc1a496f09bc8',
+  generated_at: '2026-08-25T11:26:00Z',
+  contract_version: 'frontend-http-v1',
+  explicit_route_count: 117,
+  required_route_count: 1,
+  total_route_count: 118,
+  error_code_count: 107
+})
+
+export type Id = string
+export type Revision = number
+export type Digest = string
+export type Rfc3339Utc = string
+export type WireRecord = Readonly<Record<string, unknown>>
+
+export interface SuccessEnvelope<T> {
+  readonly data: T
+  readonly correlation_id: string
+}
+
+export interface ErrorEnvelope {
+  readonly error: {
+    readonly code: string
+    readonly message: string
+    readonly retryable: boolean
+    readonly details: Readonly<Record<string, unknown>>
+  }
+  readonly correlation_id: string
+}
+
+export interface Page<T> {
+  readonly items: readonly T[]
+  readonly next_cursor: string | null
+  readonly collection_revision: string
+}
+
+export interface ProjectSummary extends WireRecord {
+  readonly project_id: Id
+  readonly name: string
+  readonly archived_at: Rfc3339Utc | null
+  readonly created_at: Rfc3339Utc
+  readonly updated_at: Rfc3339Utc
+  readonly revision: Revision
+}
+
+export interface WorkspaceSummary extends WireRecord {
+  readonly workspace_id: Id
+  readonly project_id: Id
+  readonly name: string
+  readonly is_default: boolean
+  readonly paths: readonly string[]
+  readonly created_at: Rfc3339Utc
+  readonly updated_at: Rfc3339Utc
+  readonly revision: Revision
+}
+
+export interface ProjectDetail extends WireRecord {
+  readonly project: ProjectSummary
+  readonly task_count: number
+  readonly active_task_count: number
+  readonly session_count: number
+}
+
+export interface ProjectBrowseEntry extends WireRecord {
+  readonly name: string
+  readonly is_directory: boolean
+}
+
+export interface ProjectBrowseResult extends WireRecord {
+  readonly allowed_parent_dir: string
+  readonly relative_path: string
+  readonly entries: readonly ProjectBrowseEntry[]
+}
+
+export interface TaskSummary extends WireRecord {
+  readonly task_id: Id
+  readonly project_id: Id
+  readonly title: string
+  /**
+   * The Workspaces this Task touches, ascending. A Task has no Workspace of its own -- the binding
+   * is on its Agents -- and a Task may hold several Root Agents, so this is a set: empty until the
+   * Task has an Agent, and longer than one when its Agents span Workspaces. Supplied for the whole
+   * page in one request; do not resolve it per Task.
+   */
+  readonly workspace_ids: readonly Id[]
+  readonly revision: Revision
+  readonly archived_at: Rfc3339Utc | null
+  readonly purge_after: Rfc3339Utc | null
+  readonly created_at: Rfc3339Utc
+  readonly updated_at: Rfc3339Utc
+}
+
+/** Agent metadata is editable through CORE-25 while the Agent has no active Run. */
+export interface AgentSummary extends WireRecord {
+  readonly agent_id: Id
+  readonly project_id: Id
+  readonly task_id: Id
+  readonly session_id: Id
+  readonly aggregate_session_id: Id
+  readonly workspace_id: Id | null
+  readonly parent_agent_id: Id | null
+  readonly is_subagent: boolean
+  readonly subagent_list: readonly Id[]
+  readonly name: string
+  readonly model_reference: string
+  readonly model_reasoning_effort: string
+  readonly policy_preset: string
+  readonly revision: Revision
+}
+
+/** `AG-05` (`view=assigned`) item shape. See `frontend-api-requirements.md` §3.1. */
+export interface CapabilityAssignmentSummary extends WireRecord {
+  readonly agent_id: Id
+  readonly capability_id: Id
+  readonly definition_version: string
+  readonly definition_digest: Digest
+  readonly load_mode: 'eager' | 'deferred'
+  readonly assigned_by: string
+  readonly assigned_at: Rfc3339Utc
+}
+
+/** `AG-05` (`view=loaded`) item shape. See `frontend-api-requirements.md` §3.1. */
+export interface LoadedCapabilitySummary extends WireRecord {
+  readonly agent_id: Id
+  readonly capability_id: Id
+  readonly definition_digest: Digest
+  readonly loaded_by: 'eager' | 'capability_search' | 'user' | 'parent_copy'
+  readonly loaded_at: Rfc3339Utc
+  readonly revision: Revision
+}
+
+/** `TASK-03` response. See `docs/architecture/frontend-api-requirements.md` §5.2. */
+export interface TaskDetail extends WireRecord {
+  readonly task: TaskSummary
+  readonly root_agent_count: number
+  readonly total_agent_count: number
+  readonly active_run_count: number
+}
+
+export type RunStatus = 'READY' | 'RUNNING' | 'WAITING' | 'COMPLETED' | 'FAILED' | 'CANCELLED' | 'INTERRUPTED'
+
+/** Non-terminal `RunStatus` values, per `frontend-api-requirements.md` §3.2 `RunStatus`. */
+export const ACTIVE_RUN_STATUSES: readonly RunStatus[] = ['READY', 'RUNNING', 'WAITING']
+
+export interface RunSummary extends WireRecord {
+  readonly run_id: Id
+  readonly session_id: Id
+  readonly agent_session_id: Id
+  readonly retry_of_run_id: Id | null
+  readonly initial_step_pending: boolean
+  readonly tool_continuation_pending: boolean
+  readonly state: 'READY' | 'RUNNING' | 'WAITING' | 'TERMINAL'
+  readonly outcome: 'success' | 'failed' | 'cancelled' | 'interrupted' | null
+  readonly status: RunStatus
+  readonly created_at: Rfc3339Utc
+  readonly started_at: Rfc3339Utc | null
+  readonly ended_at: Rfc3339Utc | null
+  readonly error_code: string | null
+  readonly revision: Revision
+}
+
+export interface TokenEstimateDocument extends WireRecord {
+  readonly value: number | null
+  readonly expected_value: number | null
+  readonly safe_value: number | null
+  readonly confidence: 'verified' | 'estimated' | 'unknown'
+  readonly estimator_id: string
+  readonly estimator_version: string
+  readonly input_digest: Digest
+}
+
+export interface AgentSessionRuntimeSummary extends WireRecord {
+  readonly session_id: Id
+  readonly agent_session_id: Id
+  readonly agent_id: Id
+  readonly context_revision: Revision
+  readonly context_high_water: number
+  readonly pending_seq_high_water: number
+  readonly pending_revision: Revision
+  readonly work_context_revision: Revision | null
+  readonly work_context_digest: Digest | null
+  readonly request_context_frame_digest: Digest | null
+  readonly token_estimate: TokenEstimateDocument | null
+}
+
+/** `AG-01` response. See `frontend-api-requirements.md` §3.4. */
+export interface AgentDetail extends WireRecord {
+  readonly agent: AgentSummary
+  readonly session: AgentSessionRuntimeSummary
+  readonly active_run: RunSummary | null
+}
+
+export interface SessionSummary extends WireRecord {
+  readonly session_id: Id
+  readonly project_id: Id
+  readonly task_id: Id
+  readonly title: string
+  readonly root_agent_id: Id
+  readonly status: 'ready' | 'running' | 'waiting' | 'completed' | 'failed' | 'archived'
+  readonly active_run_count: number
+  readonly archived_at: Rfc3339Utc | null
+  readonly created_at: Rfc3339Utc
+  readonly updated_at: Rfc3339Utc
+  readonly revision: Revision
+}
+
+export interface SessionDetail extends WireRecord {
+  readonly session: SessionSummary
+  readonly root_agent: AgentSummary
+  readonly runtime: AgentSessionRuntimeSummary
+  readonly active_run: RunSummary | null
+  readonly state_revision: string
+}
+
+export interface SessionTimelineEntry extends MessageDocument {
+  readonly agent_name: string
+  readonly parent_agent_id: Id | null
+}
+
+export interface PendingMessageSummary extends WireRecord {
+  readonly pending_message_id: Id
+  readonly session_id: Id
+  readonly message_id: Id
+  readonly pending_seq: number
+  readonly created_at: Rfc3339Utc
+  readonly revision: Revision
+}
+
+export interface StepRuntimeSummary extends WireRecord {
+  readonly step_id: Id
+  readonly run_id: Id
+  readonly step_ordinal: number
+  readonly state: 'RUNNING' | 'WAITING' | 'TERMINAL'
+  readonly outcome: 'success' | 'failed' | 'cancelled' | 'interrupted' | null
+  readonly status: 'MODEL_STREAMING' | 'WAITING_CALLS' | 'COMPLETED' | 'FAILED' | 'CANCELLED' | 'INTERRUPTED'
+  readonly stream_closed: boolean
+  readonly reactive_compaction_attempted: boolean
+  readonly assistant_message_id: Id | null
+  readonly created_at: Rfc3339Utc
+  readonly ended_at: Rfc3339Utc | null
+  readonly error_code: string | null
+  readonly revision: Revision
+}
+
+export interface PartitionRuntimeSummary extends WireRecord {
+  readonly partition_id: Id
+  readonly step_id: Id
+  readonly attempt_id: Id
+  readonly partition_ordinal: number
+  readonly kind: 'parallel' | 'serial'
+  readonly is_closed: boolean
+  readonly started_at: Rfc3339Utc | null
+  readonly completed_at: Rfc3339Utc | null
+}
+
+export interface AttentionItem extends WireRecord {
+  readonly code: string
+  readonly entity_type: string
+  readonly entity_id: Id
+}
+
+export interface SessionSnapshot extends WireRecord {
+  readonly state_revision: string
+  readonly session: SessionSummary
+  readonly agents: readonly AgentSummary[]
+  readonly agent_sessions: readonly AgentSessionRuntimeSummary[]
+  readonly pending_messages: readonly PendingMessageSummary[]
+  readonly runs: readonly RunSummary[]
+  readonly steps: readonly StepRuntimeSummary[]
+  readonly model_attempts: readonly WireRecord[]
+  readonly partitions: readonly PartitionRuntimeSummary[]
+  readonly calls: readonly CallSummary[]
+  readonly messages: readonly MessageDocument[]
+  readonly context_items: readonly ContextItemDetail[]
+  readonly attention: readonly AttentionItem[]
+}
+
+export interface SessionCreateResponse extends WireRecord {
+  readonly session: SessionSummary
+  readonly agent: AgentSummary
+  readonly assignment: WireRecord
+  readonly runtime_session: AgentSessionRuntimeSummary
+  readonly run: RunSummary | null
+}
+
+export interface SessionAgentCreateResponse extends WireRecord {
+  readonly agent: AgentSummary
+  readonly session: SessionDetail
+  readonly assignment: WireRecord
+  readonly run: RunSummary | null
+}
+
+/** `CORE-02` response. See `frontend-api-requirements.md` §9.1. */
+export interface RunDetail extends WireRecord {
+  readonly run: RunSummary
+  readonly agent_id: Id
+  readonly session: AgentSessionRuntimeSummary
+  readonly active_step_id: Id | null
+  readonly error: { readonly code: string; readonly message: string } | null
+  readonly state_revision: string
+}
+
+/** `CORE-04` response. See `frontend-api-requirements.md` §9.1. */
+export interface StepOutputSnapshot extends WireRecord {
+  readonly step_id: Id
+  readonly attempt_id: Id | null
+  readonly assistant_message_id: Id | null
+  readonly text: string
+  readonly thinking: string
+  readonly incomplete: boolean
+  readonly stream_closed: boolean
+  readonly last_persisted_stream_sequence: number | null
+  readonly attempt_revision: Revision
+  readonly step_revision: Revision
+  readonly source: 'assistant_message' | 'partial_attempt' | 'none'
+}
+
+/** `CTX-01` item shape. See `frontend-api-requirements.md` §3. */
+export interface ContextItemSummary extends WireRecord {
+  readonly context_item_id: Id
+  readonly session_id: Id
+  readonly ordinal: number
+  readonly kind: 'message' | 'result' | 'artifact' | 'compaction'
+  readonly source_id: Id
+  readonly turn_group_id: Id
+  readonly visible: boolean
+  readonly created_at: Rfc3339Utc
+  readonly revision: Revision
+}
+
+/** `CORE-01` response. See `frontend-api-requirements.md` §9.1. */
+export interface ContextItemDetail extends ContextItemSummary {
+  readonly source_route: string
+  readonly source_kind: ContextItemSummary['kind']
+  readonly editable: boolean
+  readonly locked: boolean
+}
+
+export type MessageStructuredData = Readonly<Record<string, unknown>> | null
+
+/** `MSG-01` / `CORE-06` batch item shape. See `frontend-api-requirements.md` §3. */
+export interface MessageDocument extends WireRecord {
+  readonly message_id: Id
+  readonly agent_id: Id
+  readonly role: 'system' | 'user' | 'assistant' | 'tool'
+  readonly origin: 'system' | 'user' | 'llm' | 'agent'
+  readonly origin_agent_id: Id | null
+  readonly body_text: string
+  readonly structured: MessageStructuredData
+  readonly created_at: Rfc3339Utc
+  readonly updated_at: Rfc3339Utc
+  readonly revision: Revision
+}
+
+/** `CORE-05..08` batch envelope. See `frontend-api-requirements.md` §9.2. */
+export interface BatchReadResponse<T> extends WireRecord {
+  readonly items: readonly T[]
+  readonly missing_ids: readonly Id[]
+  readonly state_revision: string
+  readonly generated_at: Rfc3339Utc
+}
+
+/** `AG-02` response. See `frontend-api-requirements.md` §5.3. */
+export interface EnqueueMessageResponse extends WireRecord {
+  readonly message_id: Id
+  readonly pending_seq: number
+  readonly run_id: Id
+}
+
+export interface PendingMessageMutationResponse extends WireRecord {
+  readonly pending_revision: Revision
+  readonly pending_message: PendingMessageSummary
+  readonly message: MessageDocument
+}
+
+export interface PendingMessageReorderResponse extends WireRecord {
+  readonly pending_revision: Revision
+  readonly items: readonly PendingMessageSummary[]
+}
+
+/** `CTX-13` response `context` field. See `harness-level3/02a-http-route-schemas.md` §10 `ContextRevisionResponse`. */
+export interface ContextRevisionResponse extends WireRecord {
+  readonly session_id: Id
+  readonly context_revision: Revision
+  readonly context_high_water: number
+}
+
+/**
+ * `CTX-13` (`POST /api/v1/agents/:agent_id/context/compact`) response.
+ * `model_attempt` is left opaque (`Readonly<Record<string, unknown>>`) — the frontend
+ * only needs to know whether one was created, not its full `ModelAttemptSummary` shape,
+ * which is not otherwise consumed anywhere in this codebase yet.
+ */
+export interface CompactionResponse extends WireRecord {
+  readonly changed: boolean
+  readonly operation_id: Id | null
+  readonly model_attempt: Readonly<Record<string, unknown>> | null
+  readonly context: ContextRevisionResponse
+}
+
+export interface SchemaIssue extends WireRecord {
+  readonly path: string
+  readonly code: string
+  readonly message: string
+}
+
+/** `CFG-01`/`CFG-03` response. See `frontend-api-requirements.md` §3.4. */
+export interface ConfigDocument extends WireRecord {
+  readonly content: string | null
+  readonly content_omitted: boolean
+  readonly file_size_bytes: string
+  readonly file_digest: Digest
+  readonly active_config_digest: Digest
+  readonly file_valid: boolean
+  readonly validation_errors: readonly SchemaIssue[]
+  readonly applied_hot: readonly string[]
+  readonly pending_restart: readonly string[]
+}
+
+/** `CAP-01` item shape. See `frontend-api-requirements.md` §3.1. */
+export interface CapabilityCatalogEntry extends WireRecord {
+  readonly capability_id: Id
+  readonly kind: 'skill' | 'lsp' | 'tool' | 'function' | 'mcp' | 'command'
+  readonly name: string
+  readonly short_description: string
+  readonly search_hints: readonly string[]
+  readonly load_mode: 'eager' | 'deferred'
+  readonly model_surfaces: readonly ('callable_schema' | 'prompt_instruction')[]
+  readonly definition_version: string
+  readonly definition_digest: Digest
+}
+
+export interface ConfigOptionModel extends WireRecord {
+  readonly model_reference: string
+  readonly allowed_reasoning_efforts: readonly string[]
+  readonly default_reasoning_effort: string
+  readonly harness_profile_id: string
+  readonly harness_profile_version: number
+  readonly context_window_tokens: number | null
+  readonly usage_reliable: boolean | null
+  readonly cache_supported: boolean | null
+}
+
+export interface ConfigOptionRole extends WireRecord {
+  readonly role: 'agent' | 'subagent' | 'compactor' | 'auto-review'
+  readonly default_model_reference: string
+  readonly default_reasoning_effort: string
+  readonly fallback_model_references: readonly string[]
+  readonly policy_preset: string | null
+}
+
+export interface ConfigOptionModelProfile extends WireRecord {
+  readonly id: string
+  readonly version: number
+  readonly allowed_reasoning_efforts: readonly string[]
+  readonly default_reasoning_effort: string
+  readonly reasoning_state_round_trip: string
+  readonly thinking_continuation: string
+  readonly structured_output: string
+  readonly cache_enabled_by_default: boolean
+}
+
+/** Verified against the current `lens-core` `CORE-15` response. */
+export interface PolicyPresetOption extends WireRecord {
+  readonly name: string
+  readonly values: Readonly<Record<string, string>>
+  readonly value_descriptions: Readonly<Record<string, string>>
+}
+
+/**
+ * `CORE-15` response. See `frontend-api-requirements.md` §3.1/§9.1.
+ */
+export interface ConfigOptions extends WireRecord {
+  readonly config_digest: Digest
+  readonly catalog_revision: string
+  readonly models: readonly ConfigOptionModel[]
+  readonly model_profiles: readonly ConfigOptionModelProfile[]
+  readonly roles: readonly ConfigOptionRole[]
+  readonly policy_presets: readonly PolicyPresetOption[]
+  readonly effect_scope_descriptions: Readonly<Record<string, string>>
+}
+
+export interface RuntimeSnapshot extends WireRecord {
+  readonly instance_epoch: Id
+  readonly state_revision: string
+  readonly metadata_revision: string
+  readonly config_digest: Digest
+  readonly pair_digest: Digest
+  readonly runtime_contract_digest: Digest
+  readonly generated_at: Rfc3339Utc
+}
+
+export type RuntimeEventPublication =
+  | {
+      readonly kind: 'stream.delta'
+      readonly project_id: Id
+      readonly task_id: Id
+      readonly session_id: Id
+      readonly agent_id: Id
+      readonly run_id: Id
+      readonly step_id: Id
+      readonly attempt_id: Id
+      readonly stream_sequence: number
+      readonly delta_type: 'text' | 'thinking' | 'tool' | 'progress'
+      readonly text?: string
+      readonly provider_call_id?: string
+      readonly occurred_at: Rfc3339Utc
+    }
+  | {
+      readonly kind: 'entity.changed'
+      readonly state_revision: string
+      readonly changes: readonly ChangedEntityRef[]
+      readonly occurred_at: Rfc3339Utc
+    }
+  | {
+      readonly kind: 'attention.required'
+      readonly code: string
+      readonly entity_type: string
+      readonly entity_id: Id
+      readonly project_id?: Id
+      readonly task_id?: Id
+      readonly session_id?: Id
+      readonly agent_id?: Id
+      readonly run_id?: Id
+      readonly step_id?: Id
+      readonly attempt_id?: Id
+      readonly occurred_at: Rfc3339Utc
+    }
+  | {
+      readonly kind: 'runtime.notice'
+      readonly code: string
+      readonly config_digest?: Digest
+      readonly pair_digest?: Digest
+      readonly runtime_contract_digest?: Digest
+      readonly details?: Readonly<Record<string, string | number | boolean | null>>
+      readonly occurred_at: Rfc3339Utc
+    }
+
+export interface RuntimeEventEnvelope {
+  readonly instance_epoch: Id
+  readonly subscription_id: Id
+  readonly sequence: number
+  readonly state_revision: string
+  readonly metadata_revision: string
+}
+
+export type RuntimeEvent = RuntimeEventPublication & RuntimeEventEnvelope
+
+export interface ChangedEntityRef {
+  readonly entity_type:
+    | 'project'
+    | 'workspace'
+    | 'task'
+    | 'agent'
+    | 'session'
+    | 'pending_message'
+    | 'run'
+    | 'step'
+    | 'model_attempt'
+    | 'partition'
+    | 'call'
+    | 'message'
+    | 'context_item'
+    | 'context_override'
+    | 'result'
+    | 'artifact'
+    | 'capability_assignment'
+    | 'loaded_capability'
+  readonly entity_id: Id
+  readonly owner_id: Id | null
+  readonly read_route: string
+  readonly revision: Revision | null
+  readonly change: 'created' | 'updated' | 'deleted'
+  readonly project_id?: Id
+  readonly task_id?: Id
+  readonly session_id?: Id
+  readonly agent_id?: Id
+}
+
+/**
+ * `CALL-01/03` Call summary — canonical `state` is `'WAITING' | 'QUEUED' | 'RUNNING' |
+ * 'TERMINAL'`; `legacy_state` is a compatibility projection, not to be used to derive
+ * lifecycle in new code. See `harness-level3/02a-http-route-schemas.md` §CallSummary.
+ */
+export interface CallSummary extends WireRecord {
+  readonly call_id: Id
+  readonly source: 'llm' | 'user'
+  readonly workspace_id: Id | null
+  readonly step_id: Id | null
+  readonly attempt_id: Id | null
+  readonly requested_capability: string
+  readonly capability_id: Id | null
+  readonly policy_value: 'read_only' | 'project_write' | 'external' | 'ask' | 'auto_approve' | null
+  readonly effect_scope: 'read_only' | 'project_write' | 'external' | 'full' | null
+  readonly parent_call_id: Id | null
+  readonly state: 'WAITING' | 'QUEUED' | 'RUNNING' | 'TERMINAL'
+  readonly wait_reason: 'user_input' | 'policy_review' | null
+  readonly legacy_state: 'WAITING_REVIEW' | 'WAITING_USER' | 'QUEUED' | 'EXECUTING' | 'COMPLETED' | 'YIELDED'
+  readonly outcome: 'success' | 'failed' | 'cancelled' | 'interrupted' | null
+  readonly outcome_unknown: boolean
+  readonly error_code: string | null
+  readonly revision: Revision
+}
+
+/** `CALL-03` response. */
+export interface CallDetail extends WireRecord {
+  readonly summary: CallSummary
+  readonly arguments: Readonly<Record<string, unknown>> | null
+  readonly result_id: Id | null
+  readonly agent_id: Id | null
+}
+
+/** `RES-01` response. */
+export interface ResultDocument extends WireRecord {
+  readonly result_id: Id
+  readonly call_id: Id
+  readonly outcome: 'success' | 'failed' | 'cancelled' | 'interrupted'
+  readonly text: string | null
+  readonly structured: Readonly<Record<string, unknown>> | readonly unknown[] | null
+  readonly artifact_ids: readonly Id[]
+  readonly truncated: boolean
+  readonly created_at: Rfc3339Utc
+}
+
+export interface ArtifactMetadata extends WireRecord {
+  readonly artifact_id: Id
+  readonly producer_call_id: Id | null
+  readonly project_id: Id | null
+  readonly task_id: Id | null
+  readonly session_id: Id | null
+  readonly agent_id: Id | null
+  readonly sha256: Digest
+  readonly byte_length: number
+  readonly media_type: string
+  readonly created_at: Rfc3339Utc
+}
+
+export interface RuntimeRecordWindow<T> extends WireRecord {
+  readonly items: readonly T[]
+  readonly next_sequence: number | null
+  readonly has_more: boolean
+}
+
+export interface TraceRecord extends WireRecord {
+  readonly sequence: number
+  readonly trace_id: string
+  readonly span_id: string
+  readonly component: 'http'
+  readonly method: string
+  readonly route: string
+  readonly status: number
+  readonly started_at: Rfc3339Utc
+  readonly ended_at: Rfc3339Utc
+  readonly duration_ms: number
+  readonly error_code: string | null
+}
+
+export interface RuntimeDiagnostics extends WireRecord {
+  readonly instance_epoch: Id
+  readonly state_revision: string
+  readonly metadata_revision: string
+  readonly config_digest: Digest
+  readonly pair_digest: Digest
+  readonly runtime_contract_digest: Digest
+  readonly readiness: {
+    readonly status: 'ready' | 'blocked'
+    readonly blocker_code: string | null
+  }
+  readonly pending_restart: readonly string[]
+  readonly access_contract: Readonly<Record<string, unknown>>
+}
+
+export interface RuntimeOperations extends WireRecord {
+  readonly scheduler: Readonly<Record<string, unknown>>
+  readonly recovery: Readonly<Record<string, unknown>>
+  readonly active_attempt_ids: readonly Id[]
+  readonly active_call_ids: readonly Id[]
+  readonly unconfirmed_attempt_ids: readonly Id[]
+  readonly unconfirmed_call_ids: readonly Id[]
+  readonly maintenance: Readonly<Record<string, unknown>>
+}
+
+export interface RuntimeStorageStats extends WireRecord {
+  readonly database: {
+    readonly size_bytes: string
+    readonly entity_counts: Readonly<Record<string, string>>
+  }
+  readonly artifacts: {
+    readonly file_count: string
+    readonly referenced_count: string
+    readonly pending_count: string
+    readonly bytes: string
+  }
+  readonly retention: {
+    readonly purge_mode: string
+    readonly purge_archived_after_days: number | null
+  }
+}
+
+export type OpenApiDocument = Readonly<Record<string, unknown>>
+
+export const ERROR_CODES = [
+  'CLIENT_ID_REQUIRED', 'CLIENT_ID_INVALID', 'CLIENT_UNVERIFIED', 'PAIR_FILE_INVALID',
+  'PAIR_FILE_CAPACITY', 'REQUEST_TOO_LARGE', 'ROUTE_NOT_FOUND', 'METHOD_NOT_ALLOWED',
+  'RESERVED_FIELD_FORBIDDEN', 'SCHEMA_INVALID', 'CONFIG_INVALID', 'CONFIG_CONFLICT',
+  'ADAPTER_INCOMPATIBLE', 'CAPABILITY_DEFINITION_INVALID', 'CAPABILITY_CONFLICT',
+  'CAPABILITY_UNAVAILABLE', 'CAPABILITY_NOT_ASSIGNED', 'CAPABILITY_NOT_LOADED',
+  'PROJECT_NOT_FOUND', 'PROJECT_ARCHIVED', 'PROJECT_NOT_ARCHIVABLE',
+  'PROJECT_REGISTRY_INVALID', 'PROJECT_REGISTRY_CAPACITY', 'PROJECT_NAME_INVALID',
+  'WORKSPACE_NOT_FOUND', 'WORKSPACE_NAME_INVALID', 'WORKSPACE_PATH_INVALID',
+  'WORKSPACE_BUSY', 'WORKSPACE_NOT_DELETABLE',
+  'SESSION_NOT_FOUND', 'SESSION_ARCHIVED', 'SESSION_NOT_ARCHIVABLE',
+  'SLASH_COMMAND_NOT_FOUND',
+  'TASK_NOT_FOUND', 'AGENT_NOT_FOUND', 'RUN_NOT_FOUND', 'STEP_NOT_FOUND',
+  'MODEL_ATTEMPT_NOT_FOUND', 'MESSAGE_NOT_FOUND', 'PENDING_MESSAGE_NOT_FOUND',
+  'PENDING_MESSAGE_SET_CONFLICT',
+  'CONTEXT_ITEM_NOT_FOUND', 'AGENT_PARENT_INVALID', 'AGENT_BUSY', 'RUN_TERMINAL',
+  'RUN_NOT_RETRYABLE', 'REVISION_CONFLICT', 'TASK_ARCHIVED', 'TASK_NOT_ARCHIVABLE',
+  'PURGE_REFERENCE_CONFLICT', 'PAGE_CURSOR_INVALID', 'PAGE_REVISION_CONFLICT',
+  'SNAPSHOT_TOO_LARGE', 'STARTUP_PENDING', 'CONTEXT_LOCKED', 'CONTEXT_ORDER_INVALID',
+  'CONTEXT_GROUP_INVALID', 'CONTEXT_BUILD_FAILED', 'CONTEXT_OVERRIDE_CONFLICT',
+  'CONTEXT_OVERRIDE_OVERLAP', 'CONTEXT_OVERRIDE_NOT_FOUND', 'FORK_SOURCE_CHANGED',
+  'SUBAGENT_TARGET_INVALID', 'SUBAGENT_INPUT_REQUIRED', 'MESSAGE_REQUEST_KEY_REQUIRED',
+  'MESSAGE_REQUEST_KEY_CONFLICT', 'IDEMPOTENCY_KEY_INVALID', 'CALL_NOT_FOUND',
+  'CALL_STATE_CONFLICT', 'CALL_ARGUMENTS_INVALID', 'CALL_WAITING_USER', 'USER_INPUT_INVALID',
+  'POLICY_PRESET_MISSING', 'POLICY_REQUIRES_DIRECT_CALL', 'DIRECT_REQUEST_KEY_REQUIRED', 'DIRECT_REQUEST_KEY_CONFLICT',
+  'PARTITION_CONFLICT', 'MODEL_STREAM_FAILED', 'MODEL_ATTEMPT_CONFLICT',
+  'MODEL_CONTEXT_LIMIT', 'MODEL_MEDIA_TOO_LARGE', 'MODEL_TOOL_BLOCK_INVALID',
+  'COMPACTION_FAILED', 'CALL_TIMEOUT', 'WORKER_START_FAILED', 'WORKER_EXIT_NONZERO',
+  'WORKER_TIMEOUT', 'WORKER_CANCELLED', 'LSP_SERVER_UNAVAILABLE', 'LSP_PROTOCOL_ERROR',
+  'RESULT_NORMALIZATION_FAILED', 'RESULT_TOO_LARGE',
+  'MCP_SERVER_UNAVAILABLE', 'MCP_PROTOCOL_ERROR', 'MCP_TOOL_EXECUTION_FAILED',
+  'EXECUTOR_UNAVAILABLE', 'EXECUTOR_UNVERIFIED',
+  'ARTIFACT_NOT_FOUND', 'RESULT_NOT_FOUND', 'RANGE_NOT_SATISFIABLE', 'OUTCOME_UNKNOWN',
+  'STORE_BUSY', 'STORE_UNAVAILABLE', 'STORE_CONSTRAINT_FAILED', 'MIGRATION_FAILED',
+  'RECOVERY_INCOMPLETE', 'INTERNAL_ERROR'
+] as const
+
+export type ErrorCode = (typeof ERROR_CODES)[number]

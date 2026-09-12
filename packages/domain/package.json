@@ -1,0 +1,12 @@
+{
+  "name": "@lens/domain",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@lens/api-client": "workspace:*",
+    "@lens/contracts-types": "workspace:*",
+    "zustand": "^5.0.0"
+  }
+}

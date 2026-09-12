@@ -1,0 +1,63 @@
+import { LensApiClient, createBrowserFingerprint, createBrowserIdentity } from '@lens/api-client'
+import { connectionStore, SyncController } from '@lens/domain'
+import { App } from '@lens/ui-core'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { startLocationSync } from './location.js'
+import './styles.css'
+
+// Bumped by hand when a change needs to be confirmed as loaded in a browser.
+const BUILD_MARKER = 'phaseB-c-2026-09-05'
+
+async function main(): Promise<void> {
+  const fingerprint = await createBrowserFingerprint()
+  const identity = await createBrowserIdentity(fingerprint)
+  const client = new LensApiClient({ identity })
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false, refetchOnWindowFocus: false, staleTime: 2_000 },
+      mutations: { retry: false }
+    }
+  })
+  client.subscribeLogs((entry) => connectionStore.getState().recordRequest(entry))
+  const sync = new SyncController(client, {
+    invalidate: (readRoutes) => {
+      void queryClient.invalidateQueries({
+        predicate: (query) => {
+          const readRoute = query.meta?.readRoute
+          return typeof readRoute === 'string' && readRoutes.some((route) => sameReadRoute(route, readRoute))
+        }
+      })
+    }
+  })
+  // URL mirroring starts before the first render so a deep link is already applied.
+  startLocationSync()
+  // Stamp the loaded build where it is readable without devtools. A browser tab holding an
+  // older module graph keeps talking to the Server indefinitely and is otherwise
+  // indistinguishable from a current one, which makes "am I looking at stale code?"
+  // unanswerable. No HTTP: api-client owns network access (webui-implementation.md).
+  document.documentElement.dataset.facetBuild = BUILD_MARKER
+  document.title = `Lens Facet · ${BUILD_MARKER}`
+  const root = document.getElementById('root')
+  if (root === null) throw new Error('Missing #root element.')
+  createRoot(root).render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <App
+          client={client}
+          sync={sync}
+        />
+      </QueryClientProvider>
+    </StrictMode>
+  )
+}
+
+function sameReadRoute(changed: string, cached: string): boolean {
+  const left = changed.split('?')[0]
+  const right = cached.split('?')[0]
+  if (left === right) return true
+  return left !== undefined && right !== undefined && (left.startsWith(`${right}/`) || right.startsWith(`${left}/`))
+}
+
+void main()

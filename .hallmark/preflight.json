@@ -1,0 +1,7 @@
+{
+  "scanned_at": "2026-08-13",
+  "signals": "empty implementation baseline",
+  "framework": "React 19 + Vite",
+  "motion": "motion-cut",
+  "spacing": "4px scale"
+}

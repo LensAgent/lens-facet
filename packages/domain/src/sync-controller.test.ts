@@ -1,0 +1,395 @@
+import { LensApiError, type ApiResponse, type LensApiClient, type RequestInput, type SseHandlers } from '@lens/api-client'
+import type { ChangedEntityRef, RuntimeEvent, RuntimeSnapshot, WireRecord } from '@lens/contracts-types'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { connectionStore, type ConnectionPhase } from './store.js'
+import { SyncController } from './sync-controller.js'
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  connectionStore.setState({
+    phase: 'disconnected',
+    detail: 'Not connected',
+    reconnectAttempt: 0,
+    nextRetryAt: null,
+    instanceEpoch: null,
+    subscriptionId: null,
+    sequence: null,
+    stateRevision: null,
+    metadataRevision: null,
+    configDigest: null,
+    pairDigest: null,
+    runtimeContractDigest: null,
+    snapshot: null,
+    lastError: null,
+    events: [],
+    attention: [],
+    requestLogs: []
+  })
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('SyncController PairGate retries', () => {
+  it('keeps PairGate visible until an authenticated subscription is ready', async () => {
+    const approvedSubscription = deferred<SseHandlers>()
+    let eventCalls = 0
+    const events = vi.fn(async (signal: AbortSignal, handlers: SseHandlers): Promise<void> => {
+      eventCalls += 1
+      if (eventCalls === 1) throw unverifiedError()
+      approvedSubscription.resolve(handlers)
+      await untilAborted(signal)
+    })
+    const controller = controllerWith(events)
+    const phases = recordPhases()
+
+    controller.start()
+    await flushMicrotasks()
+    expect(connectionStore.getState().phase).toBe('pair-gate')
+    expect(phases.values).toEqual(['health', 'ready', 'subscribing', 'pair-gate'])
+
+    await vi.advanceTimersByTimeAsync(500)
+    const handlers = await approvedSubscription.promise
+    expect(connectionStore.getState().phase).toBe('pair-gate')
+    expect(phases.values).toEqual(['health', 'ready', 'subscribing', 'pair-gate'])
+
+    handlers.onOpen?.()
+    await handlers.onEvent(subscriptionReadyEvent())
+    await flushMicrotasks()
+    expect(connectionStore.getState().phase).toBe('synced')
+    expect(connectionStore.getState().lastError).toBeNull()
+    expect(phases.values).toEqual(['health', 'ready', 'subscribing', 'pair-gate', 'snapshot', 'synced'])
+
+    phases.stop()
+    controller.stop()
+    await flushMicrotasks()
+  })
+
+  it('does not publish connection phases when Retry is used from PairGate', async () => {
+    const retrySubscription = deferred<void>()
+    let eventCalls = 0
+    const events = vi.fn(async (signal: AbortSignal): Promise<void> => {
+      eventCalls += 1
+      if (eventCalls === 1) throw unverifiedError()
+      retrySubscription.resolve()
+      await untilAborted(signal)
+    })
+    const controller = controllerWith(events)
+
+    controller.start()
+    await flushMicrotasks()
+    expect(connectionStore.getState().phase).toBe('pair-gate')
+    expect(connectionStore.getState().reconnectAttempt).toBe(1)
+
+    const phases = recordPhases()
+    controller.reconnect()
+    await retrySubscription.promise
+    expect(connectionStore.getState().phase).toBe('pair-gate')
+    expect(connectionStore.getState().reconnectAttempt).toBe(0)
+    expect(phases.values).toEqual([])
+
+    phases.stop()
+    controller.stop()
+    await flushMicrotasks()
+  })
+
+  it('leaves PairGate when an approval probe fails for another reason', async () => {
+    let eventCalls = 0
+    const events = vi.fn(async (): Promise<void> => {
+      eventCalls += 1
+      if (eventCalls === 1) throw unverifiedError()
+      throw new LensApiError({
+        code: 'CLIENT_TRANSPORT_ERROR',
+        message: 'The server is unavailable.',
+        retryable: true
+      })
+    })
+    const controller = controllerWith(events)
+
+    controller.start()
+    await flushMicrotasks()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(connectionStore.getState().phase).toBe('resyncing')
+
+    controller.stop()
+  })
+})
+
+describe('SyncController precise ownership invalidation', () => {
+  it('survives a change entry that omits fields, and refreshes the owning Agent Context', async () => {
+    // A single unusable entry used to throw inside the handler. The controller cannot resynchronize
+    // through a throw, so the whole workbench sat at "waiting for a synchronized connection" until
+    // the tab was reloaded -- one malformed entry disabled live updates entirely.
+    const invalidated: string[] = []
+    const subscription = deferred<SseHandlers>()
+    const events = vi.fn(async (signal: AbortSignal, handlers: SseHandlers): Promise<void> => {
+      subscription.resolve(handlers)
+      await untilAborted(signal)
+    })
+    const controller = controllerWith(events, (routes) => invalidated.push(...routes))
+
+    controller.start()
+    await flushMicrotasks()
+    const handlers = await subscription.promise
+    handlers.onOpen?.()
+    await handlers.onEvent(subscriptionReadyEvent())
+    await flushMicrotasks()
+
+    const partial = { entity_type: 'task', entity_id: 'task_1' } as unknown as ChangedEntityRef
+    await handlers.onEvent(entityChangedEvent(2, [partial]))
+    await vi.advanceTimersByTimeAsync(20)
+    expect(connectionStore.getState().phase, 'stream survives an unusable entry').toBe('synced')
+
+    // Identifiers are `<entity>_<uuid>`, so an owner is recognised by that prefix. The previous
+    // `agent:` test never matched a real id, so an owner never refreshed its Context.
+    invalidated.length = 0
+    const owned = {
+      entity_type: 'message',
+      entity_id: 'message_1',
+      owner_id: 'agent_1',
+      read_route: '/api/v1/messages/message_1',
+      revision: 1,
+      change: 'updated'
+    } as ChangedEntityRef
+    await handlers.onEvent(entityChangedEvent(3, [owned]))
+    await vi.advanceTimersByTimeAsync(20)
+    expect(invalidated).toContain('/api/v1/messages/message_1')
+    expect(invalidated).toContain('/api/v1/agents/agent_1/context')
+
+    controller.stop()
+  })
+
+  it('derives Session snapshot, Run detail/timeline and Step output reads from ownership fields', async () => {
+    const invalidated: string[] = []
+    const subscription = deferred<SseHandlers>()
+    const events = vi.fn(async (signal: AbortSignal, handlers: SseHandlers): Promise<void> => {
+      subscription.resolve(handlers)
+      await untilAborted(signal)
+    })
+    const controller = controllerWith(events, (routes) => invalidated.push(...routes))
+
+    controller.start()
+    await flushMicrotasks()
+    const handlers = await subscription.promise
+    handlers.onOpen?.()
+    await handlers.onEvent(subscriptionReadyEvent())
+    await flushMicrotasks()
+    expect(connectionStore.getState().phase).toBe('synced')
+
+    // Run change: store publishes read_route /api/v1/agents/:agent_id/runs with
+    // entity_id = Run id and session_id/agent_id ownership (lens-core@9bcbbfc).
+    await handlers.onEvent(entityChangedEvent(2, [runChange()]))
+    await vi.advanceTimersByTimeAsync(20)
+    expect(invalidated).toContain('/api/v1/agents/agent:1/runs')
+    expect(invalidated).not.toContain('/api/v1/agents/agent:1/context')
+    expect(invalidated).toContain('/api/v1/runs/run:1')
+    expect(invalidated).toContain('/api/v1/runs/run:1/timeline')
+    expect(invalidated).toContain('/api/v1/sessions/session:1/snapshot')
+
+    // Step change: read_route /api/v1/runs/:run_id/steps with entity_id = Step id,
+    // owner_id = Run id. Must invalidate the Step output and the owning Run reads.
+    invalidated.length = 0
+    await handlers.onEvent(entityChangedEvent(3, [stepChange()]))
+    await vi.advanceTimersByTimeAsync(20)
+    expect(invalidated).toContain('/api/v1/runs/run:1/steps')
+    expect(invalidated).toContain('/api/v1/steps/step:1/output')
+    expect(invalidated).toContain('/api/v1/runs/run:1')
+    expect(invalidated).toContain('/api/v1/runs/run:1/timeline')
+    expect(invalidated).toContain('/api/v1/sessions/session:1/snapshot')
+    expect(invalidated).not.toContain('/api/v1/agents/agent:1/context')
+
+    // Call change: no run/step derivation, but the Session snapshot still follows.
+    invalidated.length = 0
+    await handlers.onEvent(entityChangedEvent(4, [callChange()]))
+    await vi.advanceTimersByTimeAsync(20)
+    expect(invalidated).toContain('/api/v1/calls/call:1')
+    expect(invalidated).not.toContain('/api/v1/agents/agent:1/context')
+    expect(invalidated).toContain('/api/v1/sessions/session:1/snapshot')
+    expect(invalidated).not.toContain('/api/v1/runs/run:1/timeline')
+
+    // attention.required is diagnostics only — it must never drive invalidation.
+    invalidated.length = 0
+    await handlers.onEvent({
+      kind: 'attention.required',
+      code: 'call.waiting',
+      entity_type: 'call',
+      entity_id: 'call:1',
+      session_id: 'session:1',
+      agent_id: 'agent:1',
+      run_id: 'run:1',
+      occurred_at: '2026-08-24T00:00:00.000Z',
+      instance_epoch: 'epoch-1',
+      subscription_id: 'subscription-1',
+      sequence: 5,
+      state_revision: '5',
+      metadata_revision: '1'
+    })
+    await vi.advanceTimersByTimeAsync(20)
+    expect(invalidated).toEqual([])
+    expect(connectionStore.getState().attention).toHaveLength(1)
+
+    controller.stop()
+    await flushMicrotasks()
+  })
+})
+
+function controllerWith(
+  events: (signal: AbortSignal, handlers: SseHandlers) => Promise<void>,
+  invalidate: (readRoutes: readonly string[]) => void = () => undefined
+): SyncController {
+  const request = vi.fn((input: RequestInput): Promise<ApiResponse<unknown>> => {
+    if (input.route.id === 'H-01') return Promise.resolve(response({ instance_epoch: 'epoch-1' }))
+    if (input.route.id === 'H-02') return Promise.resolve(response(readyResponse()))
+    if (input.route.id === 'RT-01') return Promise.resolve(response(snapshotResponse()))
+    return Promise.reject(new Error(`Unexpected Route ${input.route.id}`))
+  })
+  const client = { request, events } as unknown as LensApiClient
+  return new SyncController(client, { invalidate })
+}
+
+function recordPhases(): { readonly values: ConnectionPhase[]; readonly stop: () => void } {
+  const values: ConnectionPhase[] = []
+  const stop = connectionStore.subscribe((state, previous) => {
+    if (state.phase !== previous.phase) values.push(state.phase)
+  })
+  return { values, stop }
+}
+
+function unverifiedError(): LensApiError {
+  return new LensApiError({
+    code: 'CLIENT_UNVERIFIED',
+    httpStatus: 403,
+    message: 'This client is not verified.',
+    retryable: true
+  })
+}
+
+function readyResponse(): WireRecord {
+  return {
+    state_revision: '1',
+    metadata_revision: '1',
+    config_digest: 'config-1',
+    pair_digest: 'pair-1',
+    runtime_contract_digest: 'contract-1'
+  }
+}
+
+function snapshotResponse(): RuntimeSnapshot {
+  return {
+    instance_epoch: 'epoch-1',
+    state_revision: '1',
+    metadata_revision: '1',
+    config_digest: 'config-1',
+    pair_digest: 'pair-1',
+    runtime_contract_digest: 'contract-1',
+    generated_at: '2026-08-24T00:00:00.000Z'
+  }
+}
+
+function subscriptionReadyEvent(): RuntimeEvent {
+  return {
+    kind: 'runtime.notice',
+    code: 'subscription.ready',
+    config_digest: 'config-1',
+    pair_digest: 'pair-1',
+    runtime_contract_digest: 'contract-1',
+    occurred_at: '2026-08-24T00:00:00.000Z',
+    instance_epoch: 'epoch-1',
+    subscription_id: 'subscription-1',
+    sequence: 1,
+    state_revision: '1',
+    metadata_revision: '1'
+  }
+}
+
+function response<T>(data: T): ApiResponse<T> {
+  return {
+    data,
+    correlationId: null,
+    status: 200,
+    durationMs: 1,
+    headers: {}
+  }
+}
+
+function deferred<T>(): {
+  readonly promise: Promise<T>
+  readonly resolve: (value: T) => void
+} {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((promiseResolve) => {
+    resolve = promiseResolve
+  })
+  return { promise, resolve }
+}
+
+async function flushMicrotasks(): Promise<void> {
+  for (let index = 0; index < 12; index += 1) await Promise.resolve()
+}
+
+async function untilAborted(signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return
+  await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve(), { once: true }))
+}
+
+/**
+ * Sequenced events must follow the sync protocol: `subscription.ready` above is
+ * sequence 1/state_revision '1', so these continue from 2/'2' with +1 steps.
+ * The change payloads mirror the verified lens-core@9bcbbfc ownership contract:
+ * A Run is owned by its Agent Session, a Step by its Run, and a Call by its
+ * Step. Each ref also carries the aggregate Session and Agent ownership ids.
+ */
+function entityChangedEvent(sequence: number, changes: readonly ChangedEntityRef[]): RuntimeEvent {
+  return {
+    kind: 'entity.changed',
+    state_revision: String(sequence),
+    changes,
+    occurred_at: '2026-08-24T00:00:00.000Z',
+    instance_epoch: 'epoch-1',
+    subscription_id: 'subscription-1',
+    sequence,
+    metadata_revision: '1'
+  }
+}
+
+function runChange(): ChangedEntityRef {
+  return {
+    entity_type: 'run',
+    entity_id: 'run:1',
+    owner_id: 'agent-session:1',
+    read_route: '/api/v1/agents/agent:1/runs',
+    revision: 2,
+    change: 'updated',
+    project_id: 'project:1',
+    task_id: 'task:1',
+    session_id: 'session:1',
+    agent_id: 'agent:1'
+  }
+}
+
+function stepChange(): ChangedEntityRef {
+  return {
+    entity_type: 'step',
+    entity_id: 'step:1',
+    owner_id: 'run:1',
+    read_route: '/api/v1/runs/run:1/steps',
+    revision: 1,
+    change: 'created',
+    session_id: 'session:1',
+    agent_id: 'agent:1'
+  }
+}
+
+function callChange(): ChangedEntityRef {
+  return {
+    entity_type: 'call',
+    entity_id: 'call:1',
+    owner_id: 'step:1',
+    read_route: '/api/v1/calls/call:1',
+    revision: 4,
+    change: 'updated',
+    session_id: 'session:1',
+    agent_id: 'agent:1'
+  }
+}

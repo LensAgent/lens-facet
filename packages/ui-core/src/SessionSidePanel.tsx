@@ -1,0 +1,310 @@
+import type { LensApiClient } from '@lens/api-client'
+import type { Page, SessionSnapshot, SessionTimelineEntry } from '@lens/contracts-types'
+import { connectionStore, queryKeys } from '@lens/domain'
+import { Badge, Button, Code, Input, NativeSelect, Tabs, Tooltip } from '@mantine/core'
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { Braces, CircleDot, History, ListTree, Users, Wrench } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { useStore } from 'zustand'
+import { AgentsPanel } from './AgentsPanel.js'
+import { CallTimelineItem, type CallActionRoute } from './ChatView.js'
+import { ContextPanel } from './ContextPanel.js'
+import { compactId, normalizeError, useOperationQuery, requireRoute } from './OperationsPrimitives.js'
+import type { SessionTab } from '@lens/domain'
+import { Disclosure, EmptyState, LoadingState } from './presentation.js'
+import { ErrorDetail } from './RouteRunner.js'
+
+// Re-exported from the navigation store so the tab set has one definition. The set is
+// fixed by webui-implementation.md at exactly these six; `timeline` was an extra that
+// the contract does not list and has been removed.
+export type { SessionTab } from '@lens/domain'
+
+const SESSION_TABS: ReadonlyArray<{ readonly id: SessionTab; readonly icon: LucideIcon; readonly label: string; readonly hint: string }> = [
+  { id: 'chat', icon: CircleDot, label: 'Chat', hint: 'Conversation' },
+  { id: 'trace', icon: ListTree, label: 'Trace', hint: 'Steps and calls' },
+  { id: 'context', icon: Braces, label: 'Context', hint: 'Full context' },
+  { id: 'agents', icon: Users, label: 'Agents', hint: 'Agent tree' },
+  { id: 'runs', icon: History, label: 'Runs', hint: 'Run history' },
+  { id: 'calls', icon: Wrench, label: 'Calls', hint: 'Call queue' }
+]
+
+export function SessionTabBar({ activeTab, onChange }: { readonly activeTab: SessionTab; readonly onChange: (tab: SessionTab) => void }) {
+  return (
+    <div className="session-tabs">
+      <Tabs className="session-tabs-root" onChange={(value) => value !== null && onChange(value as SessionTab)} value={activeTab}>
+        <Tabs.List aria-label="Session views">
+          {SESSION_TABS.map(({ id, icon: Icon, label, hint }) => (
+            <Tooltip key={id} label={hint}>
+              <Tabs.Tab leftSection={<Icon size={15} />} value={id}>{label}</Tabs.Tab>
+            </Tooltip>
+          ))}
+        </Tabs.List>
+      </Tabs>
+    </div>
+  )
+}
+
+export function SessionTabContent({
+  client,
+  tab,
+  sessionId,
+  activeAgentId
+}: {
+  readonly client: LensApiClient
+  readonly tab: SessionTab
+  readonly sessionId: string
+  readonly activeAgentId: string | null
+}) {
+  if (tab === 'chat') {
+    return null
+  }
+  // Trace carries the aggregate message timeline as a collapsed section rather than a
+  // seventh tab. The tab set is fixed at six by webui-implementation.md, and dropping the
+  // timeline outright would leave CORE-30 with no UI at all, which the coverage principle
+  // in design.md does not allow.
+  if (tab === 'trace') {
+    return (
+      <>
+        <TraceInspector client={client} sessionId={sessionId} />
+        <Disclosure label="Messages">
+          <SessionTimelineInspector client={client} sessionId={sessionId} />
+        </Disclosure>
+      </>
+    )
+  }
+  if (tab === 'context') {
+    return activeAgentId === null
+      ? <EmptyState className="session-view-empty">Select an Agent to inspect Context.</EmptyState>
+      : <ContextPanel client={client} agentId={activeAgentId} />
+  }
+  if (tab === 'agents') return <AgentsPanel client={client} sessionId={sessionId} />
+  if (tab === 'runs') return <RunsInspector client={client} sessionId={sessionId} />
+  return <CallsInspector client={client} sessionId={sessionId} />
+}
+
+function useSessionSnapshot(client: LensApiClient, sessionId: string) {
+  return useOperationQuery<SessionSnapshot>(client, 'SES-07', { session_id: sessionId })
+}
+
+function SessionTimelineInspector({ client, sessionId }: { readonly client: LensApiClient; readonly sessionId: string }) {
+  const phase = useStore(connectionStore, (state) => state.phase)
+  const [agentId, setAgentId] = useState('')
+  const [role, setRole] = useState<'all' | SessionTimelineEntry['role']>('all')
+  const [search, setSearch] = useState('')
+  const filters = useMemo(() => ({
+    limit: 100,
+    ...(agentId.trim().length === 0 ? {} : { agent_id: agentId.trim() }),
+    ...(role === 'all' ? {} : { role }),
+    ...(search.trim().length === 0 ? {} : { query: search.trim() })
+  }), [agentId, role, search])
+  const query = useInfiniteQuery({
+    queryKey: queryKeys.route(client.scopeKey, 'CORE-30', { session_id: sessionId }, filters),
+    queryFn: async ({ pageParam, signal }) => client.request<Page<SessionTimelineEntry>>({
+      route: requireRoute('CORE-30'),
+      path: { session_id: sessionId },
+      query: pageParam === null ? filters : { ...filters, cursor: pageParam },
+      signal
+    }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage) => lastPage.data.next_cursor ?? undefined,
+    enabled: phase === 'synced' && sessionId.length > 0,
+    meta: { readRoute: `/api/v1/sessions/${sessionId}/timeline` }
+  })
+  const entries = query.data?.pages.flatMap((page) => page.data.items) ?? []
+
+  return (
+    <section className="session-timeline-view">
+      <header className="session-record-view__header">
+        <div><span className="eyebrow">Aggregate Session history</span><h2>Message timeline</h2></div>
+        <Badge color="blue" variant="light">{entries.length} messages</Badge>
+      </header>
+      <div className="session-timeline-filters">
+        <label><span>Agent ID</span><Input onChange={(event) => setAgentId(event.target.value)} placeholder="Optional Agent ID" value={agentId} /></label>
+        <label><span>Role</span>
+          <NativeSelect onChange={(event) => setRole(event.target.value as typeof role)} value={role}>
+            <option value="all">All roles</option>
+            <option value="system">system</option>
+            <option value="user">user</option>
+            <option value="assistant">assistant</option>
+            <option value="tool">tool</option>
+          </NativeSelect>
+        </label>
+        <label><span>Text filter</span><Input onChange={(event) => setSearch(event.target.value)} placeholder="Search message text" value={search} /></label>
+      </div>
+      {query.isPending && <InspectorLoading label="Timeline" />}
+      {query.error !== null && <ErrorDetail error={normalizeError(query.error)} />}
+      {!query.isPending && query.error === null && entries.length === 0 && <EmptyState className="session-view-empty">No Messages match these filters.</EmptyState>}
+      <div className="session-timeline-list">
+        {entries.map((entry) => (
+          <article className="session-timeline-entry" key={entry.message_id}>
+            <div className="session-timeline-entry__meta">
+              <Badge color={entry.role === 'user' ? 'blue' : entry.role === 'assistant' ? 'green' : 'gray'} variant="light">{entry.role}</Badge>
+              <strong>{entry.agent_name}</strong>
+              {entry.parent_agent_id !== null && <span>subagent</span>}
+              <Code title={entry.message_id}>{compactId(entry.message_id)}</Code>
+              <time>{new Date(entry.created_at).toLocaleString()}</time>
+            </div>
+            <p className="session-timeline-entry__body">{entry.body_text}</p>
+            {entry.structured !== null && <Disclosure label="Structured content"><pre className="operation-data">{JSON.stringify(entry.structured, null, 2)}</pre></Disclosure>}
+          </article>
+        ))}
+      </div>
+      {query.hasNextPage && <Button disabled={query.isFetchingNextPage} loading={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()} type="button">Load more messages</Button>}
+    </section>
+  )
+}
+
+function TraceInspector({ client, sessionId }: { readonly client: LensApiClient; readonly sessionId: string }) {
+  const query = useSessionSnapshot(client, sessionId)
+  const action = useCallAction(client)
+  if (query.isPending) return <InspectorLoading label="Trace" />
+  if (query.error !== null) return <ErrorDetail error={normalizeError(query.error)} />
+  const snapshot = query.data?.data
+  if (snapshot === undefined) return <EmptyState className="session-view-empty">Trace is unavailable.</EmptyState>
+
+  const agents = new Map(snapshot.agents.map((agent) => [agent.agent_id, agent.name]))
+  const runs = [...snapshot.runs].reverse()
+  const stepsByRun = groupBy(snapshot.steps, (step) => step.run_id)
+  const callsByStep = groupBy(snapshot.calls, (call) => call.step_id ?? '')
+  return (
+    <section className="trace-view">
+      <header className="trace-view__header">
+        <div>
+          <span className="eyebrow">Execution trace</span>
+          <h2>Session activity</h2>
+        </div>
+        <div className="trace-view__metrics">
+          <TraceMetric label="Runs" value={snapshot.runs.length} />
+          <TraceMetric label="Steps" value={snapshot.steps.length} />
+          <TraceMetric label="Calls" value={snapshot.calls.length} />
+        </div>
+      </header>
+      <div className="trace-view__list">
+        {runs.length === 0 && <EmptyState className="session-view-empty">No Run activity yet.</EmptyState>}
+        {runs.map((run) => {
+          const runSteps = stepsByRun.get(run.run_id) ?? []
+          return (
+            <article className="trace-run" key={run.run_id}>
+              <header className="trace-run__header">
+                <div className="trace-run__title">
+                  <span className={`run-status run-status--${run.status.toLowerCase()}`} />
+                  <strong>{run.status}</strong>
+                  <Code title={run.run_id}>{compactId(run.run_id)}</Code>
+                </div>
+                <div className="trace-run__meta">
+                  <span>{run.initial_step_pending ? 'Initial step pending' : `${runSteps.length} step${runSteps.length === 1 ? '' : 's'}`}</span>
+                  <span>{new Date(run.created_at).toLocaleString()}</span>
+                </div>
+              </header>
+              {runSteps.length === 0 && <p className="trace-run__empty">No committed steps in this Run yet.</p>}
+              {runSteps.map((step) => (
+                <div className="trace-step" key={step.step_id}>
+                  <div className="trace-step__rail"><span>{step.step_ordinal + 1}</span></div>
+                  <div className="trace-step__body">
+                    <header>
+                      <div>
+                        <strong>{step.status.replaceAll('_', ' ')}</strong>
+                        <span>{agents.get(snapshot.agent_sessions.find((session) => session.agent_session_id === run.agent_session_id)?.agent_id ?? '') ?? 'Agent'}</span>
+                      </div>
+                      <Code title={step.step_id}>{compactId(step.step_id)}</Code>
+                    </header>
+                    <div className="trace-step__facts">
+                      <span>{step.stream_closed ? 'Stream closed' : 'Streaming'}</span>
+                      {step.error_code !== null && <span className="trace-step__error">{step.error_code}</span>}
+                      <span>{(callsByStep.get(step.step_id) ?? []).length} Calls</span>
+                    </div>
+                    {(callsByStep.get(step.step_id) ?? []).map((call) => (
+                      <CallTimelineItem actionPending={action.isPending} call={call} key={call.call_id} onAction={(routeId, body) => action.mutate({ routeId, callId: call.call_id, body })} />
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </article>
+          )
+        })}
+      </div>
+      {action.error !== null && <ErrorDetail error={normalizeError(action.error)} />}
+    </section>
+  )
+}
+
+function RunsInspector({ client, sessionId }: { readonly client: LensApiClient; readonly sessionId: string }) {
+  const query = useSessionSnapshot(client, sessionId)
+  if (query.isPending) return <InspectorLoading label="Runs" />
+  if (query.error !== null) return <ErrorDetail error={normalizeError(query.error)} />
+  const snapshot = query.data?.data
+  if (snapshot === undefined || snapshot.runs.length === 0) return <EmptyState className="session-view-empty">No Runs recorded for this Session.</EmptyState>
+  const agentNames = new Map(snapshot.agents.map((agent) => [agent.agent_id, agent.name]))
+  const runtimeAgents = new Map(snapshot.agent_sessions.map((runtime) => [runtime.agent_session_id, runtime.agent_id]))
+  return (
+    <section className="session-record-view">
+      <header className="session-record-view__header">
+        <div><span className="eyebrow">Session history</span><h2>Runs</h2></div>
+        <Badge color="blue" variant="light">{snapshot.runs.length} records</Badge>
+      </header>
+      <div className="session-record-list">
+        {[...snapshot.runs].reverse().map((run) => (
+          <article className="session-record" key={run.run_id}>
+            <div className="session-record__leading"><span className={`run-status run-status--${run.status.toLowerCase()}`} /><div><strong>{run.status}</strong><span>{agentNames.get(runtimeAgents.get(run.agent_session_id) ?? '') ?? 'Agent'}</span></div></div>
+            <Code title={run.run_id}>{compactId(run.run_id)}</Code>
+            <time>{new Date(run.created_at).toLocaleString()}</time>
+            {run.error_code !== null && <em>{run.error_code}</em>}
+          </article>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function CallsInspector({ client, sessionId }: { readonly client: LensApiClient; readonly sessionId: string }) {
+  const query = useSessionSnapshot(client, sessionId)
+  const action = useCallAction(client)
+  if (query.isPending) return <InspectorLoading label="Calls" />
+  if (query.error !== null) return <ErrorDetail error={normalizeError(query.error)} />
+  const calls = query.data?.data.calls ?? []
+  return (
+    <section className="session-record-view">
+      <header className="session-record-view__header">
+        <div><span className="eyebrow">Session actions</span><h2>Calls</h2></div>
+        <Badge color="blue" variant="light">{calls.length} records</Badge>
+      </header>
+      <div className="calls-view__list">
+        {calls.length === 0 && <EmptyState className="session-view-empty">No Calls recorded for this Session.</EmptyState>}
+        {calls.map((call) => <CallTimelineItem actionPending={action.isPending} call={call} key={call.call_id} onAction={(routeId, body) => action.mutate({ routeId, callId: call.call_id, body })} />)}
+      </div>
+      {action.error !== null && <ErrorDetail error={normalizeError(action.error)} />}
+    </section>
+  )
+}
+
+function useCallAction(client: LensApiClient) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: { readonly routeId: CallActionRoute; readonly callId: string; readonly body: Readonly<Record<string, unknown>> }) => client.request({
+      route: requireRoute(input.routeId),
+      path: { call_id: input.callId },
+      body: input.body
+    }),
+    onSuccess: () => void queryClient.invalidateQueries()
+  })
+}
+
+function TraceMetric({ label, value }: { readonly label: string; readonly value: number }) {
+  return <div><strong>{value}</strong><span>{label}</span></div>
+}
+
+function groupBy<T>(items: readonly T[], keyOf: (item: T) => string): Map<string, T[]> {
+  const groups = new Map<string, T[]>()
+  for (const item of items) {
+    const key = keyOf(item)
+    const group = groups.get(key) ?? []
+    group.push(item)
+    groups.set(key, group)
+  }
+  return groups
+}
+
+function InspectorLoading({ label }: { readonly label: string }) {
+  return <LoadingState className="session-view-empty">Loading {label}...</LoadingState>
+}

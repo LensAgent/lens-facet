@@ -1,0 +1,273 @@
+import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
+import type { AgentSummary, CapabilityAssignmentSummary, LoadedCapabilitySummary, Page } from '@lens/contracts-types'
+import { connectionStore, queryKeys } from '@lens/domain'
+import { Badge, Button, Code, Textarea, TextInput, UnstyledButton } from '@mantine/core'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Bot, Plus, RefreshCw } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { useStore } from 'zustand'
+import { EmptyState, LoadingState } from './presentation.js'
+import { ErrorDetail } from './RouteRunner.js'
+
+/**
+ * Session-scoped Agents & Subagents viewer, with real Capability editing.
+ *
+ * List: `TASK-04` with no `parent_agent_id` query param returns **all** Agents in
+ * the Task (root and sub), not just roots — confirmed in
+ * `apps/server/src/modules/store/store.ts:4839-4844` (`taskAgents()` only adds the
+ * `parent_agent_id = ?` clause when the parameter is explicitly provided). The tree
+ * is built client-side from `parent_agent_id`/`subagent_list`.
+ *
+ * Editing scope, confirmed against real backend source (not assumed):
+ * - `model_reference`, `model_reasoning_effort`, `policy_preset` and `name` are
+ *   stored per-Agent. CORE-25 edits them while the Agent is idle; the session
+ *   inspector keeps this compact panel read-only and the Control Center Agents
+ *   page provides the complete metadata editor.
+ * - `contextStrategy`/`providerRouting` are **not per-Agent data at all** (no such
+ *   columns on the `agents` table) — they are global per-Role settings in
+ *   `config/lens.jsonc`, editable in Settings → Models instead.
+ * - Capabilities are the one real per-Agent edit path: `AG-06` (refresh the
+ *   Assigned set from current Role config), `AG-07`/`AG-08` (load/unload within
+ *   the Assigned set), all CAS-guarded by `expected_agent_revision`.
+ */
+export function AgentsPanel({ client, sessionId }: { readonly client: LensApiClient; readonly sessionId: string }) {
+  const phase = useStore(connectionStore, (state) => state.phase)
+  const identity = client.scopeKey
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+
+  const query = useQuery({
+    queryKey: queryKeys.route(identity, 'SES-08', { session_id: sessionId }, { limit: 200 }),
+    queryFn: async ({ signal }) => client.request<Page<AgentSummary>>({
+      route: requireRoute('SES-08'),
+      path: { session_id: sessionId },
+      query: { limit: 200 },
+      signal
+    }),
+    enabled: phase === 'synced' && sessionId.length > 0,
+    meta: { readRoute: `/api/v1/sessions/${sessionId}/agents` }
+  })
+
+  const agents = query.data?.data.items ?? []
+  const byParent = useMemo(() => {
+    const map = new Map<string | null, AgentSummary[]>()
+    for (const agent of agents) {
+      const list = map.get(agent.parent_agent_id) ?? []
+      list.push(agent)
+      map.set(agent.parent_agent_id, list)
+    }
+    return map
+  }, [agents])
+  const selected = agents.find((agent) => agent.agent_id === selectedId) ?? null
+
+  return (
+    <div className="context-panel">
+      <div className="context-panel__list">
+        {query.isPending && <LoadingState>Loading agents…</LoadingState>}
+        {query.error !== null && <ErrorDetail error={normalizeError(query.error)} />}
+        {!query.isPending && agents.length === 0 && <EmptyState>No Agents in this Session yet.</EmptyState>}
+        <ul className="context-item-list agent-tree">
+          <AgentTreeLevel byParent={byParent} parentId={null} selectedId={selectedId} onSelect={setSelectedId} />
+        </ul>
+      </div>
+      <div className="context-panel__detail">
+        {selected === null
+          ? <EmptyState>Select an Agent to view its details and Capabilities.</EmptyState>
+          : (
+            <div className="session-agent-management">
+              <AgentDetailView key={selected.agent_id} client={client} agent={selected} />
+              <SubagentCreatePanel client={client} parentAgentId={selected.agent_id} sessionId={sessionId} />
+            </div>
+          )}
+      </div>
+    </div>
+  )
+}
+
+function SubagentCreatePanel({ client, parentAgentId, sessionId }: { readonly client: LensApiClient; readonly parentAgentId: string; readonly sessionId: string }) {
+  const queryClient = useQueryClient()
+  const [name, setName] = useState('')
+  const [initialPrompt, setInitialPrompt] = useState('')
+  const create = useMutation({
+    mutationFn: async () => client.request({
+      route: requireRoute('SES-09'),
+      path: { session_id: sessionId },
+      body: {
+        parent_agent_id: parentAgentId,
+        name: name.trim(),
+        ...(initialPrompt.trim().length > 0 ? { initial_prompt: initialPrompt.trim() } : {})
+      }
+    }),
+    onSuccess: () => {
+      setName('')
+      setInitialPrompt('')
+      void queryClient.invalidateQueries()
+    }
+  })
+
+  return (
+    <section className="session-agent-create">
+      <header>
+        <div>
+          <strong>Create Subagent</strong>
+        </div>
+      </header>
+      <form className="inline-form" onSubmit={(event) => {
+        event.preventDefault()
+        if (name.trim().length === 0 || create.isPending) return
+        create.mutate()
+      }}>
+        <TextInput label="Name" required value={name} onChange={(event) => setName(event.target.value)} />
+        <Textarea label="Initial prompt" minRows={2} value={initialPrompt} onChange={(event) => setInitialPrompt(event.target.value)} />
+        <div className="action-row">
+          <Button disabled={create.isPending || name.trim().length === 0} leftSection={<Plus size={14} />} loading={create.isPending} type="submit">Create Subagent</Button>
+        </div>
+      </form>
+      {create.error !== null && <ErrorDetail error={normalizeError(create.error)} />}
+    </section>
+  )
+}
+
+function AgentTreeLevel({
+  byParent,
+  parentId,
+  selectedId,
+  onSelect
+}: {
+  readonly byParent: ReadonlyMap<string | null, readonly AgentSummary[]>
+  readonly parentId: string | null
+  readonly selectedId: string | null
+  readonly onSelect: (id: string) => void
+}) {
+  const children = byParent.get(parentId) ?? []
+  if (children.length === 0) return null
+  return (
+    <>
+      {children.map((agent) => (
+        <li key={agent.agent_id}>
+          <UnstyledButton
+            className={agent.agent_id === selectedId ? 'context-item-row is-active' : 'context-item-row'}
+            onClick={() => onSelect(agent.agent_id)}
+          >
+            <Bot size={13} />
+            <span className="agent-tree__name">{agent.name}</span>
+            {agent.is_subagent && <Badge color="blue" size="xs" variant="light">subagent</Badge>}
+          </UnstyledButton>
+          {agent.subagent_list.length > 0 && (
+            <ul className="context-item-list agent-tree__children">
+              <AgentTreeLevel byParent={byParent} parentId={agent.agent_id} selectedId={selectedId} onSelect={onSelect} />
+            </ul>
+          )}
+        </li>
+      ))}
+    </>
+  )
+}
+
+function AgentDetailView({ client, agent }: { readonly client: LensApiClient; readonly agent: AgentSummary }) {
+  const identity = client.scopeKey
+  const queryClient = useQueryClient()
+
+  const assignedQuery = useQuery({
+    queryKey: queryKeys.route(identity, 'AG-05', { agent_id: agent.agent_id }, { limit: 100, view: 'assigned' }),
+    queryFn: async ({ signal }) => client.request<Page<CapabilityAssignmentSummary>>({
+      route: requireRoute('AG-05'),
+      path: { agent_id: agent.agent_id },
+      query: { limit: 100, view: 'assigned' },
+      signal
+    }),
+    meta: { readRoute: `/api/v1/agents/${agent.agent_id}/capabilities` }
+  })
+  const loadedQuery = useQuery({
+    queryKey: queryKeys.route(identity, 'AG-05', { agent_id: agent.agent_id }, { limit: 100, view: 'loaded' }),
+    queryFn: async ({ signal }) => client.request<Page<LoadedCapabilitySummary>>({
+      route: requireRoute('AG-05'),
+      path: { agent_id: agent.agent_id },
+      query: { limit: 100, view: 'loaded' },
+      signal
+    }),
+    meta: { readRoute: `/api/v1/agents/${agent.agent_id}/capabilities` }
+  })
+
+  const assigned = assignedQuery.data?.data.items ?? []
+  const loadedIds = new Set((loadedQuery.data?.data.items ?? []).map((item) => item.capability_id))
+
+  const toggle = useMutation({
+    mutationFn: async ({ capabilityId, load }: { readonly capabilityId: string; readonly load: boolean }) => client.request({
+      route: requireRoute(load ? 'AG-07' : 'AG-08'),
+      path: { agent_id: agent.agent_id },
+      body: { capability_ids: [capabilityId], expected_agent_revision: agent.revision }
+    }),
+    onSuccess: () => void queryClient.invalidateQueries()
+  })
+
+  const refresh = useMutation({
+    mutationFn: async () => client.request({
+      route: requireRoute('AG-06'),
+      path: { agent_id: agent.agent_id },
+      body: { expected_agent_revision: agent.revision }
+    }),
+    onSuccess: () => void queryClient.invalidateQueries()
+  })
+
+  return (
+    <div className="context-detail">
+      <header>
+        <div>
+          <strong>{agent.name}</strong>
+          <Code>{agent.agent_id}</Code>
+        </div>
+        <Badge color={agent.is_subagent ? 'blue' : 'green'} variant="light">{agent.is_subagent ? 'Subagent' : 'Root Agent'}</Badge>
+      </header>
+      <dl className="context-detail__facts">
+        <div><dt>Model</dt><dd><code>{agent.model_reference}</code></dd></div>
+        <div><dt>Reasoning effort</dt><dd>{agent.model_reasoning_effort}</dd></div>
+        <div><dt>Policy preset</dt><dd>{agent.policy_preset}</dd></div>
+        <div><dt>Revision</dt><dd>{agent.revision}</dd></div>
+      </dl>
+      <div className="agent-capabilities">
+        <header>
+          <h3>Capabilities</h3>
+          <Button disabled={refresh.isPending} leftSection={<RefreshCw size={14} />} loading={refresh.isPending} onClick={() => refresh.mutate()} variant="light">Refresh assignment</Button>
+        </header>
+        {refresh.error !== null && <ErrorDetail error={normalizeError(refresh.error)} />}
+        {(assignedQuery.isPending || loadedQuery.isPending) && <LoadingState>Loading capabilities…</LoadingState>}
+        {assignedQuery.error !== null && <ErrorDetail error={normalizeError(assignedQuery.error)} />}
+        {!assignedQuery.isPending && assignedQuery.error === null && assigned.length === 0 && (
+          <EmptyState>No Capabilities are assigned to this Agent.</EmptyState>
+        )}
+        <ul className="agent-capability-list">
+          {assigned.map((item) => {
+            const loaded = loadedIds.has(item.capability_id)
+            return (
+              <li key={item.capability_id} className="agent-capability-row">
+                <div>
+                  <strong>{item.capability_id}</strong>
+                  <span>{item.load_mode}</span>
+                </div>
+                <Button
+                  disabled={toggle.isPending}
+                  onClick={() => toggle.mutate({ capabilityId: item.capability_id, load: !loaded })}
+                  variant={loaded ? 'filled' : 'default'}
+                >
+                  {loaded ? 'Loaded · Unload' : 'Not loaded · Load'}
+                </Button>
+              </li>
+            )
+          })}
+        </ul>
+        {toggle.error !== null && <ErrorDetail error={normalizeError(toggle.error)} />}
+      </div>
+    </div>
+  )
+}
+
+function requireRoute(id: string): RouteDefinition {
+  const route = ROUTE_BY_ID.get(id)
+  if (route === undefined) throw new Error(`Missing ${id} Route Catalog entry.`)
+  return route
+}
+
+function normalizeError(error: unknown): LensApiError {
+  if (error instanceof LensApiError) return error
+  return new LensApiError({ message: error instanceof Error ? error.message : 'The operation failed.' })
+}
