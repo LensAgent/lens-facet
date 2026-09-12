@@ -16,6 +16,9 @@ import { ErrorDetail } from './RouteRunner.js'
 
 export type TaskTreeSelection = (projectId: string, taskId: string, sessionId: string | null) => void
 
+/** The title a Session gets before it has any content to be named after. */
+const NEW_SESSION_TITLE = 'New session'
+
 /** Rows shown before a list collapses behind "Show more". */
 const VISIBLE_TASKS = 5
 const VISIBLE_PROJECTS = 8
@@ -630,9 +633,12 @@ function TaskTreeTask({
     if (selected) setExpanded(true)
   }, [selected])
 
-  // A Session needs a title, and every Session in a Task shares its subject, so the Task's title is
-  // the honest default. Repeats are numbered rather than left identical, which would leave the rail
-  // showing several rows a reader cannot tell apart.
+  // Named for what it is, not for the Task it sits in. Copying the Task title read as the honest
+  // default until the rail showed two of them: a Task title is long enough to be truncated at this
+  // width, so every Session under one Task ellipsed to the same string and the numbering that was
+  // meant to separate them fell off the end. "New session" is short enough to survive truncation and
+  // says the one thing true of a Session with no messages yet. Naming it after its subject is the
+  // reader's job once there is a subject, and the rail's rename does that.
   const createSession = useMutation({
     mutationFn: async (): Promise<SessionSummary> => {
       const preferences = getPreferences()
@@ -640,7 +646,7 @@ function TaskTreeTask({
         route: requireRoute('SES-02'),
         path: { task_id: task.task_id },
         body: {
-          title: dedupeName(task.title, sessions.map((session) => session.title)),
+          title: dedupeName(NEW_SESSION_TITLE, sessions.map((session) => session.title)),
           ...(activeWorkspaceId === null ? {} : { workspace_id: activeWorkspaceId }),
           ...(preferences.modelReference === null ? {} : { model_reference: preferences.modelReference }),
           ...(preferences.modelReasoningEffort === null ? {} : { model_reasoning_effort: preferences.modelReasoningEffort })
