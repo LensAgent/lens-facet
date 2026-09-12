@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { Plus, Trash2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
-import { LoadingState } from './presentation.js'
+import { EmptyState, LoadingState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
 
 const CONFIG_QUERY_KEY = ['lens-settings', 'config']
@@ -115,19 +115,21 @@ export function SettingsIntegrations({
       </header>
 
       {section === 'mcp' && <>
+        <AddMcpServerForm client={client} document={document} existingIds={mcpServers.map((s) => s.id)} />
         <h3 className="settings-subheading">MCP Servers</h3>
+        {mcpServers.length === 0 && <EmptyState>No MCP servers are configured.</EmptyState>}
         {mcpServers.map((server) => (
           <McpServerCard key={server.id} client={client} document={document} server={server} />
         ))}
-        <AddMcpServerForm client={client} document={document} existingIds={mcpServers.map((s) => s.id)} />
       </>}
 
       {section === 'lsp' && <>
+        <AddLspServerForm client={client} document={document} existingIds={lspServers.map((s) => s.id)} />
         <h3 className="settings-subheading">LSP Servers</h3>
+        {lspServers.length === 0 && <EmptyState>No LSP servers are configured.</EmptyState>}
         {lspServers.map((server) => (
           <LspServerCard key={server.id} client={client} document={document} server={server} />
         ))}
-        <AddLspServerForm client={client} document={document} existingIds={lspServers.map((s) => s.id)} />
       </>}
     </div>
   )
