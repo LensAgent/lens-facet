@@ -654,6 +654,58 @@ function TaskTreeTask({
     }
   })
 
+  // Renaming happens in the row, because the rail is where a reader notices a Task carries the
+  // wrong title -- the first prompt names the Task, so a Task named after a question that turned
+  // out to be the wrong question is the normal case, not an edge one. Same one-submission guard as
+  // the Project row: Enter commits, committing unmounts the input, the unmount fires `onBlur`, and
+  // that second submit carries the revision the first one just consumed -- a 409 the row caused
+  // itself. `onSettled` refetches either way, so a rejected attempt is retryable rather than stuck
+  // holding a stale revision.
+  const [renaming, setRenaming] = useState(false)
+  const [renameValue, setRenameValue] = useState(task.title)
+  const submittedRef = useRef(false)
+  const rename = useMutation({
+    mutationFn: async () => client.request<TaskSummary>({
+      route: requireRoute('CORE-24'),
+      path: { task_id: task.task_id },
+      body: { title: renameValue.trim(), expected_revision: task.revision }
+    }),
+    onSuccess: () => {
+      setRenaming(false)
+    },
+    onError: () => {
+      submittedRef.current = false
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries()
+    }
+  })
+  const startRename = (): void => {
+    submittedRef.current = false
+    setRenameValue(task.title)
+    setRenaming(true)
+  }
+  const cancelRename = (): void => {
+    submittedRef.current = false
+    setRenaming(false)
+    setRenameValue(task.title)
+  }
+  const submitRename = (): void => {
+    const decision = renameSubmission({
+      submitted: submittedRef.current,
+      pending: rename.isPending,
+      value: renameValue,
+      current: task.title
+    })
+    if (decision === 'ignore') return
+    if (decision === 'cancel') {
+      cancelRename()
+      return
+    }
+    submittedRef.current = true
+    rename.mutate()
+  }
+
   return (
     <div className={selected ? 'task-tree__task is-active' : 'task-tree__task'}>
       <div className="task-tree__task-row">
@@ -669,36 +721,69 @@ function TaskTreeTask({
           {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
         </UnstyledButton>
         </Tooltip>
-        <UnstyledButton className="task-tree__task-button" onClick={() => onSelect(projectId, task.task_id, null)}>
-          <span className="task-tree__task-copy">
-            <strong>{task.title}</strong>
-          </span>
-          {offDefault.length > 0 && (
-            <Tooltip label={markerLabel} multiline>
-              <span aria-label={`Runs in ${offDefault.length === 1 ? 'another Workspace' : `${offDefault.length} other Workspaces`}`} className="task-tree__task-marker">
-                <GitBranch size={13} />
-              </span>
+        {renaming ? (
+          <TextInput
+            aria-label={`Rename ${task.title}`}
+            autoFocus
+            className="task-tree__task-rename"
+            disabled={rename.isPending}
+            onBlur={submitRename}
+            onChange={(event) => setRenameValue(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') { event.preventDefault(); submitRename() }
+              if (event.key === 'Escape') { event.preventDefault(); cancelRename() }
+            }}
+            size="xs"
+            value={renameValue}
+          />
+        ) : (
+          <UnstyledButton className="task-tree__task-button" onClick={() => onSelect(projectId, task.task_id, null)}>
+            <span className="task-tree__task-copy">
+              <strong>{task.title}</strong>
+            </span>
+            {offDefault.length > 0 && (
+              <Tooltip label={markerLabel} multiline>
+                <span aria-label={`Runs in ${offDefault.length === 1 ? 'another Workspace' : `${offDefault.length} other Workspaces`}`} className="task-tree__task-marker">
+                  <GitBranch size={13} />
+                </span>
+              </Tooltip>
+            )}
+          </UnstyledButton>
+        )}
+        {!renaming && (
+          <div className="task-tree__task-actions">
+            <Tooltip label="Rename task">
+              <ActionIcon
+                aria-label={`Rename ${task.title}`}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  startRename()
+                }}
+                size="sm"
+                variant="subtle"
+              >
+                <Pencil size={13} />
+              </ActionIcon>
             </Tooltip>
-          )}
-        </UnstyledButton>
-        <div className="task-tree__task-actions">
-          <Tooltip label="New session in this task">
-            <ActionIcon
-              aria-label={`New session in ${task.title}`}
-              loading={createSession.isPending}
-              onClick={(event) => {
-                event.stopPropagation()
-                if (!projectIsActive) onSelectProject(projectId)
-                createSession.mutate()
-              }}
-              size="sm"
-              variant="subtle"
-            >
-              <Plus size={14} />
-            </ActionIcon>
-          </Tooltip>
-        </div>
+            <Tooltip label="New session in this task">
+              <ActionIcon
+                aria-label={`New session in ${task.title}`}
+                loading={createSession.isPending}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  if (!projectIsActive) onSelectProject(projectId)
+                  createSession.mutate()
+                }}
+                size="sm"
+                variant="subtle"
+              >
+                <Plus size={14} />
+              </ActionIcon>
+            </Tooltip>
+          </div>
+        )}
       </div>
+      {rename.error !== null && <ErrorDetail error={normalizeError(rename.error)} />}
       {createSession.error !== null && <ErrorDetail error={normalizeError(createSession.error)} />}
       {expanded && (
         <div className="task-tree__task-children">

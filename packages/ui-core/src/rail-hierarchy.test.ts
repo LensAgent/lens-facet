@@ -48,6 +48,22 @@ describe('rail hierarchy', () => {
     expect(tree).toContain('autoExpandedRef')
   })
 
+  it('guards every rename against the blur it causes', () => {
+    // The Task row's rename is a copy of the Project row's. Both write with revision CAS, so both
+    // need the one-submission guard: Enter commits, committing unmounts the input, the unmount fires
+    // `onBlur`, and that second submit carries the revision the first one just consumed. A rename
+    // site that skips `renameSubmission` reports a `REVISION_CONFLICT` it caused itself, 1ms after
+    // succeeding -- see rename-submit.test.ts for the decision table.
+    const sites = [...tree.matchAll(/requireRoute\('(?:PRJ-04|CORE-24)'\)/gu)]
+    expect(sites.length, 'Project rename and Task rename').toBe(2)
+    expect([...tree.matchAll(/renameSubmission\(\{/gu)].length, 'one guard per rename').toBe(sites.length)
+    expect([...tree.matchAll(/onBlur=\{submitRename\}/gu)].length, 'blur reaches the guard').toBe(sites.length)
+    // The guard is only sound if the flag survives re-renders, and only retryable if a rejected
+    // attempt clears it.
+    expect([...tree.matchAll(/submittedRef = useRef\(false\)/gu)].length).toBe(sites.length)
+    expect([...tree.matchAll(/submittedRef\.current = false/gu)].length).toBeGreaterThanOrEqual(sites.length * 3)
+  })
+
   it('does not derive a Workspace per Task', () => {
     // Bucketing Tasks by Workspace required a Task -> Session -> Root Agent chain, one query per
     // Task plus one per first Session, none of which resolve for a non-active Project.

@@ -4614,7 +4614,8 @@ body.is-resizing-panel-vertical * {
   gap: var(--space-2xs);
 }
 
-.task-tree__project-rename {
+.task-tree__project-rename,
+.task-tree__task-rename {
   min-width: 0;
 }
 
@@ -5976,6 +5977,7 @@ body.is-resizing-panel-vertical * {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
+  gap: 2px;
   padding-right: var(--space-2xs);
   opacity: 0;
   transition: opacity var(--dur-fast) var(--ease-out);
