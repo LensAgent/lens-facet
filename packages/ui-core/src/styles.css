@@ -5965,3 +5965,27 @@ body.is-resizing-panel-vertical * {
     transition: none;
   }
 }
+
+
+/* The Task row's own action. Quiet until the row is hovered or holds focus, matching the Project
+   row: a rail of names should not read as a row of buttons. */
+.task-tree__task-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  padding-right: var(--space-2xs);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.task-tree__task-row:hover .task-tree__task-actions,
+.task-tree__task-row:focus-within .task-tree__task-actions,
+.task-tree__task.is-active .task-tree__task-actions {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .task-tree__task-actions {
+    transition: none;
+  }
+}

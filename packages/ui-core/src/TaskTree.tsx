@@ -1,12 +1,12 @@
 import type { SessionSummary, TaskSummary, ProjectSummary, WorkspaceSummary } from '@lens/contracts-types'
 import { normalizeError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
 import { ActionIcon, Button, HoverCard, Menu, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
-import { ChevronDown, ChevronRight, ChevronUp, Folder, FolderPlus, GitBranch, MessageCircle, MessageSquare, MoreHorizontal, Pencil, Pin, Settings, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, ChevronUp, Folder, Plus, FolderPlus, GitBranch, MessageCircle, MessageSquare, MoreHorizontal, Pencil, Pin, Settings, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query'
 import { connectionStore } from '@lens/domain'
 import { useStore } from 'zustand'
-import { deriveFolderName } from './folder-naming.js'
+import { dedupeName, deriveFolderName } from './folder-naming.js'
 import { workspaceAddition } from './workspace-add.js'
 import { moveWorkspace, orderWorkspaces } from './workspace-order.js'
 import { useTaskSessions } from './session-list.js'
@@ -558,6 +558,7 @@ function ProjectTreeNode({
             )}
             {(showAllTasks ? matchingTasks : matchingTasks.slice(0, VISIBLE_TASKS)).map((task) => (
               <TaskTreeTask
+                activeWorkspaceId={(selected ? selectedWorkspaceId : null) ?? defaultWorkspace?.workspace_id ?? null}
                 client={client}
                 defaultWorkspaceId={defaultWorkspace?.workspace_id ?? null}
                 key={task.task_id}
@@ -584,6 +585,7 @@ function ProjectTreeNode({
 }
 
 function TaskTreeTask({
+  activeWorkspaceId,
   client,
   defaultWorkspaceId,
   selectedProjectId,
@@ -595,6 +597,7 @@ function TaskTreeTask({
   onSelect,
   onSelectProject
 }: {
+  readonly activeWorkspaceId: string | null
   readonly client: LensApiClient
   readonly defaultWorkspaceId: string | null
   readonly selectedProjectId: string | null
@@ -606,6 +609,7 @@ function TaskTreeTask({
   readonly onSelect: TaskTreeSelection
   readonly onSelectProject: (projectId: string) => void
 }) {
+  const queryClient = useQueryClient()
   const selected = task.task_id === selectedTaskId && projectId === selectedProjectId
   const projectIsActive = projectId === selectedProjectId
   const [expanded, setExpanded] = useState(selected)
@@ -623,6 +627,32 @@ function TaskTreeTask({
   useEffect(() => {
     if (selected) setExpanded(true)
   }, [selected])
+
+  // A Session needs a title, and every Session in a Task shares its subject, so the Task's title is
+  // the honest default. Repeats are numbered rather than left identical, which would leave the rail
+  // showing several rows a reader cannot tell apart.
+  const createSession = useMutation({
+    mutationFn: async (): Promise<SessionSummary> => {
+      const preferences = getPreferences()
+      const response = await client.request<{ readonly session: SessionSummary }>({
+        route: requireRoute('SES-02'),
+        path: { task_id: task.task_id },
+        body: {
+          title: dedupeName(task.title, sessions.map((session) => session.title)),
+          ...(activeWorkspaceId === null ? {} : { workspace_id: activeWorkspaceId }),
+          ...(preferences.modelReference === null ? {} : { model_reference: preferences.modelReference }),
+          ...(preferences.modelReasoningEffort === null ? {} : { model_reasoning_effort: preferences.modelReasoningEffort })
+        },
+        idempotencyKey: crypto.randomUUID()
+      })
+      return response.data.session
+    },
+    onSuccess: (session) => {
+      void queryClient.invalidateQueries()
+      setExpanded(true)
+      onSelect(projectId, task.task_id, session.session_id)
+    }
+  })
 
   return (
     <div className={selected ? 'task-tree__task is-active' : 'task-tree__task'}>
@@ -651,7 +681,25 @@ function TaskTreeTask({
             </Tooltip>
           )}
         </UnstyledButton>
+        <div className="task-tree__task-actions">
+          <Tooltip label="New session in this task">
+            <ActionIcon
+              aria-label={`New session in ${task.title}`}
+              loading={createSession.isPending}
+              onClick={(event) => {
+                event.stopPropagation()
+                if (!projectIsActive) onSelectProject(projectId)
+                createSession.mutate()
+              }}
+              size="sm"
+              variant="subtle"
+            >
+              <Plus size={14} />
+            </ActionIcon>
+          </Tooltip>
+        </div>
       </div>
+      {createSession.error !== null && <ErrorDetail error={normalizeError(createSession.error)} />}
       {expanded && (
         <div className="task-tree__task-children">
           {sessionsQuery.isPending && <div className="task-tree__loading">Loading sessions...</div>}
