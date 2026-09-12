@@ -2,7 +2,7 @@ import type { SessionSummary, TaskSummary, ProjectSummary, WorkspaceSummary } fr
 import { normalizeError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
 import { ActionIcon, Button, HoverCard, Menu, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
 import { ChevronDown, ChevronRight, Folder, FolderPlus, GitBranch, MessageCircle, MessageSquare, MoreHorizontal, Pencil, Pin, Settings, Trash2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query'
 import { connectionStore } from '@lens/domain'
 import { useStore } from 'zustand'
@@ -202,8 +202,16 @@ function ProjectTreeNode({
       body: { name: renameValue.trim(), expected_revision: project.revision }
     }),
     onSuccess: () => {
-      void queryClient.invalidateQueries()
       setRenaming(false)
+    },
+    // A rejected attempt is retryable once the row holds the current revision again.
+    onError: () => {
+      submittedRef.current = false
+    },
+    // Refreshed whichever way it went. A rejected revision used to leave the row holding the stale
+    // one, so every retry failed the same way until some other query happened to refetch.
+    onSettled: () => {
+      void queryClient.invalidateQueries()
     }
   })
 
@@ -262,19 +270,33 @@ function ProjectTreeNode({
     }
   })
 
+  // Enter submits, and committing unmounts the input, which fires `onBlur` -- a second submit
+  // carrying the revision the first one just consumed, so the Server correctly rejected it as a
+  // conflict. One edit is one submission.
+  const submittedRef = useRef(false)
   const startRename = (): void => {
+    submittedRef.current = false
     setRenameValue(project.name)
     setRenaming(true)
   }
   const cancelRename = (): void => {
+    submittedRef.current = false
     setRenaming(false)
     setRenameValue(project.name)
   }
   const submitRename = (): void => {
-    if (renameValue.trim().length === 0 || renameValue.trim() === project.name) {
+    const decision = renameSubmission({
+      submitted: submittedRef.current,
+      pending: rename.isPending,
+      value: renameValue,
+      current: project.name
+    })
+    if (decision === 'ignore') return
+    if (decision === 'cancel') {
       cancelRename()
       return
     }
+    submittedRef.current = true
     rename.mutate()
   }
 
@@ -635,6 +657,23 @@ function togglePinned(projectId: string): void {
       ? current.filter((entry) => entry !== projectId)
       : [...current, projectId]
   })
+}
+
+/**
+ * What a rename submission should do. Enter submits, and committing unmounts the input, which fires
+ * `onBlur` -- a second submission carrying the revision the first one just consumed, which the
+ * Server correctly rejects as a conflict. Exported so that stays pinned: it is one line of state
+ * whose absence is invisible until a rename reports a 409 it caused itself.
+ */
+export function renameSubmission(state: {
+  readonly submitted: boolean
+  readonly pending: boolean
+  readonly value: string
+  readonly current: string
+}): 'submit' | 'cancel' | 'ignore' {
+  if (state.submitted || state.pending) return 'ignore'
+  const next = state.value.trim()
+  return next.length === 0 || next === state.current ? 'cancel' : 'submit'
 }
 
 function toggle(current: ReadonlySet<string>, id: string): ReadonlySet<string> {
