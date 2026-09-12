@@ -36,6 +36,16 @@ describe('tokenHeaders', () => {
     expect(tokenHeaders('token ghp_abc')).toEqual({ Authorization: 'token ghp_abc' })
   })
 
+  it('does not prefix a token for a non-Authorization header', () => {
+    // A gateway reading `x-api-key` expects the token alone; a scheme there breaks the request.
+    expect(tokenHeaders('abc123', 'x-api-key')).toEqual({ 'x-api-key': 'abc123' })
+    expect(tokenHeaders('abc123', 'x-portkey-api-key')).toEqual({ 'x-portkey-api-key': 'abc123' })
+  })
+
+  it('treats the header name case-insensitively for the scheme rule', () => {
+    expect(tokenHeaders('abc', 'authorization')).toEqual({ authorization: 'Bearer abc' })
+  })
+
   it('omits the header when no token is given', () => {
     expect(tokenHeaders('')).toEqual({})
     expect(tokenHeaders('   ')).toEqual({})

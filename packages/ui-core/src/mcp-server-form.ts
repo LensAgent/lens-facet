@@ -30,13 +30,18 @@ export function deriveServerId(endpoint: string, taken: readonly string[] = []):
 }
 
 /**
- * The headers a typed token becomes. `Authorization: Bearer <token>` is the convention HTTP MCP
- * servers use; a server wanting a different header name still has the per-header editor.
+ * The header a typed token becomes.
+ *
+ * `Authorization: Bearer <token>` is the convention HTTP MCP servers use, so a bare token gains that
+ * scheme -- but only for `Authorization`. A server authenticating through `x-api-key` or
+ * `x-portkey-api-key` expects the token alone, and prefixing it there would break the request while
+ * looking correct in the file.
  */
-export function tokenHeaders(token: string): Readonly<Record<string, string>> {
+export function tokenHeaders(token: string, headerName = 'Authorization'): Readonly<Record<string, string>> {
   const trimmed = token.trim()
   if (trimmed.length === 0) return {}
+  const name = headerName.trim().length > 0 ? headerName.trim() : 'Authorization'
+  if (name.toLowerCase() !== 'authorization') return { [name]: trimmed }
   // A token pasted with its scheme already attached must not gain a second one.
-  const value = /^(?:bearer|token)\s/iu.test(trimmed) ? trimmed : `Bearer ${trimmed}`
-  return { Authorization: value }
+  return { [name]: /^(?:bearer|token)\s/iu.test(trimmed) ? trimmed : `Bearer ${trimmed}` }
 }
