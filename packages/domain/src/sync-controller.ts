@@ -379,7 +379,20 @@ function agentContextRouteFromOwner(ownerId: string | null | undefined): string 
 /** Derives workbench reads that do not share a prefix with the published Route. */
 function ownershipReadRoutes(change: ChangedEntityRef): readonly string[] {
   const routes: string[] = []
-  if (typeof change.session_id === 'string') routes.push(`/api/v1/sessions/${change.session_id}/snapshot`)
+  if (typeof change.session_id === 'string') {
+    // A Session's `status` and `active_run_count` are derived from its Runs, so the Session's own
+    // Routes have to be re-read when a Run changes -- the Session row itself does not change, and
+    // invalidating only what changed left the header badge and the rail showing the previous answer
+    // until something unrelated happened to refetch. `session_id` arrives as 07 §4.2 invalidation
+    // scope, which is exactly what it is for.
+    routes.push(
+      `/api/v1/sessions/${change.session_id}`,
+      `/api/v1/sessions/${change.session_id}/snapshot`
+    )
+  }
+  if (typeof change.task_id === 'string') {
+    routes.push(`/api/v1/tasks/${change.task_id}`, `/api/v1/tasks/${change.task_id}/sessions`)
+  }
   if (change.entity_type === 'run') {
     routes.push(`/api/v1/runs/${change.entity_id}`, `/api/v1/runs/${change.entity_id}/timeline`)
   }
