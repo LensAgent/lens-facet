@@ -16,7 +16,16 @@ interface State {
   readonly componentStack: string | null
 }
 
-export class ErrorBoundary extends Component<{ readonly children: ReactNode }, State> {
+export class ErrorBoundary extends Component<{
+  readonly children: ReactNode
+  /**
+   * What the boundary is standing in for. `app` fills the viewport, because when the whole tree is
+   * gone there is nothing else on screen. `panel` sizes to its container instead: a boundary around one
+   * inspector has the rail, the Session and the composer still rendered around it, and claiming the
+   * viewport would hide the parts that are working.
+   */
+  readonly scope?: 'app' | 'panel'
+}, State> {
   override state: State = { error: null, componentStack: null }
 
   static getDerivedStateFromError(error: Error): Partial<State> {
@@ -32,11 +41,16 @@ export class ErrorBoundary extends Component<{ readonly children: ReactNode }, S
   override render(): ReactNode {
     const { error, componentStack } = this.state
     if (error === null) return this.props.children
+    const panel = this.props.scope === 'panel'
     return (
-      <div style={{ padding: '1.5rem', font: '13px/1.5 ui-monospace, monospace', color: '#f4f4f5', background: '#18181b', minHeight: '100dvh', overflow: 'auto' }}>
-        <h1 style={{ font: '600 15px/1.4 system-ui, sans-serif', margin: '0 0 0.75rem' }}>The interface failed to render</h1>
+      <div style={{ padding: panel ? '1rem' : '1.5rem', font: '13px/1.5 ui-monospace, monospace', color: '#f4f4f5', background: '#18181b', borderRadius: panel ? 6 : 0, ...(panel ? { height: '100%' } : { minHeight: '100dvh' }), overflow: 'auto' }}>
+        <h1 style={{ font: '600 15px/1.4 system-ui, sans-serif', margin: '0 0 0.75rem' }}>
+          {panel ? 'This panel failed to render' : 'The interface failed to render'}
+        </h1>
         <p style={{ margin: '0 0 1rem', color: '#a1a1aa' }}>
-          The tree was discarded, which is why the window went blank. The error is below.
+          {panel
+            ? 'The rest of the Session is unaffected. The error is below.'
+            : 'The tree was discarded, which is why the window went blank. The error is below.'}
         </p>
         <pre style={{ margin: '0 0 1rem', padding: '0.75rem', background: '#27272a', borderRadius: 4, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
           {error.name}: {error.message}
