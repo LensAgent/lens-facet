@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { Plus, Trash2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
+import { deriveServerId, tokenHeaders } from './mcp-server-form.js'
 import { EmptyState, LoadingState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
 
@@ -14,6 +15,8 @@ const SERVER_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/
 interface ParsedMcpHeader {
   readonly name: string
   readonly envName: string
+  /** A literal credential held by the Server. Its value is never sent here, only the placeholder. */
+  readonly secret?: boolean
 }
 
 interface ParsedMcpServer {
@@ -219,7 +222,7 @@ function HeaderListEditor({
 }) {
   return (
     <label>
-      <span>Header environment-variable bindings</span>
+      <span>Headers</span>
       <div className="settings-header-list">
         {headers.map((header, index) => (
           <div key={index} className="settings-header-list__row">
@@ -228,11 +231,17 @@ function HeaderListEditor({
               placeholder="Header name (e.g. Authorization)"
               onChange={(event) => onChange(headers.map((entry, entryIndex) => (entryIndex === index ? { ...entry, name: event.target.value } : entry)))}
             />
-            <Input
-              value={header.envName}
-              placeholder="Environment variable (e.g. MCP_AUTH_TOKEN)"
-              onChange={(event) => onChange(headers.map((entry, entryIndex) => (entryIndex === index ? { ...entry, envName: event.target.value } : entry)))}
-            />
+            {/* A stored credential is not readable here, so it is shown as held rather than as an
+                empty field that would look like a value waiting to be typed. */}
+            {header.secret === true ? (
+              <Input disabled placeholder="" title="A token held by the server" value="••••••••••••" />
+            ) : (
+              <Input
+                value={header.envName}
+                placeholder="Environment variable (e.g. MCP_AUTH_TOKEN)"
+                onChange={(event) => onChange(headers.map((entry, entryIndex) => (entryIndex === index ? { ...entry, envName: event.target.value } : entry)))}
+              />
+            )}
             <Tooltip label="Remove header">
               <ActionIcon aria-label="Remove header" onClick={() => onChange(headers.filter((_entry, entryIndex) => entryIndex !== index))} variant="subtle">
                 <Trash2 size={14} />
@@ -260,16 +269,25 @@ function AddMcpServerForm({
   const queryClient = useQueryClient()
   const [id, setId] = useState('')
   const [endpoint, setEndpoint] = useState('')
+  const [token, setToken] = useState('')
+  // Left blank the id follows the endpoint, so the common case needs an endpoint and a token only.
+  const effectiveId = id.trim().length > 0 ? id.trim() : deriveServerId(endpoint, existingIds)
 
   const create = useMutation({
     mutationFn: async (): Promise<ConfigDocument> => {
-      const trimmedId = id.trim()
-      validateServerId(trimmedId, existingIds)
-      return writeMcpServer(client, document, trimmedId, { endpoint: endpoint.trim(), timeoutMs: '', outputLimitBytes: '', headers: [] })
+      validateServerId(effectiveId, existingIds)
+      return writeMcpServer(client, document, effectiveId, {
+        endpoint: endpoint.trim(),
+        timeoutMs: '',
+        outputLimitBytes: '',
+        headers: [],
+        token
+      })
     },
     onSuccess: () => {
       setId('')
       setEndpoint('')
+      setToken('')
       void queryClient.invalidateQueries({ queryKey: CONFIG_QUERY_KEY })
     }
   })
@@ -278,18 +296,35 @@ function AddMcpServerForm({
     <div className="settings-provider settings-provider--new">
       <header><strong>Add MCP server</strong></header>
       <label>
-        <span>Server ID</span>
-        <Input value={id} placeholder="e.g. search-tools" onChange={(event) => setId(event.target.value)} />
+        <span>Server ID <small>(optional)</small></span>
+        <Input
+          onChange={(event) => setId(event.target.value)}
+          placeholder={endpoint.trim().length > 0 && deriveServerId(endpoint, existingIds).length > 0
+            ? deriveServerId(endpoint, existingIds)
+            : 'e.g. search-tools'}
+          value={id}
+        />
       </label>
       <label>
         <span>Endpoint</span>
         <Input value={endpoint} placeholder="https://mcp.example.com/mcp" onChange={(event) => setEndpoint(event.target.value)} />
       </label>
+      <label>
+        <span>Token <small>(optional)</small></span>
+        <Input
+          autoComplete="off"
+          onChange={(event) => setToken(event.target.value)}
+          placeholder="Sent as an Authorization header"
+          type="password"
+          value={token}
+        />
+        <small>Held by the server and shown as •••• afterwards. It is never returned to this page.</small>
+      </label>
       <div className="action-row">
         <Button
           type="button"
           variant="filled"
-          disabled={id.trim().length === 0 || endpoint.trim().length === 0 || create.isPending}
+          disabled={effectiveId.length === 0 || endpoint.trim().length === 0 || create.isPending}
           onClick={() => create.mutate()}
         >
           <Plus size={14} /> {create.isPending ? 'Adding…' : 'Add server'}
@@ -459,7 +494,14 @@ async function writeMcpServer(
   client: LensApiClient,
   document: ConfigDocument,
   id: string,
-  fields: { readonly endpoint: string; readonly timeoutMs: string; readonly outputLimitBytes: string; readonly headers: readonly ParsedMcpHeader[] }
+  fields: {
+    readonly endpoint: string
+    readonly timeoutMs: string
+    readonly outputLimitBytes: string
+    readonly headers: readonly ParsedMcpHeader[]
+    /** A newly typed credential. Stored by the Server; never read back into this page. */
+    readonly token?: string
+  }
 ): Promise<ConfigDocument> {
   if (fields.endpoint.length === 0) throw new LensApiError({ message: 'An endpoint is required.', code: 'CLIENT_INPUT_INVALID' })
   const value: Record<string, unknown> = { endpoint: fields.endpoint }
@@ -467,10 +509,17 @@ async function writeMcpServer(
   if (Number.isInteger(timeoutMs) && timeoutMs > 0) value.timeoutMs = timeoutMs
   const outputLimitBytes = Number.parseInt(fields.outputLimitBytes, 10)
   if (Number.isInteger(outputLimitBytes) && outputLimitBytes > 0) value.outputLimitBytes = outputLimitBytes
-  const validHeaders = fields.headers.filter((header) => header.name.trim().length > 0 && header.envName.trim().length > 0)
-  if (validHeaders.length > 0) {
-    value.headers = Object.fromEntries(validHeaders.map((header) => [header.name.trim(), { env: header.envName.trim() }]))
-  }
+  const validHeaders = fields.headers.filter((header) => header.name.trim().length > 0
+    && (header.secret === true || header.envName.trim().length > 0))
+  const headers: Record<string, unknown> = Object.fromEntries(validHeaders.map((header) => [
+    header.name.trim(),
+    // Writing the placeholder back asks the Server to keep the stored secret; it resolves it
+    // against the file it rendered, so the token is preserved without ever being sent here.
+    header.secret === true ? '[redacted]' : { env: header.envName.trim() }
+  ]))
+  // A freshly typed token replaces whatever held that header before.
+  Object.assign(headers, tokenHeaders(fields.token ?? ''))
+  if (Object.keys(headers).length > 0) value.headers = headers
   return writeConfigValue(client, document, ['mcpServers', id], value)
 }
 
@@ -576,8 +625,10 @@ function parseMcpServers(content: string): readonly ParsedMcpServer[] {
     const headersRecord = (typeof record.headers === 'object' && record.headers !== null ? record.headers : {}) as Record<string, unknown>
     const headers = Object.entries(headersRecord).map(([name, secret]) => {
       const secretRecord = (typeof secret === 'object' && secret !== null ? secret : {}) as Record<string, unknown>
-      const envName = typeof secretRecord.env === 'string' ? secretRecord.env : (typeof secret === 'string' ? secret : '')
-      return { name, envName }
+      const envName = typeof secretRecord.env === 'string' ? secretRecord.env : ''
+      // A literal is only ever seen as the redaction placeholder; keep it as a secret to preserve.
+      const isSecret = typeof secret === 'string'
+      return { name, envName, secret: isSecret }
     })
     return { id, endpoint, timeoutMs, outputLimitBytes, headers }
   })
