@@ -425,8 +425,14 @@ function ProjectTreeNode({
                 onClick={() => onSelectWorkspace(project.project_id, workspace.workspace_id)}
               >
                 <Folder size={13} />
+                {/* The folder name is what identifies a Workspace at a glance; the path it sits at
+                    is reference detail, so it waits for a hover instead of consuming the row. */}
                 <span className="project-card__paths">
-                  {workspace.paths.map((path) => <code key={path}>{path}</code>)}
+                  {workspace.paths.map((path) => (
+                    <Tooltip key={path} label={path} multiline position="right" w={340} withinPortal>
+                      <code>{deriveFolderName(path)}</code>
+                    </Tooltip>
+                  ))}
                 </span>
                 {!workspace.is_default && (
                   <Tooltip label="Remove this Workspace from the Project">

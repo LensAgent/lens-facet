@@ -7,7 +7,10 @@
 export function deriveFolderName(path: string): string {
   const normalized = path.replace(/[/\\]+$/u, '')
   const segments = normalized.split(/[/\\]/u)
-  return segments[segments.length - 1] ?? normalized
+  const last = segments[segments.length - 1] ?? ''
+  // A filesystem root has no last segment: `/` normalizes to an empty string. Naming a Project ''
+  // or labelling a Workspace with nothing is worse than showing the path itself.
+  return last.length > 0 ? last : path
 }
 
 export function dedupeName(base: string, existingNames: readonly string[]): string {
