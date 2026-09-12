@@ -3547,7 +3547,10 @@ body.is-resizing-panel-vertical * {
 
 .task-tree__task-row {
   display: grid;
-  grid-template-columns: 1.35rem minmax(0, 1fr);
+  /* Disclosure, title, action. The action needs its own column: with two, it wrapped onto a second
+     row instead of sitting beside the title. The column is reserved whether or not the action is
+     visible, so revealing it on hover does not shift the title. */
+  grid-template-columns: 1.35rem minmax(0, 1fr) auto;
   align-items: center;
   min-width: 0;
 }
