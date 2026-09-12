@@ -4607,6 +4607,76 @@ body.is-resizing-panel-vertical * {
   line-height: 1.6;
 }
 
+/* The Task page used to say "No Session is selected" and stop there, which named the problem and
+   offered no way out of it. The Sessions are the way out. */
+.task-empty-view__sessions {
+  display: grid;
+  gap: var(--space-2xs);
+  width: min(34rem, 100%);
+  margin: 0 0 var(--space-lg);
+}
+
+.task-empty-view__note {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.task-empty-view__session {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-xs);
+  align-items: center;
+  padding: var(--space-xs) var(--space-sm);
+  color: var(--color-ink-muted);
+  background: var(--color-surface);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  text-align: left;
+}
+
+.task-empty-view__session:hover {
+  color: var(--color-ink);
+  background: var(--color-sidebar-hover);
+  border-color: var(--color-rule-strong);
+}
+
+.task-empty-view__session-copy {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+}
+
+.task-empty-view__session-copy strong {
+  overflow: hidden;
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.task-empty-view__session-copy small {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
+.task-empty-view__session-end {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.task-empty-view__session-live {
+  width: 0.45rem;
+  flex: 0 0 auto;
+  height: 0.45rem;
+  background: var(--color-accent);
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+
 .task-tree__project-row {
   display: grid;
   grid-template-columns: 1.25rem minmax(0, 1fr) auto;

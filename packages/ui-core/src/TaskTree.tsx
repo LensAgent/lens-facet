@@ -9,7 +9,7 @@ import { useStore } from 'zustand'
 import { dedupeName, deriveFolderName } from './folder-naming.js'
 import { workspaceAddition } from './workspace-add.js'
 import { moveWorkspace, orderWorkspaces } from './workspace-order.js'
-import { useTaskSessions } from './session-list.js'
+import { sessionStatusLabel, useTaskSessions } from './session-list.js'
 import { projectTasksQuery, useProjectDetail, useProjectList, useProjectWorkspaces, type ArchiveMode } from './project-list.js'
 import { getPreferences, setPreferences, usePreferences } from './local-preferences.js'
 import { ErrorDetail } from './RouteRunner.js'
@@ -825,7 +825,7 @@ function SessionTreeNode({
   readonly onSelect: TaskTreeSelection
 }) {
   const title = session.title.trim().length > 0 ? session.title : `Session ${index + 1}`
-  const status = session.status === 'running' ? 'Running' : session.status === 'waiting' ? 'Waiting' : session.status === 'failed' ? 'Failed' : 'Ready'
+  const status = sessionStatusLabel(session.status)
   return (
     <div className="task-tree__session">
       <UnstyledButton

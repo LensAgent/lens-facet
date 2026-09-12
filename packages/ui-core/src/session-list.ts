@@ -25,6 +25,17 @@ export function useTaskSessions(client: LensApiClient, taskId: string | null) {
   })
 }
 
+/**
+ * One reading of `SessionSummary.status` for every surface that shows it. The rail and the Task page
+ * list the same Sessions, and two copies of this mapping is two places for a status to go stale.
+ */
+export function sessionStatusLabel(status: SessionSummary['status']): string {
+  if (status === 'running') return 'Running'
+  if (status === 'waiting') return 'Waiting'
+  if (status === 'failed') return 'Failed'
+  return 'Ready'
+}
+
 function requireRoute(id: string) {
   const route = ROUTE_BY_ID.get(id)
   if (route === undefined) throw new Error(`Missing ${id} Route Catalog entry.`)

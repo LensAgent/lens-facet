@@ -19,6 +19,7 @@ import {
   Info,
   LayoutDashboard,
   ListChecks,
+  MessageCircle,
   Plug,
   RefreshCw,
   ScrollText,
@@ -49,6 +50,7 @@ import { setPreferences, usePreferences } from './local-preferences.js'
 import { navigation, surfaceGroup, useNavigation, type Surface } from '@lens/domain'
 import { SessionComposer } from './SessionComposer.js'
 import { useSessionAgents } from './session-agents.js'
+import { sessionStatusLabel, useTaskSessions } from './session-list.js'
 import { SessionTabBar, SessionTabContent, type SessionTab } from './SessionSidePanel.js'
 import { SettingsAgents } from './SettingsAgents.js'
 import { SettingsGeneral } from './SettingsGeneral.js'
@@ -494,6 +496,9 @@ function AppContent({
               workspaces={workspaces}
               onSelectAgent={setSelectedAgentId}
               onSwitchTask={(projectId, taskId) => openTask(projectId, taskId)}
+              onSelectSession={(sessionId) => {
+                if (selectedProjectId !== null) openTask(selectedProjectId, selectedTaskId, sessionId)
+              }}
               onChangeTab={setSessionTab}
               onOpenProject={openProject}
             />
@@ -525,6 +530,7 @@ function SessionOverview({
   workspaces,
   onSelectAgent,
   onSwitchTask,
+  onSelectSession,
   onChangeTab,
   onOpenProject
 }: {
@@ -537,6 +543,7 @@ function SessionOverview({
   readonly workspaces: readonly WorkspaceSummary[]
   readonly onSelectAgent: (agentId: string | null) => void
   readonly onSwitchTask: (projectId: string, taskId: string) => void
+  readonly onSelectSession: (sessionId: string) => void
   readonly onChangeTab: (tab: SessionTab) => void
   readonly onOpenProject: (workspaceId?: string | null) => void
 }) {
@@ -563,21 +570,78 @@ function SessionOverview({
     meta: sessionId === null ? {} : { readRoute: `/api/v1/sessions/${sessionId}` }
   })
   const agentsQuery = useSessionAgents(client, sessionId)
+  // Only the no-Session view lists a Task's Sessions. Once one is open the rail already shows the
+  // set, so this stays unfetched rather than paying for a page nothing renders.
+  const taskSessionsQuery = useTaskSessions(client, sessionId === null ? taskId : null)
   const preferences = usePreferences()
 
   if (phase !== 'synced') return <div className="session-landing"><p>Waiting for a synchronized connection.</p></div>
   if (sessionId === null) {
     if (taskQuery.isPending) return <div className="session-landing"><p>Loading task...</p></div>
     if (taskQuery.error || taskQuery.data === undefined) return <div className="session-landing"><p>Could not load this task.</p></div>
+    const task = taskQuery.data.data.task
+    const sessions = taskSessionsQuery.data?.data.items ?? []
+    // A Task's files are the files of the Workspace that Task runs in -- not whichever Workspace the
+    // Project row happens to have active, which is what this opened before and is a different folder
+    // whenever the Task was started somewhere other than the default. `TaskSummary.workspace_ids`
+    // arrives with the Task, so resolving it costs no request. A Task with no Agent yet has no
+    // Workspace of its own; that case falls through to the Project's active one.
+    const taskWorkspace = workspaces.find((workspace) => task.workspace_ids.includes(workspace.workspace_id))
     return (
       <section className="task-empty-view">
         <div className="session-breadcrumb" aria-label="Current location">
-          <span>{projectName ?? 'Project'}</span><ChevronRight size={13} /><strong>{taskQuery.data.data.task.title}</strong>
+          <span>{projectName ?? 'Project'}</span><ChevronRight size={13} /><strong>{task.title}</strong>
         </div>
         <div className="task-empty-view__icon"><ListChecks size={20} /></div>
-        <h1>{taskQuery.data.data.task.title}</h1>
-        <p>No Session is selected.</p>
-        <Button leftSection={<FolderTree size={14} />} onClick={() => onOpenProject()} variant="subtle">Project files</Button>
+        <h1>{task.title}</h1>
+        <p>
+          {sessions.length === 0
+            ? 'This Task has no Session yet.'
+            : sessions.length === 1
+              ? 'This Task holds one Session.'
+              : `This Task holds ${sessions.length} Sessions.`}
+        </p>
+        <div className="task-empty-view__sessions">
+          {taskSessionsQuery.isPending && <p className="task-empty-view__note">Loading Sessions...</p>}
+          {taskSessionsQuery.error !== null && <ErrorDetail error={normalizeError(taskSessionsQuery.error)} />}
+          {!taskSessionsQuery.isPending && taskSessionsQuery.error === null && sessions.length === 0 && (
+            <p className="task-empty-view__note">Use + on this Task in the navigation rail to start one.</p>
+          )}
+          {sessions.map((session, index) => (
+            <UnstyledButton
+              className="task-empty-view__session"
+              key={session.session_id}
+              onClick={() => onSelectSession(session.session_id)}
+            >
+              <MessageCircle size={14} />
+              <span className="task-empty-view__session-copy">
+                <strong>{session.title.trim().length > 0 ? session.title : `Session ${index + 1}`}</strong>
+                <small>{sessionStatusLabel(session.status)}</small>
+              </span>
+              {/* The dot and the chevron share one trailing cell. Given a column each, a Session with
+                  no active Run rendered three children into four columns and left the chevron beside
+                  the title instead of at the edge. */}
+              <span className="task-empty-view__session-end">
+                {session.active_run_count > 0 && <span className="task-empty-view__session-live" aria-label="Active run" />}
+                <ChevronRight size={14} />
+              </span>
+            </UnstyledButton>
+          ))}
+        </div>
+        <Tooltip
+          label={taskWorkspace === undefined
+            ? 'Browse this Project\u2019s active Workspace'
+            : `Browse ${taskWorkspace.name}: ${taskWorkspace.paths.join(', ')}`}
+          multiline
+        >
+          <Button
+            leftSection={<FolderTree size={14} />}
+            onClick={() => onOpenProject(taskWorkspace?.workspace_id)}
+            variant="subtle"
+          >
+            Project files
+          </Button>
+        </Tooltip>
       </section>
     )
   }
