@@ -1562,6 +1562,11 @@ pre {
 
 .project-modal__file-list {
   display: grid;
+  /* `align-content` matters because this is a grid that is also a `flex: 1` child: it is taller than
+     its rows, and a grid's default `stretch` spends that leftover height by inflating every row. Six
+     files in a tall pane became six rows an inch apart. `start` keeps rows at their own height and
+     leaves the slack at the bottom, where it belongs. */
+  align-content: start;
   gap: var(--space-2xs);
   margin: 0;
   padding: 0;
@@ -5946,6 +5951,7 @@ body.is-resizing-panel-vertical * {
 
 .project-card__paths {
   display: grid;
+  align-content: start;
   flex: 1 1 auto;
   min-width: 0;
 }
