@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity,
   Cable,
+  ChevronDown,
   ChevronRight,
   CircleAlert,
   Code2,
@@ -71,7 +72,21 @@ import { FacetThemeProvider } from './theme.js'
 type NavItem = { readonly icon: typeof Activity; readonly id: Surface; readonly label: string }
 type NavGroup = { readonly id: string; readonly label: string; readonly items: readonly NavItem[] }
 
-const NAV_GROUPS: readonly NavGroup[] = [
+/**
+ * The Control Center opens on three sections and a way in to the rest. Seventeen entries under three
+ * headings gave a reader arriving to change a model the same weight of choice as one auditing Call
+ * history, and the three that answer everyday questions sat among fourteen that do not.
+ *
+ * Everything else keeps its heading inside Advanced rather than being flattened into one list: the
+ * point is to fold the depth away, not to lose the grouping once it is unfolded.
+ */
+const PRIMARY_ITEMS: readonly NavItem[] = [
+  { icon: SlidersHorizontal, id: 'settings-general', label: 'General' },
+  { icon: Cpu, id: 'settings-models', label: 'Models' },
+  { icon: Plug, id: 'settings-mcp', label: 'MCP' }
+]
+
+const ADVANCED_GROUPS: readonly NavGroup[] = [
   {
     id: 'runtime',
     label: 'Runtime',
@@ -90,12 +105,9 @@ const NAV_GROUPS: readonly NavGroup[] = [
     id: 'settings',
     label: 'Settings',
     items: [
-      { icon: SlidersHorizontal, id: 'settings-general', label: 'General' },
-      { icon: Cpu, id: 'settings-models', label: 'Models' },
       { icon: UserRound, id: 'settings-roles', label: 'Runtime Roles' },
       { icon: ShieldCheck, id: 'settings-policy', label: 'Policy' },
       { icon: Wrench, id: 'settings-tools', label: 'Tools' },
-      { icon: Plug, id: 'settings-mcp', label: 'MCP' },
       { icon: Code2, id: 'settings-lsp', label: 'LSP' }
     ]
   },
@@ -108,6 +120,18 @@ const NAV_GROUPS: readonly NavGroup[] = [
     ]
   }
 ]
+
+/** Every Surface behind Advanced, so a view inside it can reveal its own section. */
+const ADVANCED_SURFACES: ReadonlySet<Surface> = new Set(
+  ADVANCED_GROUPS.flatMap((group) => group.items.map((item) => item.id))
+)
+
+/**
+ * Where the Control Center opens when the reader was not already inside it. This was the Runtime
+ * Dashboard, which now lives behind Advanced -- opening there would have unfolded Advanced every time
+ * and left the four-entry nav unreachable in practice.
+ */
+const CONTROL_CENTER_HOME: Surface = 'settings-general'
 
 function isControlCenterView(surface: Surface): boolean {
   return surfaceGroup(surface) !== 'workbench'
@@ -432,7 +456,7 @@ function AppContent({
         <SidebarFooter
           client={client}
           isActive={isControlCenterView(view)}
-          onOpenControlCenter={() => navigate(isControlCenterView(view) ? view : 'runtime-dashboard')}
+          onOpenControlCenter={() => navigate(isControlCenterView(view) ? view : CONTROL_CENTER_HOME)}
         />
         <ResizeHandle className="sidebar__resize-handle" direction="horizontal" label="Resize navigation" {...sidebarResize} />
       </AppShell.Navbar>
@@ -778,6 +802,11 @@ function ControlCenterShell({
   readonly onBack: () => void
   readonly onNavigate: (surface: Surface) => void
 }) {
+  const preferences = usePreferences()
+  // A view inside Advanced always shows its section, whatever the stored choice says. Otherwise a deep
+  // link to Logs, or a Back that returns to where the reader was, renders a page whose own nav entry
+  // is folded away and no entry looks current.
+  const advancedOpen = preferences.advancedNavOpen || ADVANCED_SURFACES.has(activeView)
   return (
     <div className="control-center">
       <header className="control-center-header">
@@ -786,29 +815,54 @@ function ControlCenterShell({
       </header>
       <ResizableSplit className="control-center-body" initialSize={208} maxSize={288} minSize={168} storageKey="control-center-nav">
         <nav className="control-center-nav" aria-label="Control center sections">
-          {NAV_GROUPS.map((group) => (
+          <div className="control-center-nav__group">
+            {PRIMARY_ITEMS.map((item) => (
+              <ControlCenterNavItem activeView={activeView} item={item} key={item.id} onNavigate={onNavigate} />
+            ))}
+          </div>
+          <UnstyledButton
+            aria-expanded={advancedOpen}
+            className="control-center-nav__item control-center-nav__advanced"
+            onClick={() => setPreferences({ advancedNavOpen: !preferences.advancedNavOpen })}
+            type="button"
+          >
+            {advancedOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+            <span>Advanced</span>
+          </UnstyledButton>
+          {advancedOpen && ADVANCED_GROUPS.map((group) => (
             <div className="control-center-nav__group" key={group.id} role="group" aria-label={group.label}>
               <div className="control-center-nav__group-label">{group.label}</div>
-              {group.items.map((item) => {
-                const Icon = item.icon
-                return (
-                  <UnstyledButton
-                    aria-current={activeView === item.id ? 'page' : undefined}
-                    className={activeView === item.id ? 'control-center-nav__item is-active' : 'control-center-nav__item'}
-                    key={item.id}
-                    onClick={() => onNavigate(item.id)}
-                    type="button"
-                  >
-                    <Icon size={15} /><span>{item.label}</span>
-                  </UnstyledButton>
-                )
-              })}
+              {group.items.map((item) => (
+                <ControlCenterNavItem activeView={activeView} item={item} key={item.id} onNavigate={onNavigate} />
+              ))}
             </div>
           ))}
         </nav>
         <div className="control-center-content">{children}</div>
       </ResizableSplit>
     </div>
+  )
+}
+
+function ControlCenterNavItem({
+  activeView,
+  item,
+  onNavigate
+}: {
+  readonly activeView: Surface
+  readonly item: NavItem
+  readonly onNavigate: (surface: Surface) => void
+}) {
+  const Icon = item.icon
+  return (
+    <UnstyledButton
+      aria-current={activeView === item.id ? 'page' : undefined}
+      className={activeView === item.id ? 'control-center-nav__item is-active' : 'control-center-nav__item'}
+      onClick={() => onNavigate(item.id)}
+      type="button"
+    >
+      <Icon size={15} /><span>{item.label}</span>
+    </UnstyledButton>
   )
 }
 

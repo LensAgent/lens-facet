@@ -3779,6 +3779,12 @@ body.is-resizing-panel-vertical * {
   color: var(--color-accent-ink);
 }
 
+/* Advanced is a disclosure, not a page: it is never `is-active`, and the groups it reveals draw their
+   own dividers, so it needs separation from the three entries above it and nothing else. */
+.control-center-nav__advanced {
+  margin-top: var(--space-2xs);
+}
+
 .control-center-content {
   min-width: 0;
   min-height: 0;
