@@ -1,8 +1,8 @@
 import { LensApiError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
-import type { WorkspaceSummary } from '@lens/contracts-types'
-import { ActionIcon, Alert, Badge, Button, Checkbox, Code, Group, Loader, Modal, NativeSelect, Stack, Tabs, TextInput, Textarea, Tooltip, UnstyledButton } from '@mantine/core'
+import type { ResultDocument, WorkspaceSummary } from '@lens/contracts-types'
+import { ActionIcon, Alert, Badge, Button, Checkbox, Code, Group, Loader, Modal, NativeSelect, Stack, TextInput, Textarea, Tooltip, UnstyledButton } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
-import { Check, FileText, Folder, FolderOpen, FolderPlus, FolderTree, Home, Pencil, Plus, Save, Search, Trash2 } from 'lucide-react'
+import { Check, FileText, Folder, FolderPlus, FolderTree, Home, Pencil, Plus, Save, Search, Settings, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useDirectCall } from './direct-call.js'
@@ -12,7 +12,7 @@ import { useProjectWorkspaces } from './project-list.js'
 import { ResizableSplit } from './ResizableSplit.js'
 import { ErrorDetail } from './RouteRunner.js'
 
-type ProjectTab = 'browse' | 'search' | 'workspaces'
+type ProjectPane = 'files' | 'workspaces'
 
 /**
  * "Open Project" (2026-08-21) — a real file browser/search/viewer, made possible
@@ -51,11 +51,18 @@ type ProjectTab = 'browse' | 'search' | 'workspaces'
  * disappear from this same Browse tab. The placeholder here is a plain, visible
  * `placeholder.txt`.
  *
- * "Done" saves the selected-root browser position for this Workspace in local
+ * Closing saves the selected-root browser position for this Workspace in local
  * preferences; it does not change the server-owned Workspace. That stored path can outlive the folder
  * (e.g. the backend container
  * gets recreated, wiping its ephemeral filesystem) — see `BrowseTab`'s
  * `CALL_ARGUMENTS_INVALID` recovery effect for what happens then.
+ *
+ * Reduced to the files (2026-09-12) at the user's request: this opens from a Task's "Project files"
+ * and is a file browser, so the Project label, the Active Workspace selector and the tab bar are
+ * gone — the caller already decided which Workspace, and the title says which. Search moved into the
+ * browser's own action row and the Workspace manager behind one link at the foot of the panel, so
+ * neither is lost: editing a Workspace's paths, renaming it, giving it several folders or making it
+ * the Project default exists nowhere else in the UI.
  */
 export function ProjectModal({
   client,
@@ -85,7 +92,7 @@ export function ProjectModal({
     : (preferences.workspaceBrowsePaths[browsePreferenceKey]
         ?? preferences.workspaceBrowsePaths[workspaceId]
         ?? '')
-  const [tab, setTab] = useState<ProjectTab>(workspaceId === null ? 'workspaces' : 'browse')
+  const [pane, setPane] = useState<ProjectPane>(workspaceId === null ? 'workspaces' : 'files')
   const [selectedPath, setSelectedPath] = useState<string | null>(null)
   const [browserLocation, setBrowserLocation] = useState({
     projectId,
@@ -99,7 +106,10 @@ export function ProjectModal({
       : storedBrowsePath
   const currentPath = resolveWorkspaceBrowsePath(savedBrowsePath, selectedWorkspace?.paths ?? [])
 
-  const fileCall = useDirectCall(client, 'text')
+  // `read_file` answers `{ content }` -- the Executor's own response message -- so its payload is a
+  // structured Result, not a text one. Asking for 'text' hydration meant a file larger than the
+  // inline threshold was looked for among `text/plain` Artifacts that a `read_file` never produces.
+  const fileCall = useDirectCall(client, 'structured')
 
   const openFile = (path: string): void => {
     if (workspaceId === null) return
@@ -107,7 +117,10 @@ export function ProjectModal({
     fileCall.mutate({ capabilityId: 'read_file', arguments: { path }, workspaceId })
   }
 
-  const confirmScope = (): void => {
+  // Closing is what saves the browse position. It used to need a "Done" button, which sat in the
+  // action row looking like a commit of something server-owned -- it only ever wrote a client-local
+  // starting point, and dismissing the modal any other way silently discarded it.
+  const close = (): void => {
     if (workspaceId !== null && browsePreferenceKey !== null) {
       setPreferences({
         workspaceBrowsePaths: writeWorkspaceBrowsePreference(
@@ -124,60 +137,34 @@ export function ProjectModal({
   useEffect(() => {
     setSelectedPath(null)
     fileCall.reset()
-    if (workspaceId === null) setTab('workspaces')
+    if (workspaceId === null) setPane('workspaces')
   }, [workspaceId])
 
   return (
     <Modal
       centered
       classNames={{ content: compact ? 'facet-modal facet-modal--project facet-modal--compact' : 'facet-modal facet-modal--project', body: 'facet-modal__body' }}
-      closeButtonProps={{ 'aria-label': 'Close project' }}
+      closeButtonProps={{ 'aria-label': 'Close files' }}
       fullScreen={compact}
-      onClose={onClose}
+      onClose={close}
       opened
       size="min(94vw, 88rem)"
-      title={projectName ?? 'Project'}
+      title={
+        <span className="project-modal__title">
+          <strong>{selectedWorkspace?.name ?? projectName ?? 'Files'}</strong>
+          {selectedWorkspace !== null && <small>{selectedWorkspace.paths.join(', ')}</small>}
+        </span>
+      }
     >
         <ResizableSplit
-          className={tab === 'workspaces' ? 'project-modal__body project-modal__body--single' : 'project-modal__body'}
+          className={pane === 'workspaces' ? 'project-modal__body project-modal__body--single' : 'project-modal__body'}
           initialSize={320}
           maxSize={480}
           minSize={256}
           storageKey="project-browser"
         >
           <div className="project-modal__panel">
-            <div className="project-modal__scope">
-              <div>
-                <span>Project</span>
-                <strong>{projectName ?? 'No Project selected'}</strong>
-              </div>
-              <label>
-                <span>Active Workspace</span>
-                <NativeSelect
-                  aria-label="Active Workspace"
-                  disabled={projectId === null || workspacesQuery.isPending || workspaces.length === 0}
-                  value={workspaceId ?? ''}
-                  onChange={(event) => {
-                    if (event.target.value.length > 0) onWorkspaceSelected(event.target.value)
-                  }}
-                >
-                  {workspaces.length === 0 && <option value="">No Workspaces available</option>}
-                  {workspaces.map((workspace) => (
-                    <option key={workspace.workspace_id} value={workspace.workspace_id}>
-                      {workspace.name}{workspace.is_default ? ' (default)' : ''}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </label>
-            </div>
-            <Tabs onChange={(value) => value !== null && setTab(value as ProjectTab)} value={tab}>
-              <Tabs.List>
-                <Tabs.Tab disabled={workspaceId === null} leftSection={<FolderTree size={14} />} value="browse">Browse</Tabs.Tab>
-                <Tabs.Tab disabled={workspaceId === null} leftSection={<Search size={14} />} value="search">Search</Tabs.Tab>
-                <Tabs.Tab leftSection={<FolderTree size={14} />} value="workspaces">Workspaces</Tabs.Tab>
-              </Tabs.List>
-            </Tabs>
-            {tab === 'browse' && projectId !== null && workspaceId !== null && (
+            {pane === 'files' && projectId !== null && workspaceId !== null && (
               <BrowseTab
                 key={`${projectId}:${workspaceId}:${selectedWorkspace?.revision ?? 0}`}
                 browsePreferenceKey={workspaceBrowsePreferenceKey(projectId, workspaceId)}
@@ -186,13 +173,11 @@ export function ProjectModal({
                 onOpenFile={openFile}
                 currentPath={currentPath}
                 onNavigate={(path) => setBrowserLocation({ projectId, workspaceId, path })}
-                onConfirm={confirmScope}
                 workspaceId={workspaceId}
                 workspacePaths={selectedWorkspace?.paths ?? []}
               />
             )}
-            {tab === 'search' && workspaceId !== null && <SearchTab key={workspaceId} client={client} onOpenFile={openFile} workspaceId={workspaceId} />}
-            {tab === 'workspaces' && (
+            {pane === 'workspaces' && (
               <WorkspaceTab
                 activeWorkspaceId={workspaceId}
                 client={client}
@@ -200,8 +185,19 @@ export function ProjectModal({
                 projectId={projectId}
               />
             )}
+            {/* The one route to editing a Workspace's paths, renaming it, giving it several folders or
+                making it the Project default. Nothing else in the UI can do any of those. */}
+            <button
+              className="project-modal__manage"
+              onClick={() => setPane(pane === 'workspaces' ? 'files' : 'workspaces')}
+              type="button"
+            >
+              {pane === 'workspaces'
+                ? <><FolderTree size={13} /> Back to files</>
+                : <><Settings size={13} /> Manage workspaces</>}
+            </button>
           </div>
-          <div className="project-modal__viewer" hidden={tab === 'workspaces'}>
+          <div className="project-modal__viewer" hidden={pane === 'workspaces'}>
             <FileViewer path={selectedPath} call={fileCall} />
           </div>
         </ResizableSplit>
@@ -516,7 +512,6 @@ function BrowseTab({
   onOpenFile,
   currentPath,
   onNavigate,
-  onConfirm,
   workspaceId,
   workspacePaths
 }: {
@@ -526,22 +521,15 @@ function BrowseTab({
   readonly onOpenFile: (path: string) => void
   readonly currentPath: string
   readonly onNavigate: (path: string) => void
-  readonly onConfirm: () => void
   readonly workspaceId: string
   readonly workspacePaths: readonly string[]
 }) {
   const preferences = usePreferences()
   const [creatingFolder, setCreatingFolder] = useState(false)
+  const [searching, setSearching] = useState(false)
   const [newFolderName, setNewFolderName] = useState('')
   const listCall = useDirectCall(client, 'structured')
   const createFolderCall = useDirectCall(client)
-  // Best-effort: opens the current folder in the Executor host's own native
-  // file manager (Finder/Explorer/xdg-open). Only meaningful when this
-  // browser and the Executor share a desktop session — on a headless/remote
-  // Executor this surfaces a real error via ErrorDetail rather than a fake
-  // success. `open_in_file_manager` defaults to no Agent Assignment (it's
-  // human-only), but a Direct Call bypasses Agent Policy/Assignment entirely.
-  const openFolderCall = useDirectCall(client)
   const roots = workspacePaths.map((path) => normalizeBrowsePath(path, isWindowsAbsolutePath(path)))
   const currentRoot = findWorkspaceRoot(currentPath, roots) ?? roots[0] ?? ''
 
@@ -550,11 +538,6 @@ function BrowseTab({
     const args: Record<string, unknown> = { pattern: '**/*', max_results: 5000 }
     args.path = path
     listCall.mutate({ capabilityId: 'glob', arguments: args, workspaceId })
-  }
-
-  const openCurrentInFileManager = (): void => {
-    if (currentPath.length === 0) return
-    openFolderCall.mutate({ capabilityId: 'open_in_file_manager', arguments: { path: currentPath }, workspaceId })
   }
 
   useEffect(() => {
@@ -620,17 +603,19 @@ function BrowseTab({
 
   return (
     <div className="project-modal__list-pane">
-      <NativeSelect
-        aria-label="Workspace folder"
-        className="project-modal__folder-root"
-        disabled={roots.length === 0}
-        label="Workspace folder"
-        onChange={(event) => onNavigate(event.target.value)}
-        title={currentRoot}
-        value={currentRoot}
-      >
-        {roots.map((root, index) => <option key={`${root}:${index}`} value={root}>{workspacePaths[index] ?? root}</option>)}
-      </NativeSelect>
+      {/* A Workspace may hold several folders, and then the reader has to be told which one they are
+          in. With one folder the select was a control with a single option, restating the title. */}
+      {roots.length > 1 && (
+        <NativeSelect
+          aria-label="Workspace folder"
+          className="project-modal__folder-root"
+          onChange={(event) => onNavigate(event.target.value)}
+          title={currentRoot}
+          value={currentRoot}
+        >
+          {roots.map((root, index) => <option key={`${root}:${index}`} value={root}>{workspacePaths[index] ?? root}</option>)}
+        </NativeSelect>
+      )}
       <div className="project-modal__breadcrumbs">
         <Tooltip label="Workspace folder root"><ActionIcon aria-label="Workspace folder root" disabled={currentRoot.length === 0} onClick={() => onNavigate(currentRoot)} size="sm"><Home size={13} /></ActionIcon></Tooltip>
         {segments.map((segment, index) => (
@@ -640,21 +625,19 @@ function BrowseTab({
           </span>
         ))}
         {listCall.isPending && <Loader className="project-modal__crumb-spinner" size="xs" />}
-        <Tooltip label="Open this folder in the server's native file manager">
+        <Tooltip label="New folder"><ActionIcon aria-label="New folder" disabled={currentPath.length === 0} onClick={() => setCreatingFolder((current) => !current)} size="sm"><FolderPlus size={14} /></ActionIcon></Tooltip>
+        <Tooltip label={searching ? 'Back to the folder listing' : 'Search this Workspace'}>
           <ActionIcon
-            aria-label="Open in Finder/Explorer"
-            disabled={currentPath.length === 0}
-            loading={openFolderCall.isPending}
-            onClick={openCurrentInFileManager}
+            aria-label={searching ? 'Back to the folder listing' : 'Search this Workspace'}
+            aria-pressed={searching}
+            onClick={() => setSearching((current) => !current)}
             size="sm"
+            variant={searching ? 'filled' : 'default'}
           >
-            <FolderOpen size={14} />
+            <Search size={14} />
           </ActionIcon>
         </Tooltip>
-        <Tooltip label="New folder"><ActionIcon aria-label="New folder" disabled={currentPath.length === 0} onClick={() => setCreatingFolder((current) => !current)} size="sm"><FolderPlus size={14} /></ActionIcon></Tooltip>
-        <Button leftSection={<Check size={14} />} onClick={onConfirm}>Done</Button>
       </div>
-      {openFolderCall.error !== null && <ErrorDetail error={normalizeError(openFolderCall.error)} />}
       {creatingFolder && (
         <div className="project-modal__query-row">
           <TextInput
@@ -682,33 +665,38 @@ function BrowseTab({
         </div>
       )}
       {createFolderCall.error !== null && <ErrorDetail error={normalizeError(createFolderCall.error)} />}
-      {listCall.error !== null && <ErrorDetail error={normalizeError(listCall.error)} />}
-      {listCall.isSuccess && !hasGlobMatches && <Alert color="red">The folder listing could not be read.</Alert>}
-      {listCall.isSuccess && hasGlobMatches && directories.length === 0 && files.length === 0 && (
-        <EmptyState>This folder is empty.</EmptyState>
+      {searching && <SearchTab client={client} onOpenFile={onOpenFile} workspaceId={workspaceId} />}
+      {!searching && (
+        <>
+          {listCall.error !== null && <ErrorDetail error={normalizeError(listCall.error)} />}
+          {listCall.isSuccess && !hasGlobMatches && <Alert color="red">The folder listing could not be read.</Alert>}
+          {listCall.isSuccess && hasGlobMatches && directories.length === 0 && files.length === 0 && (
+            <EmptyState>This folder is empty.</EmptyState>
+          )}
+          <ul className="project-modal__file-list">
+            {directories.map((name) => (
+              <li key={`dir:${name}`}>
+                <UnstyledButton
+                  className="project-modal__file project-modal__file--dir"
+                  onClick={() => onNavigate(joinBrowsePath(currentPath, name))}
+                >
+                  <Folder size={14} /> <span>{name}</span>
+                </UnstyledButton>
+              </li>
+            ))}
+            {files.map((name) => {
+              const fullPath = joinBrowsePath(currentPath, name)
+              return (
+                <li key={`file:${name}`}>
+                  <UnstyledButton className={fullPath === selectedPath ? 'project-modal__file is-active' : 'project-modal__file'} onClick={() => onOpenFile(fullPath)}>
+                    <FileText size={14} /> <span>{name}</span>
+                  </UnstyledButton>
+                </li>
+              )
+            })}
+          </ul>
+        </>
       )}
-      <ul className="project-modal__file-list">
-        {directories.map((name) => (
-          <li key={`dir:${name}`}>
-            <UnstyledButton
-              className="project-modal__file project-modal__file--dir"
-              onClick={() => onNavigate(joinBrowsePath(currentPath, name))}
-            >
-              <Folder size={14} /> <span>{name}</span>
-            </UnstyledButton>
-          </li>
-        ))}
-        {files.map((name) => {
-          const fullPath = joinBrowsePath(currentPath, name)
-          return (
-            <li key={`file:${name}`}>
-              <UnstyledButton className={fullPath === selectedPath ? 'project-modal__file is-active' : 'project-modal__file'} onClick={() => onOpenFile(fullPath)}>
-                <FileText size={14} /> <span>{name}</span>
-              </UnstyledButton>
-            </li>
-          )
-        })}
-      </ul>
     </div>
   )
 }
@@ -857,10 +845,11 @@ function SearchTab({
   const hasSearchMatches = isMatchArray(searchStructured)
   const matches = isMatchArray(searchStructured) ? searchStructured.matches : []
 
+  // No wrapper of its own: this renders inside the browser's pane, in place of the folder listing.
   return (
-    <div className="project-modal__list-pane">
+    <>
       <div className="project-modal__query-row">
-        <TextInput className="project-modal__query-input" value={query} placeholder="Search text or regex" onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => {
+        <TextInput autoFocus className="project-modal__query-input" value={query} placeholder="Search text or regex" onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => {
           if (event.key === 'Enter') runSearch()
         }} />
         <Button disabled={query.trim().length === 0 || searchCall.isPending} leftSection={<Search size={14} />} loading={searchCall.isPending} onClick={runSearch}>Search</Button>
@@ -879,7 +868,7 @@ function SearchTab({
           </li>
         ))}
       </ul>
-    </div>
+    </>
   )
 }
 
@@ -898,9 +887,24 @@ function FileViewer({
       </header>
       {call.isPending && <LoadingState>Loading…</LoadingState>}
       {call.error !== null && <ErrorDetail error={normalizeError(call.error)} />}
-      {call.isSuccess && <pre className="project-modal__file-content">{call.data.text ?? ''}</pre>}
+      {call.isSuccess && <pre className="project-modal__file-content">{readFileText(call.data)}</pre>}
     </div>
   )
+}
+
+/**
+ * The text of a `read_file` Result. The Capability answers the Executor's own `ReadFile` message,
+ * `{ content }`, so the payload is a structured Result and `ResultDocument.text` is null -- reading
+ * only `text` showed every file as empty. `text` is still honoured first for any Capability that
+ * does produce a bare string.
+ */
+export function readFileText(result: ResultDocument | undefined): string {
+  if (result === undefined) return ''
+  if (typeof result.text === 'string') return result.text
+  const structured = result.structured
+  if (structured === null || Array.isArray(structured)) return ''
+  const content = (structured as Readonly<Record<string, unknown>>).content
+  return typeof content === 'string' ? content : ''
 }
 
 interface GrepMatch {

@@ -5674,39 +5674,52 @@ body.is-resizing-panel-vertical * {
   text-align: left;
 }
 
-.composer-scope-control > span,
-.project-modal__scope span {
+.composer-scope-control > span {
   color: var(--color-ink-muted);
   font-size: var(--text-xs);
   font-weight: 650;
 }
 
-.project-modal__scope {
+/* The title carries what the removed Project/Active-Workspace block used to: which Workspace is open
+   and which folders it points at. */
+.project-modal__title {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(10rem, 1fr);
-  gap: var(--space-sm);
-  align-items: end;
-  margin-bottom: var(--space-sm);
-  padding-bottom: var(--space-sm);
-  border-bottom: var(--rule-thin) solid var(--color-rule-strong);
-}
-
-.project-modal__scope > div,
-.project-modal__scope > label {
-  display: grid;
-  gap: var(--space-2xs);
+  gap: 1px;
   min-width: 0;
 }
 
-.project-modal__scope strong {
+.project-modal__title strong {
   overflow: hidden;
   color: var(--color-ink);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.project-modal__panel [role='tablist'] {
-  flex-wrap: wrap;
+.project-modal__title small {
+  overflow: hidden;
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-modal__manage {
+  display: flex;
+  gap: var(--space-2xs);
+  align-items: center;
+  margin-top: var(--space-sm);
+  padding: var(--space-2xs) 0 0;
+  color: var(--color-ink-muted);
+  background: transparent;
+  border: 0;
+  border-top: var(--rule-thin) solid var(--color-rule);
+  cursor: pointer;
+  font-size: var(--text-xs);
+}
+
+.project-modal__manage:hover {
+  color: var(--color-ink);
 }
 
 .workspace-manager__item {
@@ -5726,10 +5739,6 @@ body.is-resizing-panel-vertical * {
     border-inline-start: 0;
     padding-block-start: var(--space-lg);
     padding-inline-start: 0;
-  }
-
-  .project-modal__scope {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .workspace-manager__item {
