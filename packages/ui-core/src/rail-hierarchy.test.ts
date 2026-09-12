@@ -33,6 +33,21 @@ describe('rail hierarchy', () => {
     expect(tree).toContain('task-tree__workspace-select')
   })
 
+  it('lets a deliberate collapse of the active Project stand', () => {
+    // The auto-expand effect used to list `expandedProjects` among its dependencies, so collapsing
+    // the active Project changed that set, re-ran the effect, and re-added the Project: the reader's
+    // own action was the trigger that undid it. An effect must not depend on the state it writes.
+    const effects = [...tree.matchAll(/useEffect\(\(\) => \{([\s\S]*?)\}, \[([^\]]*)\]\)/gu)]
+    const expansion = effects.filter((match) => (match[1] ?? '').includes('setExpandedProjects'))
+    expect(expansion.length, 'found the auto-expand effect').toBe(1)
+    const dependencies = (expansion[0]?.[2] ?? '').split(',').map((entry) => entry.trim())
+    expect(dependencies, 'must not depend on the set it writes').not.toContain('expandedProjects')
+    expect(dependencies, 'runs when the selection moves').toContain('selectedProjectId')
+
+    // The guard that makes a repeat selection idempotent without re-reading the set it writes.
+    expect(tree).toContain('autoExpandedRef')
+  })
+
   it('does not derive a Workspace per Task', () => {
     // Bucketing Tasks by Workspace required a Task -> Session -> Root Agent chain, one query per
     // Task plus one per first Session, none of which resolve for a non-active Project.

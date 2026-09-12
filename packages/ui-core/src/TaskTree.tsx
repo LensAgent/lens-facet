@@ -50,10 +50,17 @@ export function TaskTree({
   const [expandedProjects, setExpandedProjects] = useState<ReadonlySet<string>>(new Set())
   const [showAllProjects, setShowAllProjects] = useState(false)
 
+  // Opening a Project reveals its Tasks, but only when the selection actually moves to it. This
+  // effect used to depend on `expandedProjects` and re-add the selected Project whenever that set
+  // changed, so collapsing the active Project immediately reopened it: the reader's own action was
+  // the trigger that undid it. Remembering which selection was already expanded means a deliberate
+  // collapse stays collapsed, while switching Projects still shows the one you moved to.
+  const autoExpandedRef = useRef<string | null>(null)
   useEffect(() => {
-    if (selectedProjectId === null || expandedProjects.has(selectedProjectId)) return
+    if (selectedProjectId === null || autoExpandedRef.current === selectedProjectId) return
+    autoExpandedRef.current = selectedProjectId
     setExpandedProjects((current) => new Set(current).add(selectedProjectId))
-  }, [expandedProjects, selectedProjectId])
+  }, [selectedProjectId])
 
   const projects = query.data?.data.items ?? []
   // One `PRJ-07` per Project, which is what the rail already issued when each Project row owned
