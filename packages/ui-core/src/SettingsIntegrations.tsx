@@ -292,7 +292,7 @@ function AddMcpServerForm({
         <Input value={endpoint} placeholder="https://mcp.example.com/mcp" onChange={(event) => setEndpoint(event.target.value)} />
       </label>
       <label>
-        <span>Token <small>(optional)</small></span>
+        <span>Token</span>
         <Input
           autoComplete="off"
           onChange={(event) => setToken(event.target.value)}
