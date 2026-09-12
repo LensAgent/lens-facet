@@ -7,7 +7,7 @@ import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query'
 import { connectionStore } from '@lens/domain'
 import { useStore } from 'zustand'
 import { deriveFolderName } from './folder-naming.js'
-import { workspaceAddition } from './workspace-add.js'
+import { folderAddition } from './workspace-add.js'
 import { moveWorkspace, orderWorkspaces } from './workspace-order.js'
 import { useTaskSessions } from './session-list.js'
 import { projectTasksQuery, useProjectDetail, useProjectList, useProjectWorkspaces, type ArchiveMode } from './project-list.js'
@@ -245,16 +245,23 @@ function ProjectTreeNode({
         timeoutMs: 600000
       })
       if (chosen.data.cancelled) return null
-      const addition = workspaceAddition(chosen.data.chosen_path, workspaces)
+      const addition = folderAddition(chosen.data.chosen_path, workspaces)
       if (addition.kind === 'duplicate') {
-        throw new Error(`That folder is already the Workspace "${addition.name}" in this Project.`)
+        throw new Error(`That folder is already in the Workspace "${addition.name}".`)
       }
-      const created = await client.request<WorkspaceSummary>({
-        route: requireRoute('WSP-02'),
-        path: { project_id: project.project_id },
-        body: { name: addition.name, paths: [chosen.data.chosen_path], is_default: false, create_if_missing: false }
+      if (addition.kind === 'no-default') throw new Error('This Project has no default Workspace.')
+      const updated = await client.request<WorkspaceSummary>({
+        route: requireRoute('WSP-04'),
+        path: { project_id: project.project_id, workspace_id: addition.workspace.workspace_id },
+        body: {
+          name: addition.workspace.name,
+          paths: [...addition.paths],
+          is_default: true,
+          expected_revision: Number(addition.workspace.revision),
+          create_if_missing: false
+        }
       })
-      return created.data
+      return updated.data
     },
     onSuccess: (workspace) => {
       if (workspace === null) return
@@ -392,7 +399,7 @@ function ProjectTreeNode({
                   {pinned ? 'Unpin project' : 'Pin project'}
                 </Menu.Item>
                 <Menu.Item leftSection={<FolderPlus size={13} />} onClick={() => addWorkspace.mutate()}>
-                  Add Workspace folder
+                  Add project folder
                 </Menu.Item>
                 <Menu.Divider />
                 <Menu.Item color="red" leftSection={<Trash2 size={13} />} onClick={() => setConfirmingArchive(true)}>
