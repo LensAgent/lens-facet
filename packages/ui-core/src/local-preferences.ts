@@ -15,6 +15,7 @@ export interface LocalPreferences {
   readonly modelReference: string | null
   readonly modelReasoningEffort: string | null
   readonly sessionDetailsVisible: boolean
+  readonly workspaceOrderByProject: Readonly<Record<string, readonly string[]>>
 }
 
 /**
@@ -33,6 +34,10 @@ export interface LocalPreferences {
  *   Project/Workspace pair. It never changes the server-owned Workspace paths.
  * - `pinnedProjectIds` orders the rail only. Projects have no server-side pin field, so this is
  *   deliberately client-local rather than a mirror of backend state.
+ * - `workspaceOrderByProject` orders the Workspace rows on a Project card. Workspaces have no
+ *   ordinal on the server and no reorder Route, so this order is client-local: it does not follow
+ *   the reader to another browser and no other client sees it. Ids that no longer exist are
+ *   ignored, and Workspaces the order has not seen yet keep their server position at the end.
  * - `sessionDetailsVisible` reveals the Session header's identifiers and counts. They are
  *   diagnostic rather than part of the working loop, so they start collapsed and the choice
  *   persists once made.
@@ -51,7 +56,8 @@ const DEFAULT_PREFERENCES: LocalPreferences = {
   pinnedProjectIds: [],
   modelReference: null,
   modelReasoningEffort: null,
-  sessionDetailsVisible: false
+  sessionDetailsVisible: false,
+  workspaceOrderByProject: {}
 }
 
 const STORAGE_KEY = 'lens-facet.preferences.v1'

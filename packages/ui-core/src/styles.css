@@ -5943,3 +5943,25 @@ body.is-resizing-panel-vertical * {
 .session-overview__details-toggle[aria-expanded='true'] {
   color: var(--color-ink);
 }
+
+
+/* Reorder controls on a Workspace row. Quiet until the row is hovered or holds focus, so the row
+   reads as a name rather than a toolbar. */
+.project-card__reorder {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.project-card__workspace:hover .project-card__reorder,
+.project-card__workspace:focus-within .project-card__reorder {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .project-card__reorder {
+    transition: none;
+  }
+}

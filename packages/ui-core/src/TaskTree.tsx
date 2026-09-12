@@ -1,12 +1,13 @@
 import type { SessionSummary, TaskSummary, ProjectSummary, WorkspaceSummary } from '@lens/contracts-types'
 import { normalizeError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
 import { ActionIcon, Button, HoverCard, Menu, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
-import { ChevronDown, ChevronRight, Folder, FolderPlus, GitBranch, MessageCircle, MessageSquare, MoreHorizontal, Pencil, Pin, Settings, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, ChevronUp, Folder, FolderPlus, GitBranch, MessageCircle, MessageSquare, MoreHorizontal, Pencil, Pin, Settings, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query'
 import { connectionStore } from '@lens/domain'
 import { useStore } from 'zustand'
 import { deriveFolderName } from './folder-naming.js'
+import { moveWorkspace, orderWorkspaces } from './workspace-order.js'
 import { useTaskSessions } from './session-list.js'
 import { projectTasksQuery, useProjectDetail, useProjectList, useProjectWorkspaces, type ArchiveMode } from './project-list.js'
 import { getPreferences, setPreferences, usePreferences } from './local-preferences.js'
@@ -173,7 +174,17 @@ function ProjectTreeNode({
   readonly onToggle: () => void
 }) {
   const workspacesQuery = useProjectWorkspaces(client, project.project_id)
-  const workspaces = workspacesQuery.data?.data.items ?? []
+  const savedOrder = usePreferences().workspaceOrderByProject[project.project_id] ?? []
+  const workspaces = orderWorkspaces(workspacesQuery.data?.data.items ?? [], savedOrder)
+  const reorderWorkspace = (workspaceId: string, direction: -1 | 1): void => {
+    const current = workspaces.map((workspace) => workspace.workspace_id)
+    setPreferences({
+      workspaceOrderByProject: {
+        ...getPreferences().workspaceOrderByProject,
+        [project.project_id]: [...moveWorkspace(current, workspaceId, direction)]
+      }
+    })
+  }
   const needle = search.trim().toLowerCase()
   const matchingTasks = tasks.filter((task) => needle.length === 0 || task.title.toLowerCase().includes(needle))
   const selected = project.project_id === selectedProjectId
@@ -414,7 +425,7 @@ function ProjectTreeNode({
             a Project may own several.
           */}
           <div className="task-tree__workspace-select project-card__workspaces">
-            {workspaces.map((workspace) => (
+            {workspaces.map((workspace, index) => (
               <UnstyledButton
                 className={
                   (selected ? selectedWorkspaceId : null) === workspace.workspace_id || (selectedWorkspaceId === null && workspace.is_default)
@@ -433,6 +444,41 @@ function ProjectTreeNode({
                       <code>{deriveFolderName(path)}</code>
                     </Tooltip>
                   ))}
+                </span>
+                {/* Buttons rather than dragging: the card is a hover surface, so a pointer that
+                    strays outside it mid-drag dismisses the card and cancels the gesture. These
+                    also work from the keyboard, which a drag handle would not. */}
+                <span className="project-card__reorder">
+                  <Tooltip label="Move up">
+                    <ActionIcon
+                      aria-label={`Move ${deriveFolderName(workspace.paths[0] ?? workspace.name)} up`}
+                      component="span"
+                      disabled={index === 0}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        reorderWorkspace(workspace.workspace_id, -1)
+                      }}
+                      size="sm"
+                      variant="subtle"
+                    >
+                      <ChevronUp size={13} />
+                    </ActionIcon>
+                  </Tooltip>
+                  <Tooltip label="Move down">
+                    <ActionIcon
+                      aria-label={`Move ${deriveFolderName(workspace.paths[0] ?? workspace.name)} down`}
+                      component="span"
+                      disabled={index === workspaces.length - 1}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        reorderWorkspace(workspace.workspace_id, 1)
+                      }}
+                      size="sm"
+                      variant="subtle"
+                    >
+                      <ChevronDown size={13} />
+                    </ActionIcon>
+                  </Tooltip>
                 </span>
                 {!workspace.is_default && (
                   <Tooltip label="Remove this Workspace from the Project">
