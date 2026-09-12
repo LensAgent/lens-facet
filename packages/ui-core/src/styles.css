@@ -3598,12 +3598,33 @@ body.is-resizing-panel-vertical * {
   width: 100%;
 }
 
+/* Hover says what the pointer is over. It used to be the same fill as a selected row, so pointing at a
+   row was indistinguishable from having chosen it. */
 .task-tree__task-button:hover,
-.task-tree__task.is-active > .task-tree__task-row .task-tree__task-button,
-.task-tree__session-button:hover,
-.task-tree__session-button.is-active {
+.task-tree__session-button:hover {
+  color: var(--color-ink);
+  background: var(--color-sidebar-hover);
+}
+
+/* On the path to the current row: a muted spine instead of a fill. Filling every level drew the open
+   Project, its open Task and the open Session as one solid block three rows tall. Dropping the fill
+   without putting anything back would have gone too far the other way -- every Project name is already
+   `--color-ink`, so an open branch would have looked exactly like a closed one. The spines make a
+   breadcrumb down to the one filled row. */
+.task-tree__task-button.is-path,
+.task-tree__session-button.is-path {
+  color: var(--color-ink);
+  background: transparent;
+  box-shadow: inset 2px 0 0 var(--color-rule-strong);
+}
+
+/* The current row, and only it. The spine is what makes the level legible at a glance: with a fill
+   alone, a selected Task and a selected Session an indent apart read as the same emphasis. */
+.task-tree__task-button.is-current,
+.task-tree__session-button.is-current {
   color: var(--color-ink);
   background: var(--color-sidebar-active);
+  box-shadow: inset 2px 0 0 var(--color-accent);
 }
 
 .task-tree__task-icon {
@@ -4756,9 +4777,19 @@ body.is-resizing-panel-vertical * {
   text-align: left;
 }
 
-.task-tree__project-button:hover,
-.task-tree__project.is-active > .task-tree__project-row .task-tree__project-button {
+.task-tree__project-button:hover {
+  background: var(--color-sidebar-hover);
+}
+
+/* An open Project whose Task is selected is context, not the current row. */
+.task-tree__project-button.is-path {
+  background: transparent;
+  box-shadow: inset 2px 0 0 var(--color-rule-strong);
+}
+
+.task-tree__project-button.is-current {
   background: var(--color-sidebar-active);
+  box-shadow: inset 2px 0 0 var(--color-accent);
 }
 
 .task-tree__project-button > svg {

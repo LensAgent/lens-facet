@@ -196,6 +196,7 @@ function ProjectTreeNode({
   const needle = search.trim().toLowerCase()
   const matchingTasks = tasks.filter((task) => needle.length === 0 || task.title.toLowerCase().includes(needle))
   const selected = project.project_id === selectedProjectId
+  const rowState = railRowState(selected, selectedTaskId)
   const defaultWorkspace = workspaces.find((workspace) => workspace.is_default) ?? null
   // Tasks are listed flat under the Project. They used to be bucketed under a Workspace
   // row, which made the rail four levels deep — session-hierarchy-requirements.md keeps it
@@ -363,8 +364,8 @@ function ProjectTreeNode({
           />
         ) : (
           <UnstyledButton
-            aria-current={selected ? 'page' : undefined}
-            className="task-tree__project-button"
+            aria-current={rowState === 'current' ? 'page' : undefined}
+            className={railRowClass('task-tree__project-button', rowState)}
             onClick={() => {
               if (!selected) onSelectProject(project.project_id)
               if (!expanded) onToggle()
@@ -611,6 +612,7 @@ function TaskTreeTask({
 }) {
   const queryClient = useQueryClient()
   const selected = task.task_id === selectedTaskId && projectId === selectedProjectId
+  const rowState = railRowState(selected, selectedSessionId)
   const projectIsActive = projectId === selectedProjectId
   const [expanded, setExpanded] = useState(selected)
   const sessionsQuery = useTaskSessions(client, projectIsActive && (expanded || selected) ? task.task_id : null)
@@ -737,7 +739,11 @@ function TaskTreeTask({
             value={renameValue}
           />
         ) : (
-          <UnstyledButton className="task-tree__task-button" onClick={() => onSelect(projectId, task.task_id, null)}>
+          <UnstyledButton
+            aria-current={rowState === 'current' ? 'page' : undefined}
+            className={railRowClass('task-tree__task-button', rowState)}
+            onClick={() => onSelect(projectId, task.task_id, null)}
+          >
             <span className="task-tree__task-copy">
               <strong>{task.title}</strong>
             </span>
@@ -829,7 +835,8 @@ function SessionTreeNode({
   return (
     <div className="task-tree__session">
       <UnstyledButton
-        className={selectedSessionId === session.session_id ? 'task-tree__session-button is-active' : 'task-tree__session-button'}
+        aria-current={selectedSessionId === session.session_id ? 'page' : undefined}
+        className={railRowClass('task-tree__session-button', selectedSessionId === session.session_id ? 'current' : 'none')}
         onClick={() => onSelect(projectId, taskId, session.session_id)}
       >
         <MessageCircle size={13} />
@@ -854,6 +861,25 @@ function togglePinned(projectId: string): void {
       ? current.filter((entry) => entry !== projectId)
       : [...current, projectId]
   })
+}
+
+/**
+ * The rail shows two different things and used to draw them identically: the one row the reader is on,
+ * and the rows on the path down to it. Every level filled with the same colour, so an open Project, its
+ * open Task and the open Session rendered as one solid block, and nothing said which of the three was
+ * current. Hover used that same fill too, so pointing at a row looked exactly like having selected it.
+ *
+ * A row is `current` when it is selected and nothing deeper is, which is what makes this a function of
+ * the level below rather than of the row itself.
+ */
+export function railRowState(onPath: boolean, deeperSelection: string | null): 'current' | 'path' | 'none' {
+  if (!onPath) return 'none'
+  return deeperSelection === null ? 'current' : 'path'
+}
+
+function railRowClass(base: string, state: 'current' | 'path' | 'none'): string {
+  if (state === 'current') return `${base} is-current`
+  return state === 'path' ? `${base} is-path` : base
 }
 
 /**
