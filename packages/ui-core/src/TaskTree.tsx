@@ -7,6 +7,7 @@ import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query'
 import { connectionStore } from '@lens/domain'
 import { useStore } from 'zustand'
 import { deriveFolderName } from './folder-naming.js'
+import { workspaceAddition } from './workspace-add.js'
 import { moveWorkspace, orderWorkspaces } from './workspace-order.js'
 import { useTaskSessions } from './session-list.js'
 import { projectTasksQuery, useProjectDetail, useProjectList, useProjectWorkspaces, type ArchiveMode } from './project-list.js'
@@ -244,10 +245,14 @@ function ProjectTreeNode({
         timeoutMs: 600000
       })
       if (chosen.data.cancelled) return null
+      const addition = workspaceAddition(chosen.data.chosen_path, workspaces)
+      if (addition.kind === 'duplicate') {
+        throw new Error(`That folder is already the Workspace "${addition.name}" in this Project.`)
+      }
       const created = await client.request<WorkspaceSummary>({
         route: requireRoute('WSP-02'),
         path: { project_id: project.project_id },
-        body: { name: deriveFolderName(chosen.data.chosen_path), paths: [chosen.data.chosen_path], is_default: false, create_if_missing: false }
+        body: { name: addition.name, paths: [chosen.data.chosen_path], is_default: false, create_if_missing: false }
       })
       return created.data
     },
