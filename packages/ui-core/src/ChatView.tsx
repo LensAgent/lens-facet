@@ -34,6 +34,29 @@ import { useTaskList } from './task-list.js'
 
 export type CallActionRoute = 'CALL-04' | 'CALL-05' | 'CALL-06' | 'CALL-07'
 
+/** Every Call the reader has to act on. Filtered to the open Agent client-side; CALL-01 is Project-scoped. */
+const WAITING_CALL_QUERY = { state: 'WAITING', limit: 50 } as const
+
+/**
+ * Approve, reject, cancel or answer a Call. Lives beside `CallTimelineItem` because the Chat view and
+ * the side panel render the same waiting Call and must act on it the same way.
+ */
+export function useCallAction(client: LensApiClient) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: {
+      readonly routeId: CallActionRoute
+      readonly callId: string
+      readonly body: Readonly<Record<string, unknown>>
+    }) => client.request({
+      route: requireRoute(input.routeId),
+      path: { call_id: input.callId },
+      body: input.body
+    }),
+    onSuccess: () => void queryClient.invalidateQueries()
+  })
+}
+
 /**
  * Chat / session runtime view (Phase 3 of the redesign).
  *
@@ -218,6 +241,24 @@ export function ChatView({
     for (const message of messagesQuery.data ?? []) map.set(message.message_id, message)
     return map
   }, [messagesQuery.data])
+
+  // A Call that cannot proceed without the reader belongs in the conversation, because the conversation
+  // is where they are looking. Policy-gated Capabilities -- `ask_user` among them, under any preset that
+  // does not grant it outright -- park a Call in WAITING until it is approved, and the Chat rendered a
+  // "Thinking..." spinner over the top of it. The prompt existed and was answerable, just three tabs
+  // away in Calls, so a Run that was waiting on one click looked indistinguishable from a hung model.
+  const waitingCallsQuery = useQuery({
+    queryKey: queryKeys.route(identity, 'CALL-01', {}, WAITING_CALL_QUERY),
+    queryFn: async ({ signal }) => client.request<Page<CallSummary>>({
+      route: requireRoute('CALL-01'),
+      query: WAITING_CALL_QUERY,
+      signal
+    }),
+    enabled: synced,
+    meta: { readRoute: '/api/v1/calls' }
+  })
+  const callAction = useCallAction(client)
+  const waitingCalls = (waitingCallsQuery.data?.data.items ?? []).filter((call) => call.agent_id === agentId)
   const messagesPending = messageIds.length > 0 && messagesQuery.isPending
 
   const [text, setTextState] = useState(() => getDraft(agentId))
@@ -406,7 +447,17 @@ export function ChatView({
             </div>
           )
         })}
-        {showStreamingIndicator && (
+        {/* Before the streaming indicator: a waiting Call is the reason nothing is streaming. */}
+        {waitingCalls.map((call) => (
+          <CallTimelineItem
+            actionPending={callAction.isPending}
+            call={call}
+            key={call.call_id}
+            onAction={(routeId, body) => callAction.mutate({ routeId, callId: call.call_id, body })}
+          />
+        ))}
+        {callAction.error !== null && <ErrorDetail error={normalizeError(callAction.error)} />}
+        {showStreamingIndicator && waitingCalls.length === 0 && (
           <div className="chat-message chat-message--assistant chat-message--streaming">
             <span className="chat-message__role"><Loader size="xs" /> Assistant</span>
             <p>{liveText.length === 0 ? 'Thinking…' : liveText}</p>
@@ -596,6 +647,8 @@ export function CallTimelineItem({
 }) {
   const [answer, setAnswer] = useState('{}')
   const parsedAnswer = parseStructuredAnswer(answer)
+  const prompt = promptOf(call.user_prompt)
+  const options = promptOptions(prompt)
   const waitingForReview = call.state === 'WAITING' && call.wait_reason === 'policy_review'
   const waitingForUser = call.state === 'WAITING' && call.wait_reason === 'user_input'
   const terminal = call.state === 'TERMINAL'
@@ -614,7 +667,11 @@ export function CallTimelineItem({
         <Code title={call.call_id}>{compactId(call.call_id)}</Code>
       </header>
       <p className="call-timeline-item__summary">
-        {waitingForReview ? 'This action is waiting for your approval.' : waitingForUser ? 'This action is waiting for a structured answer.' : `${call.source === 'llm' ? 'Agent' : 'User'} call · ${outcomeLabel}`}
+        {waitingForReview
+          ? 'This action is waiting for your approval.'
+          : waitingForUser
+            ? prompt?.question ?? 'This action is waiting for a structured answer.'
+            : `${call.source === 'llm' ? 'Agent' : 'User'} call · ${outcomeLabel}`}
       </p>
       <dl className="call-timeline-item__facts">
         <div><dt>Policy</dt><dd>{call.policy_value ?? '—'}</dd></div>
@@ -627,7 +684,28 @@ export function CallTimelineItem({
           <Button color="red" disabled={actionPending} leftSection={<X size={14} />} onClick={() => onAction('CALL-05', { expected_revision: call.revision })} variant="light">Reject</Button>
         </div>
       )}
-      {waitingForUser && (
+      {/* An option prompt is answered by choosing an option. Every `ask`-policy Capability parks here --
+          the Server records a `policy_approval` prompt with `wait_reason: user_input`, not
+          `policy_review` -- so this was the branch a reader actually met, and it asked them to hand-write
+          `{"decision":"approve"}` to let a Call through. The Server accepts an option's bare `value` for
+          `policy_approval` and `question` prompts alike, which is what these buttons send. */}
+      {waitingForUser && options.length > 0 && (
+        <div className="action-row">
+          {options.map((option) => (
+            <Button
+              {...(option.value === 'reject' ? { color: 'red' as const } : {})}
+              disabled={actionPending}
+              key={option.value}
+              leftSection={option.value === 'reject' ? <X size={14} /> : <Check size={14} />}
+              onClick={() => onAction('CALL-07', { expected_revision: call.revision, answer: option.value })}
+              variant={option.value === 'reject' ? 'light' : 'filled'}
+            >
+              {option.label}
+            </Button>
+          ))}
+        </div>
+      )}
+      {waitingForUser && (options.length === 0 || prompt?.allow_freeform === true) && (
         <form className="call-timeline-item__answer" onSubmit={(event) => {
           event.preventDefault()
           if (parsedAnswer === null) return
@@ -648,6 +726,28 @@ export function CallTimelineItem({
       </Disclosure>
     </article>
   )
+}
+
+interface CallPrompt {
+  readonly question?: string
+  readonly allow_freeform?: boolean
+  readonly options?: readonly unknown[]
+}
+
+function promptOf(value: unknown): CallPrompt | null {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as CallPrompt : null
+}
+
+/** The `{ label, value }` pairs a prompt offers. `value` is what the Server validates the answer against. */
+function promptOptions(prompt: CallPrompt | null): readonly { readonly label: string; readonly value: string }[] {
+  if (prompt === null || !Array.isArray(prompt.options)) return []
+  const options: { readonly label: string; readonly value: string }[] = []
+  for (const entry of prompt.options) {
+    if (typeof entry !== 'object' || entry === null) continue
+    const { label, value } = entry as { readonly label?: unknown; readonly value?: unknown }
+    if (typeof value === 'string') options.push({ label: typeof label === 'string' ? label : value, value })
+  }
+  return options
 }
 
 function parseStructuredAnswer(value: string): Readonly<Record<string, unknown>> | null {

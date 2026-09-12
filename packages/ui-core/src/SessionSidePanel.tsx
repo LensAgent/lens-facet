@@ -2,13 +2,13 @@ import type { LensApiClient } from '@lens/api-client'
 import type { Page, SessionSnapshot, SessionTimelineEntry } from '@lens/contracts-types'
 import { connectionStore, queryKeys } from '@lens/domain'
 import { Badge, Button, Code, Input, NativeSelect, Tabs, Tooltip } from '@mantine/core'
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery } from '@tanstack/react-query'
 import { Braces, CircleDot, History, ListTree, Users, Wrench } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useStore } from 'zustand'
 import { AgentsPanel } from './AgentsPanel.js'
-import { CallTimelineItem, type CallActionRoute } from './ChatView.js'
+import { CallTimelineItem, useCallAction } from './ChatView.js'
 import { ContextPanel } from './ContextPanel.js'
 import { ErrorBoundary } from './ErrorBoundary.js'
 import { compactId, normalizeError, useOperationQuery, requireRoute } from './OperationsPrimitives.js'
@@ -301,18 +301,6 @@ function CallsInspector({ client, sessionId }: { readonly client: LensApiClient;
       {action.error !== null && <ErrorDetail error={normalizeError(action.error)} />}
     </section>
   )
-}
-
-function useCallAction(client: LensApiClient) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: async (input: { readonly routeId: CallActionRoute; readonly callId: string; readonly body: Readonly<Record<string, unknown>> }) => client.request({
-      route: requireRoute(input.routeId),
-      path: { call_id: input.callId },
-      body: input.body
-    }),
-    onSuccess: () => void queryClient.invalidateQueries()
-  })
 }
 
 function TraceMetric({ label, value }: { readonly label: string; readonly value: number }) {
