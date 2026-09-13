@@ -2,6 +2,7 @@ import { LensApiError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
 import {
   ACTIVE_RUN_STATUSES,
   type AgentDetail,
+  type SessionDetail,
   type AgentSummary,
   type BatchReadResponse,
   type CallSummary,
@@ -31,6 +32,7 @@ import { Markdown } from './Markdown.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { slashMenuBlocksSubmit, useSlashCommand, type SlashCategoryConfig, type SlashTopCommandConfig } from './slash-command.js'
 import { SlashMenu } from './SlashMenu.js'
+import { sessionTitleOnFirstMessage } from './session-title.js'
 import { useTaskList } from './task-list.js'
 
 export type CallActionRoute = 'CALL-04' | 'CALL-05' | 'CALL-06' | 'CALL-07'
@@ -125,6 +127,23 @@ export function ChatView({
   })
 
   const agentDetail = agentQuery.data?.data ?? null
+
+  // A Session created from the rail is called "New session", because at that point there is nothing to
+  // name it after. The first message is what gives it a subject, so it is read here to rename the Session
+  // once -- see `sessionTitleOnFirstMessage` for why the rule reads the current title rather than counting
+  // messages.
+  const sessionId = agentDetail?.agent.aggregate_session_id ?? null
+  const sessionQuery = useQuery({
+    queryKey: queryKeys.route(identity, 'SES-03', { session_id: sessionId ?? '' }, {}),
+    queryFn: async ({ signal }) => {
+      if (sessionId === null) throw new Error('No Session is selected.')
+      return client.request<SessionDetail>({ route: requireRoute('SES-03'), path: { session_id: sessionId }, signal })
+    },
+    enabled: synced && sessionId !== null,
+    meta: sessionId === null ? {} : { readRoute: `/api/v1/sessions/${sessionId}` }
+  })
+  const session = sessionQuery.data?.data.session ?? null
+
   const configOptionsQuery = useQuery({
     queryKey: queryKeys.route(identity, 'CORE-15', {}, {}),
     queryFn: async ({ signal }) => client.request<ConfigOptions>({ route: requireRoute('CORE-15'), signal }),
@@ -341,6 +360,21 @@ export function ChatView({
         body: { text: trimmed },
         idempotencyKey
       })
+      // After the message, never before: the title is cosmetic and the message is the point, so a failed
+      // rename must not cost the reader their message. A lost CAS race means someone else already named
+      // the Session, which is the outcome this wanted anyway.
+      const title = session === null ? null : sessionTitleOnFirstMessage(session.title, trimmed)
+      if (title !== null && session !== null) {
+        try {
+          await client.request({
+            route: requireRoute('SES-04'),
+            path: { session_id: session.session_id },
+            body: { title, expected_revision: session.revision }
+          })
+        } catch {
+          // Left as it was. The Session still works, and the rail's rename can still fix the name.
+        }
+      }
       return response.data
     },
     onSuccess: () => {

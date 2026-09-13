@@ -10,14 +10,12 @@ import { dedupeName, deriveFolderName } from './folder-naming.js'
 import { workspaceAddition } from './workspace-add.js'
 import { moveWorkspace, orderWorkspaces } from './workspace-order.js'
 import { sessionStatusLabel, useTaskSessions } from './session-list.js'
+import { NEW_SESSION_TITLE } from './session-title.js'
 import { projectTasksQuery, useProjectDetail, useProjectList, useProjectWorkspaces, type ArchiveMode } from './project-list.js'
 import { getPreferences, setPreferences, usePreferences } from './local-preferences.js'
 import { ErrorDetail } from './RouteRunner.js'
 
 export type TaskTreeSelection = (projectId: string, taskId: string, sessionId: string | null) => void
-
-/** The title a Session gets before it has any content to be named after. */
-const NEW_SESSION_TITLE = 'New session'
 
 /** Rows shown before a list collapses behind "Show more". */
 const VISIBLE_TASKS = 5
