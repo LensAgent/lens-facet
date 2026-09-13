@@ -1,104 +1,106 @@
-import { isValidElement, type ReactElement, type ReactNode } from 'react'
-import { describe, expect, it } from 'vitest'
+// @vitest-environment happy-dom
+import { MantineProvider } from '@mantine/core'
+import { cleanup, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vitest'
 import { Markdown } from './Markdown.js'
 
 /**
- * The parser is tested on its own; this checks the half that turns those blocks into tags, because a
- * correct parse rendered into the wrong element looks like a parser bug and is not one.
+ * Real DOM assertions, which this package could not make until `happy-dom` and Testing Library were
+ * available. The environment is chosen per file rather than globally: the other suites are pure
+ * functions and source-level guards that have no use for a DOM, and switching all of them over would
+ * change how twenty-five passing files run in order to serve this one.
  *
- * No DOM is needed: React elements are plain objects, and `Markdown` holds no hooks, so it can be called
- * and its tree walked. That keeps a real assertion available in a package with no render harness (React
- * Testing Library is 待建立 in frontend-tech-stack.md).
+ * What is checked is the contract the Chat depends on -- that Markdown becomes elements, that GFM
+ * features a model actually emits survive, and that untrusted output cannot introduce markup or a
+ * scheme that executes.
  */
-function tags(node: ReactNode): readonly string[] {
-  const found: string[] = []
-  const walk = (current: ReactNode): void => {
-    if (Array.isArray(current)) { for (const child of current) walk(child) ; return }
-    if (!isValidElement(current)) return
-    const element = current as ReactElement<{ readonly children?: ReactNode }>
-    if (typeof element.type === 'string') found.push(element.type)
-    else if (typeof element.type === 'function') found.push(`<${element.type.name}>`)
-    walk(element.props.children)
-  }
-  walk(node)
-  return found
+function draw(source: string): void {
+  render(<MantineProvider><Markdown source={source} /></MantineProvider>)
 }
 
-describe('Markdown rendering', () => {
-  it('renders nothing for empty or blank input', () => {
-    expect(Markdown({ source: '' })).toBeNull()
-    expect(Markdown({ source: '   \n  ' })).toBeNull()
+afterEach(cleanup)
+
+describe('Markdown', () => {
+  it('renders nothing for blank input', () => {
+    // Braces, not quotes: a JSX attribute string does not process escapes, so `"\n"` would be a literal
+    // backslash and an n -- which is not blank, and the guard would correctly render it.
+    const { container } = render(<MantineProvider><Markdown source={'   \n '} /></MantineProvider>)
+    expect(container.querySelector('.markdown')).toBeNull()
   })
 
-  it('maps each block to its element', () => {
-    const rendered = tags(Markdown({ source: '# h\n\ntext\n\n- a\n\n1. b\n\n> q\n\n---' }))
-    expect(rendered).toContain('h1')
-    expect(rendered).toContain('p')
-    expect(rendered).toContain('ul')
-    expect(rendered).toContain('ol')
-    expect(rendered).toContain('li')
-    expect(rendered).toContain('blockquote')
-    expect(rendered).toContain('hr')
+  it('renders headings, emphasis and inline code as elements', () => {
+    draw('## Findings\n\nthe **ruby** section uses `versions`')
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Findings')
+    expect(document.querySelector('strong')?.textContent).toBe('ruby')
+    expect(document.querySelector('code')?.textContent).toBe('versions')
   })
 
-  it('maps inline spans to their elements', () => {
-    const rendered = tags(Markdown({ source: '**b** _i_ `c` ~~s~~ [l](https://x.test)' }))
-    expect(rendered).toContain('strong')
-    expect(rendered).toContain('em')
-    expect(rendered).toContain('code')
-    expect(rendered).toContain('del')
-    expect(rendered).toContain('a')
+  it('renders a GFM table, which the hand-written parser could not', () => {
+    draw('| Tool | Covered |\n|---|---|\n| aws | yes |\n| ruby | no |')
+    expect(screen.getByRole('table')).not.toBeNull()
+    expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['Tool', 'Covered'])
+    expect(screen.getAllByRole('row')).toHaveLength(3)
+    expect(screen.getByRole('cell', { name: 'ruby' })).not.toBeNull()
   })
 
-  it('renders a fenced block through the copyable code block', () => {
-    // The walk stops at a component boundary without a renderer, so this asserts what `CodeBlock` is
-    // handed rather than the `pre` it returns.
-    const node = Markdown({ source: '```py\nx = 1\n```' })
-    expect(tags(node)).toContain('<CodeBlock>')
-    expect(propsOf(node, 'CodeBlock')).toMatchObject({ language: 'py', text: 'x = 1' })
+  it('renders the other GFM features a model emits', () => {
+    draw('- [x] done\n- [ ] todo')
+    expect(screen.getAllByRole('checkbox')).toHaveLength(2)
+    cleanup()
+    draw('~~gone~~ and https://example.test/x')
+    expect(document.querySelector('del')?.textContent).toBe('gone')
+    expect(screen.getByRole('link').getAttribute('href')).toBe('https://example.test/x')
   })
 
-  it('never emits an element that could execute or inject', () => {
-    // The input is model output. There is no HTML pass-through, so raw markup stays text.
-    const rendered = tags(Markdown({ source: '<script>alert(1)</script>\n\n<img onerror="x">\n\n<iframe></iframe>' }))
-    for (const forbidden of ['script', 'img', 'iframe']) expect(rendered, forbidden).not.toContain(forbidden)
-    expect(rendered).toContain('p')
+  it('decodes entities instead of showing them', () => {
+    draw('a &amp; b')
+    expect(document.querySelector('.markdown')?.textContent).toBe('a & b')
   })
 
-  it('opens links without handing the opener to the target', () => {
-    const link = findLink(Markdown({ source: '[l](https://x.test)' }))
-    expect(link?.href).toBe('https://x.test')
-    expect(link?.rel).toContain('noreferrer')
-    expect(link?.target).toBe('_blank')
+  it('gives a fenced block its language and a copy action, with the fence stripped', () => {
+    draw('```python\nwalk(item)\n```')
+    expect(screen.getByText('python')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Copy code' })).not.toBeNull()
+    expect(document.querySelector('.markdown-code pre')?.textContent).toBe('walk(item)')
+  })
+
+  it('keeps markdown inside a fence literal', () => {
+    draw('```hcl\nscripts = ["**a**", "# b"]\n```')
+    expect(document.querySelector('.markdown-code pre')?.textContent).toBe('scripts = ["**a**", "# b"]')
+    expect(document.querySelector('.markdown-code strong')).toBeNull()
+  })
+
+  it('does not turn raw HTML in model output into markup', () => {
+    // No `rehype-raw`, deliberately. A model writing a script tag gets a script tag shown to the reader,
+    // not run by them.
+    draw('<script>alert(1)</script> and <img onerror="x"> and <b>b</b>')
+    const markdown = document.querySelector('.markdown')
+    for (const tag of ['script', 'img', 'iframe', 'b']) {
+      expect(markdown?.querySelector(tag), tag).toBeNull()
+    }
+    expect(markdown?.textContent).toContain('alert(1)')
+  })
+
+  it('drops a link scheme that can execute', () => {
+    draw('[click](javascript:alert(1))')
+    // Queried as an element, not by role: react-markdown's default `urlTransform` empties the href, and
+    // an anchor with no usable href is not an accessible link -- which is the point.
+    const anchor = document.querySelector('.markdown a')
+    expect(anchor?.getAttribute('href')).toBe('')
+    expect(anchor?.textContent).toBe('click')
+  })
+
+  it('does not hand a target window the opener', () => {
+    draw('[x](https://example.test)')
+    const link = screen.getByRole('link')
+    expect(link.getAttribute('target')).toBe('_blank')
+    expect(link.getAttribute('rel')).toContain('noreferrer')
+  })
+
+  it('leaves an unterminated fence readable while it streams', () => {
+    // Called on every stream delta, so a block still arriving must not turn the reply into punctuation.
+    draw('before\n\n```py\nprint(1)')
+    expect(document.querySelector('.markdown-code pre')?.textContent).toBe('print(1)')
+    expect(screen.getByText('before')).not.toBeNull()
   })
 })
-
-function propsOf(node: ReactNode, componentName: string): Readonly<Record<string, unknown>> | null {
-  if (Array.isArray(node)) {
-    for (const child of node) {
-      const found = propsOf(child, componentName)
-      if (found !== null) return found
-    }
-    return null
-  }
-  if (!isValidElement(node)) return null
-  const element = node as ReactElement<{ readonly children?: ReactNode }>
-  if (typeof element.type === 'function' && element.type.name === componentName) {
-    return element.props as Readonly<Record<string, unknown>>
-  }
-  return propsOf(element.props.children, componentName)
-}
-
-function findLink(node: ReactNode): { readonly href?: string; readonly rel?: string; readonly target?: string } | null {
-  if (Array.isArray(node)) {
-    for (const child of node) {
-      const found = findLink(child)
-      if (found !== null) return found
-    }
-    return null
-  }
-  if (!isValidElement(node)) return null
-  const element = node as ReactElement<{ readonly children?: ReactNode; readonly href?: string; readonly rel?: string; readonly target?: string }>
-  if (element.type === 'a') return element.props
-  return findLink(element.props.children)
-}
