@@ -3993,6 +3993,175 @@ body.is-resizing-panel-vertical * {
   color: var(--color-ink-muted);
 }
 
+/* Rendered model output. Every rule here is scoped under `.markdown` so it cannot reach the rest of the
+   workbench: these are bare `h2`/`ul`/`pre` selectors, and the elements come from untrusted text. */
+.markdown {
+  display: grid;
+  gap: var(--space-sm);
+  min-width: 0;
+  color: var(--color-ink);
+  line-height: 1.65;
+}
+
+.markdown > :first-child { margin-top: 0; }
+.markdown > :last-child { margin-bottom: 0; }
+
+.markdown p {
+  margin: 0;
+  /* Model output contains long identifiers and paths that have no break opportunity. */
+  overflow-wrap: anywhere;
+}
+
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.markdown h4,
+.markdown h5,
+.markdown h6 {
+  margin: var(--space-sm) 0 0;
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  line-height: 1.3;
+}
+
+.markdown h1 { font-size: var(--text-lg); }
+.markdown h2 { font-size: var(--text-md); }
+.markdown h3,
+.markdown h4,
+.markdown h5,
+.markdown h6 { font-size: var(--text-sm); }
+
+.markdown ul,
+.markdown ol {
+  display: grid;
+  gap: var(--space-2xs);
+  margin: 0;
+  padding-left: 1.35rem;
+}
+
+.markdown li { min-width: 0; }
+
+/* A nested list is the child of an item, so it needs its own spacing rather than the parent's gap. */
+.markdown li > ul,
+.markdown li > ol {
+  margin-top: var(--space-2xs);
+}
+
+.markdown blockquote {
+  margin: 0;
+  padding: 0 0 0 var(--space-sm);
+  color: var(--color-ink-muted);
+  border-left: 2px solid var(--color-rule-strong);
+}
+
+.markdown hr {
+  width: 100%;
+  height: 0;
+  margin: var(--space-2xs) 0;
+  border: 0;
+  border-top: var(--rule-thin) solid var(--color-rule);
+}
+
+.markdown a {
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Inline code, not a block: sized down slightly so a code span does not change the line's height. */
+.markdown code {
+  padding: 0.1em 0.3em;
+  color: var(--color-ink);
+  background: var(--color-surface-inset);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+
+.markdown-code {
+  overflow: hidden;
+  background: var(--color-surface-inset);
+  border: var(--rule-thin) solid var(--color-rule);
+  border-radius: var(--radius-sm);
+}
+
+.markdown-code > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  padding: var(--space-2xs) var(--space-xs);
+  color: var(--color-ink-muted);
+  border-bottom: var(--rule-thin) solid var(--color-rule);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.markdown-code__copy {
+  display: grid;
+  place-items: center;
+  padding: 2px;
+  color: var(--color-ink-muted);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.markdown-code__copy:hover { color: var(--color-ink); }
+
+.markdown-code pre {
+  margin: 0;
+  padding: var(--space-xs);
+  overflow-x: auto;
+  background: transparent;
+}
+
+/* A block of code keeps its own line breaks and is not re-wrapped: indentation carries meaning. */
+.markdown-code code {
+  padding: 0;
+  background: transparent;
+  font-size: var(--text-xs);
+  line-height: 1.55;
+  overflow-wrap: normal;
+  white-space: pre;
+}
+
+/* Reasoning, while it is the only thing happening. Deliberately quieter than the answer. */
+.chat-thinking--live {
+  display: grid;
+  gap: var(--space-2xs);
+  padding: var(--space-xs) 0 var(--space-xs) var(--space-sm);
+  border-left: 2px solid var(--color-rule-strong);
+}
+
+.chat-thinking__label {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.chat-thinking--live p,
+.chat-thinking__text {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.chat-message__pending {
+  color: var(--color-ink-muted);
+}
+
+/* A reader's own text is not re-flowed: they typed the line breaks. */
+.chat-message__text {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 .run-status-bar {
   width: min(54rem, 100%);
   margin: var(--space-sm) auto 0;

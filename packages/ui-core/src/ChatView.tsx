@@ -27,6 +27,7 @@ import { getDraft, setDraft } from './draft-store.js'
 import { usePreferences, shouldSubmitOnEnter } from './local-preferences.js'
 import { compactId } from './OperationsPrimitives.js'
 import { Disclosure, EmptyState, LoadingState } from './presentation.js'
+import { Markdown } from './Markdown.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { slashMenuBlocksSubmit, useSlashCommand, type SlashCategoryConfig, type SlashTopCommandConfig } from './slash-command.js'
 import { SlashMenu } from './SlashMenu.js'
@@ -191,6 +192,7 @@ export function ChatView({
     : `${stepOutput.step_id}:${stepOutput.attempt_id}`
   const liveBuffer = useStreamBuffer(bufferKey)
   const liveText = liveBuffer !== null && liveBuffer.version > 0 ? liveBuffer.text : (stepOutput?.text ?? '')
+  const liveThinking = liveBuffer?.thinking ?? ''
   const showStreamingIndicator = runIsActive
 
   const contextQuery = useInfiniteQuery({
@@ -440,10 +442,15 @@ export function ChatView({
         )}
         {messageItems.map((item) => {
           const message = messageById.get(item.source_id)
+          const body = message?.body_text ?? ''
           return (
             <div key={item.context_item_id} className={`chat-message chat-message--${message?.role ?? 'unknown'}`}>
               <span className="chat-message__role">{roleLabel(message?.role)}</span>
-              <p>{message?.body_text ?? '…'}</p>
+              {/* Only the model writes Markdown. A reader's own text is shown as they typed it: rendering
+                  it would eat the asterisks and underscores out of whatever they pasted. */}
+              {message?.role === 'assistant' && body.length > 0
+                ? <Markdown source={body} />
+                : <p className="chat-message__text">{body.length > 0 ? body : '…'}</p>}
             </div>
           )
         })}
@@ -460,12 +467,23 @@ export function ChatView({
         {showStreamingIndicator && waitingCalls.length === 0 && (
           <div className="chat-message chat-message--assistant chat-message--streaming">
             <span className="chat-message__role"><Loader size="xs" /> Assistant</span>
-            <p>{liveText.length === 0 ? 'Thinking…' : liveText}</p>
-            {liveBuffer?.thinking !== undefined && liveBuffer.thinking.length > 0 && (
-              <Disclosure label="Thinking">
-                <p>{liveBuffer.thinking}</p>
+            {/* Reasoning is shown while it is the only thing happening, and folded away the moment the
+                answer starts: it is how the reader knows the model is working rather than wedged, and it
+                is not what they came to read once there is an answer. It is never persisted -- the Server
+                streams `thinking` deltas but only saves `text` -- so this is the one chance to see it. */}
+            {liveThinking.length > 0 && liveText.length === 0 && (
+              <div className="chat-thinking chat-thinking--live">
+                <span className="chat-thinking__label">Thinking</span>
+                <p>{liveThinking}</p>
+              </div>
+            )}
+            {liveThinking.length > 0 && liveText.length > 0 && (
+              <Disclosure label="Thought before answering">
+                <p className="chat-thinking__text">{liveThinking}</p>
               </Disclosure>
             )}
+            {liveText.length === 0 && liveThinking.length === 0 && <p className="chat-message__pending">Thinking…</p>}
+            {liveText.length > 0 && <Markdown source={liveText} />}
           </div>
         )}
       </div>
