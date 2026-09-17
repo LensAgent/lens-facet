@@ -2,14 +2,15 @@ import type { LensApiClient } from '@lens/api-client'
 import type { Page, SessionSnapshot, SessionTimelineEntry } from '@lens/contracts-types'
 import { connectionStore, queryKeys } from '@lens/domain'
 import { Badge, Button, Code, Input, NativeSelect, Tabs, Tooltip } from '@mantine/core'
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery } from '@tanstack/react-query'
 import { Braces, CircleDot, History, ListTree, Users, Wrench } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useStore } from 'zustand'
 import { AgentsPanel } from './AgentsPanel.js'
-import { CallTimelineItem, type CallActionRoute } from './ChatView.js'
+import { CallTimelineItem, useCallAction } from './ChatView.js'
 import { ContextPanel } from './ContextPanel.js'
+import { ErrorBoundary } from './ErrorBoundary.js'
 import { compactId, normalizeError, useOperationQuery, requireRoute } from './OperationsPrimitives.js'
 import type { SessionTab } from '@lens/domain'
 import { Disclosure, EmptyState, LoadingState } from './presentation.js'
@@ -63,6 +64,30 @@ export function SessionTabContent({
   // seventh tab. The tab set is fixed at six by webui-implementation.md, and dropping the
   // timeline outright would leave CORE-30 with no UI at all, which the coverage principle
   // in design.md does not allow.
+  // Each inspector is boundaried on its own. These are read-only diagnostic views over Server-shaped
+  // records, and the one thing they must not do is take the workbench with them: a Trace tab reading a
+  // field the Server had stopped sending threw during render, and with the only boundary wrapped around
+  // the whole app, React discarded everything and the window went blank. Losing a panel is a bug worth
+  // seeing; losing the Session, the rail and the composer with it is a different order of failure.
+  // Keyed by tab so switching away from a failed panel clears it rather than latching the error.
+  return (
+    <ErrorBoundary key={tab} scope="panel">
+      <SessionTabPanel activeAgentId={activeAgentId} client={client} sessionId={sessionId} tab={tab} />
+    </ErrorBoundary>
+  )
+}
+
+function SessionTabPanel({
+  client,
+  tab,
+  sessionId,
+  activeAgentId
+}: {
+  readonly client: LensApiClient
+  readonly tab: SessionTab
+  readonly sessionId: string
+  readonly activeAgentId: string | null
+}) {
   if (tab === 'trace') {
     return (
       <>
@@ -276,18 +301,6 @@ function CallsInspector({ client, sessionId }: { readonly client: LensApiClient;
       {action.error !== null && <ErrorDetail error={normalizeError(action.error)} />}
     </section>
   )
-}
-
-function useCallAction(client: LensApiClient) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: async (input: { readonly routeId: CallActionRoute; readonly callId: string; readonly body: Readonly<Record<string, unknown>> }) => client.request({
-      route: requireRoute(input.routeId),
-      path: { call_id: input.callId },
-      body: input.body
-    }),
-    onSuccess: () => void queryClient.invalidateQueries()
-  })
 }
 
 function TraceMetric({ label, value }: { readonly label: string; readonly value: number }) {

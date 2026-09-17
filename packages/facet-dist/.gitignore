@@ -1,0 +1,4 @@
+# Collected by scripts/collect.mjs at prepack time. Build output does not belong in git: committed, it
+# drifts from the source it claims to be, and a stale copy would publish silently.
+assets/
+index.html

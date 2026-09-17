@@ -15,6 +15,8 @@ export interface LocalPreferences {
   readonly modelReference: string | null
   readonly modelReasoningEffort: string | null
   readonly sessionDetailsVisible: boolean
+  readonly workspaceOrderByProject: Readonly<Record<string, readonly string[]>>
+  readonly advancedNavOpen: boolean
 }
 
 /**
@@ -33,9 +35,17 @@ export interface LocalPreferences {
  *   Project/Workspace pair. It never changes the server-owned Workspace paths.
  * - `pinnedProjectIds` orders the rail only. Projects have no server-side pin field, so this is
  *   deliberately client-local rather than a mirror of backend state.
+ * - `workspaceOrderByProject` orders the Workspace rows on a Project card. Workspaces have no
+ *   ordinal on the server and no reorder Route, so this order is client-local: it does not follow
+ *   the reader to another browser and no other client sees it. Ids that no longer exist are
+ *   ignored, and Workspaces the order has not seen yet keep their server position at the end.
  * - `sessionDetailsVisible` reveals the Session header's identifiers and counts. They are
  *   diagnostic rather than part of the working loop, so they start collapsed and the choice
  *   persists once made.
+ * - `advancedNavOpen` reveals the Control Center's Advanced sections. It persists because the shell
+ *   unmounts on the way back to a Session, and a reader who opened Advanced to work in it should not
+ *   have to reopen it on every return. A view inside Advanced always shows its section regardless,
+ *   so a deep link never lands on a page whose own nav entry is hidden.
  * - `modelReference` and `modelReasoningEffort` are the composer's default for the *next* Task.
  *   They are a client-side preference, not Agent state: an existing Agent's model lives on the
  *   Agent and is changed through `AG-04`, so editing one never rewrites the other.
@@ -51,7 +61,9 @@ const DEFAULT_PREFERENCES: LocalPreferences = {
   pinnedProjectIds: [],
   modelReference: null,
   modelReasoningEffort: null,
-  sessionDetailsVisible: false
+  sessionDetailsVisible: false,
+  workspaceOrderByProject: {},
+  advancedNavOpen: false
 }
 
 const STORAGE_KEY = 'lens-facet.preferences.v1'

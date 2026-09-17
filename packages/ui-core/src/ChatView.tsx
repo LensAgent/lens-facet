@@ -2,6 +2,7 @@ import { LensApiError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
 import {
   ACTIVE_RUN_STATUSES,
   type AgentDetail,
+  type SessionDetail,
   type AgentSummary,
   type BatchReadResponse,
   type CallSummary,
@@ -27,12 +28,37 @@ import { getDraft, setDraft } from './draft-store.js'
 import { usePreferences, shouldSubmitOnEnter } from './local-preferences.js'
 import { compactId } from './OperationsPrimitives.js'
 import { Disclosure, EmptyState, LoadingState } from './presentation.js'
+import { Markdown } from './Markdown.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { slashMenuBlocksSubmit, useSlashCommand, type SlashCategoryConfig, type SlashTopCommandConfig } from './slash-command.js'
 import { SlashMenu } from './SlashMenu.js'
+import { sessionTitleOnFirstMessage } from './session-title.js'
 import { useTaskList } from './task-list.js'
 
 export type CallActionRoute = 'CALL-04' | 'CALL-05' | 'CALL-06' | 'CALL-07'
+
+/** Every Call the reader has to act on. Filtered to the open Agent client-side; CALL-01 is Project-scoped. */
+const WAITING_CALL_QUERY = { state: 'WAITING', limit: 50 } as const
+
+/**
+ * Approve, reject, cancel or answer a Call. Lives beside `CallTimelineItem` because the Chat view and
+ * the side panel render the same waiting Call and must act on it the same way.
+ */
+export function useCallAction(client: LensApiClient) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: {
+      readonly routeId: CallActionRoute
+      readonly callId: string
+      readonly body: Readonly<Record<string, unknown>>
+    }) => client.request({
+      route: requireRoute(input.routeId),
+      path: { call_id: input.callId },
+      body: input.body
+    }),
+    onSuccess: () => void queryClient.invalidateQueries()
+  })
+}
 
 /**
  * Chat / session runtime view (Phase 3 of the redesign).
@@ -101,6 +127,23 @@ export function ChatView({
   })
 
   const agentDetail = agentQuery.data?.data ?? null
+
+  // A Session created from the rail is called "New session", because at that point there is nothing to
+  // name it after. The first message is what gives it a subject, so it is read here to rename the Session
+  // once -- see `sessionTitleOnFirstMessage` for why the rule reads the current title rather than counting
+  // messages.
+  const sessionId = agentDetail?.agent.aggregate_session_id ?? null
+  const sessionQuery = useQuery({
+    queryKey: queryKeys.route(identity, 'SES-03', { session_id: sessionId ?? '' }, {}),
+    queryFn: async ({ signal }) => {
+      if (sessionId === null) throw new Error('No Session is selected.')
+      return client.request<SessionDetail>({ route: requireRoute('SES-03'), path: { session_id: sessionId }, signal })
+    },
+    enabled: synced && sessionId !== null,
+    meta: sessionId === null ? {} : { readRoute: `/api/v1/sessions/${sessionId}` }
+  })
+  const session = sessionQuery.data?.data.session ?? null
+
   const configOptionsQuery = useQuery({
     queryKey: queryKeys.route(identity, 'CORE-15', {}, {}),
     queryFn: async ({ signal }) => client.request<ConfigOptions>({ route: requireRoute('CORE-15'), signal }),
@@ -168,6 +211,7 @@ export function ChatView({
     : `${stepOutput.step_id}:${stepOutput.attempt_id}`
   const liveBuffer = useStreamBuffer(bufferKey)
   const liveText = liveBuffer !== null && liveBuffer.version > 0 ? liveBuffer.text : (stepOutput?.text ?? '')
+  const liveThinking = liveBuffer?.thinking ?? ''
   const showStreamingIndicator = runIsActive
 
   const contextQuery = useInfiniteQuery({
@@ -218,6 +262,24 @@ export function ChatView({
     for (const message of messagesQuery.data ?? []) map.set(message.message_id, message)
     return map
   }, [messagesQuery.data])
+
+  // A Call that cannot proceed without the reader belongs in the conversation, because the conversation
+  // is where they are looking. Policy-gated Capabilities -- `ask_user` among them, under any preset that
+  // does not grant it outright -- park a Call in WAITING until it is approved, and the Chat rendered a
+  // "Thinking..." spinner over the top of it. The prompt existed and was answerable, just three tabs
+  // away in Calls, so a Run that was waiting on one click looked indistinguishable from a hung model.
+  const waitingCallsQuery = useQuery({
+    queryKey: queryKeys.route(identity, 'CALL-01', {}, WAITING_CALL_QUERY),
+    queryFn: async ({ signal }) => client.request<Page<CallSummary>>({
+      route: requireRoute('CALL-01'),
+      query: WAITING_CALL_QUERY,
+      signal
+    }),
+    enabled: synced,
+    meta: { readRoute: '/api/v1/calls' }
+  })
+  const callAction = useCallAction(client)
+  const waitingCalls = (waitingCallsQuery.data?.data.items ?? []).filter((call) => call.agent_id === agentId)
   const messagesPending = messageIds.length > 0 && messagesQuery.isPending
 
   const [text, setTextState] = useState(() => getDraft(agentId))
@@ -298,6 +360,21 @@ export function ChatView({
         body: { text: trimmed },
         idempotencyKey
       })
+      // After the message, never before: the title is cosmetic and the message is the point, so a failed
+      // rename must not cost the reader their message. A lost CAS race means someone else already named
+      // the Session, which is the outcome this wanted anyway.
+      const title = session === null ? null : sessionTitleOnFirstMessage(session.title, trimmed)
+      if (title !== null && session !== null) {
+        try {
+          await client.request({
+            route: requireRoute('SES-04'),
+            path: { session_id: session.session_id },
+            body: { title, expected_revision: session.revision }
+          })
+        } catch {
+          // Left as it was. The Session still works, and the rail's rename can still fix the name.
+        }
+      }
       return response.data
     },
     onSuccess: () => {
@@ -399,22 +476,48 @@ export function ChatView({
         )}
         {messageItems.map((item) => {
           const message = messageById.get(item.source_id)
+          const body = message?.body_text ?? ''
           return (
             <div key={item.context_item_id} className={`chat-message chat-message--${message?.role ?? 'unknown'}`}>
               <span className="chat-message__role">{roleLabel(message?.role)}</span>
-              <p>{message?.body_text ?? '…'}</p>
+              {/* Only the model writes Markdown. A reader's own text is shown as they typed it: rendering
+                  it would eat the asterisks and underscores out of whatever they pasted. */}
+              {message?.role === 'assistant' && body.length > 0
+                ? <Markdown source={body} />
+                : <p className="chat-message__text">{body.length > 0 ? body : '…'}</p>}
             </div>
           )
         })}
-        {showStreamingIndicator && (
+        {/* Before the streaming indicator: a waiting Call is the reason nothing is streaming. */}
+        {waitingCalls.map((call) => (
+          <CallTimelineItem
+            actionPending={callAction.isPending}
+            call={call}
+            key={call.call_id}
+            onAction={(routeId, body) => callAction.mutate({ routeId, callId: call.call_id, body })}
+          />
+        ))}
+        {callAction.error !== null && <ErrorDetail error={normalizeError(callAction.error)} />}
+        {showStreamingIndicator && waitingCalls.length === 0 && (
           <div className="chat-message chat-message--assistant chat-message--streaming">
             <span className="chat-message__role"><Loader size="xs" /> Assistant</span>
-            <p>{liveText.length === 0 ? 'Thinking…' : liveText}</p>
-            {liveBuffer?.thinking !== undefined && liveBuffer.thinking.length > 0 && (
-              <Disclosure label="Thinking">
-                <p>{liveBuffer.thinking}</p>
+            {/* Reasoning is shown while it is the only thing happening, and folded away the moment the
+                answer starts: it is how the reader knows the model is working rather than wedged, and it
+                is not what they came to read once there is an answer. It is never persisted -- the Server
+                streams `thinking` deltas but only saves `text` -- so this is the one chance to see it. */}
+            {liveThinking.length > 0 && liveText.length === 0 && (
+              <div className="chat-thinking chat-thinking--live">
+                <span className="chat-thinking__label">Thinking</span>
+                <p>{liveThinking}</p>
+              </div>
+            )}
+            {liveThinking.length > 0 && liveText.length > 0 && (
+              <Disclosure label="Thought before answering">
+                <p className="chat-thinking__text">{liveThinking}</p>
               </Disclosure>
             )}
+            {liveText.length === 0 && liveThinking.length === 0 && <p className="chat-message__pending">Thinking…</p>}
+            {liveText.length > 0 && <Markdown source={liveText} />}
           </div>
         )}
       </div>
@@ -596,6 +699,8 @@ export function CallTimelineItem({
 }) {
   const [answer, setAnswer] = useState('{}')
   const parsedAnswer = parseStructuredAnswer(answer)
+  const prompt = promptOf(call.user_prompt)
+  const options = promptOptions(prompt)
   const waitingForReview = call.state === 'WAITING' && call.wait_reason === 'policy_review'
   const waitingForUser = call.state === 'WAITING' && call.wait_reason === 'user_input'
   const terminal = call.state === 'TERMINAL'
@@ -614,7 +719,11 @@ export function CallTimelineItem({
         <Code title={call.call_id}>{compactId(call.call_id)}</Code>
       </header>
       <p className="call-timeline-item__summary">
-        {waitingForReview ? 'This action is waiting for your approval.' : waitingForUser ? 'This action is waiting for a structured answer.' : `${call.source === 'llm' ? 'Agent' : 'User'} call · ${outcomeLabel}`}
+        {waitingForReview
+          ? 'This action is waiting for your approval.'
+          : waitingForUser
+            ? prompt?.question ?? 'This action is waiting for a structured answer.'
+            : `${call.source === 'llm' ? 'Agent' : 'User'} call · ${outcomeLabel}`}
       </p>
       <dl className="call-timeline-item__facts">
         <div><dt>Policy</dt><dd>{call.policy_value ?? '—'}</dd></div>
@@ -627,7 +736,28 @@ export function CallTimelineItem({
           <Button color="red" disabled={actionPending} leftSection={<X size={14} />} onClick={() => onAction('CALL-05', { expected_revision: call.revision })} variant="light">Reject</Button>
         </div>
       )}
-      {waitingForUser && (
+      {/* An option prompt is answered by choosing an option. Every `ask`-policy Capability parks here --
+          the Server records a `policy_approval` prompt with `wait_reason: user_input`, not
+          `policy_review` -- so this was the branch a reader actually met, and it asked them to hand-write
+          `{"decision":"approve"}` to let a Call through. The Server accepts an option's bare `value` for
+          `policy_approval` and `question` prompts alike, which is what these buttons send. */}
+      {waitingForUser && options.length > 0 && (
+        <div className="action-row">
+          {options.map((option) => (
+            <Button
+              {...(option.value === 'reject' ? { color: 'red' as const } : {})}
+              disabled={actionPending}
+              key={option.value}
+              leftSection={option.value === 'reject' ? <X size={14} /> : <Check size={14} />}
+              onClick={() => onAction('CALL-07', { expected_revision: call.revision, answer: option.value })}
+              variant={option.value === 'reject' ? 'light' : 'filled'}
+            >
+              {option.label}
+            </Button>
+          ))}
+        </div>
+      )}
+      {waitingForUser && (options.length === 0 || prompt?.allow_freeform === true) && (
         <form className="call-timeline-item__answer" onSubmit={(event) => {
           event.preventDefault()
           if (parsedAnswer === null) return
@@ -648,6 +778,28 @@ export function CallTimelineItem({
       </Disclosure>
     </article>
   )
+}
+
+interface CallPrompt {
+  readonly question?: string
+  readonly allow_freeform?: boolean
+  readonly options?: readonly unknown[]
+}
+
+function promptOf(value: unknown): CallPrompt | null {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as CallPrompt : null
+}
+
+/** The `{ label, value }` pairs a prompt offers. `value` is what the Server validates the answer against. */
+function promptOptions(prompt: CallPrompt | null): readonly { readonly label: string; readonly value: string }[] {
+  if (prompt === null || !Array.isArray(prompt.options)) return []
+  const options: { readonly label: string; readonly value: string }[] = []
+  for (const entry of prompt.options) {
+    if (typeof entry !== 'object' || entry === null) continue
+    const { label, value } = entry as { readonly label?: unknown; readonly value?: unknown }
+    if (typeof value === 'string') options.push({ label: typeof label === 'string' ? label : value, value })
+  }
+  return options
 }
 
 function parseStructuredAnswer(value: string): Readonly<Record<string, unknown>> | null {

@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity,
   Cable,
+  ChevronDown,
   ChevronRight,
   CircleAlert,
   Code2,
@@ -19,6 +20,7 @@ import {
   Info,
   LayoutDashboard,
   ListChecks,
+  MessageCircle,
   Plug,
   RefreshCw,
   ScrollText,
@@ -49,6 +51,7 @@ import { setPreferences, usePreferences } from './local-preferences.js'
 import { navigation, surfaceGroup, useNavigation, type Surface } from '@lens/domain'
 import { SessionComposer } from './SessionComposer.js'
 import { useSessionAgents } from './session-agents.js'
+import { sessionStatusLabel, useTaskSessions } from './session-list.js'
 import { SessionTabBar, SessionTabContent, type SessionTab } from './SessionSidePanel.js'
 import { SettingsAgents } from './SettingsAgents.js'
 import { SettingsGeneral } from './SettingsGeneral.js'
@@ -69,7 +72,21 @@ import { FacetThemeProvider } from './theme.js'
 type NavItem = { readonly icon: typeof Activity; readonly id: Surface; readonly label: string }
 type NavGroup = { readonly id: string; readonly label: string; readonly items: readonly NavItem[] }
 
-const NAV_GROUPS: readonly NavGroup[] = [
+/**
+ * The Control Center opens on three sections and a way in to the rest. Seventeen entries under three
+ * headings gave a reader arriving to change a model the same weight of choice as one auditing Call
+ * history, and the three that answer everyday questions sat among fourteen that do not.
+ *
+ * Everything else keeps its heading inside Advanced rather than being flattened into one list: the
+ * point is to fold the depth away, not to lose the grouping once it is unfolded.
+ */
+const PRIMARY_ITEMS: readonly NavItem[] = [
+  { icon: SlidersHorizontal, id: 'settings-general', label: 'General' },
+  { icon: Cpu, id: 'settings-models', label: 'Models' },
+  { icon: Plug, id: 'settings-mcp', label: 'MCP' }
+]
+
+const ADVANCED_GROUPS: readonly NavGroup[] = [
   {
     id: 'runtime',
     label: 'Runtime',
@@ -88,12 +105,9 @@ const NAV_GROUPS: readonly NavGroup[] = [
     id: 'settings',
     label: 'Settings',
     items: [
-      { icon: SlidersHorizontal, id: 'settings-general', label: 'General' },
-      { icon: Cpu, id: 'settings-models', label: 'Models' },
       { icon: UserRound, id: 'settings-roles', label: 'Runtime Roles' },
       { icon: ShieldCheck, id: 'settings-policy', label: 'Policy' },
       { icon: Wrench, id: 'settings-tools', label: 'Tools' },
-      { icon: Plug, id: 'settings-mcp', label: 'MCP' },
       { icon: Code2, id: 'settings-lsp', label: 'LSP' }
     ]
   },
@@ -106,6 +120,18 @@ const NAV_GROUPS: readonly NavGroup[] = [
     ]
   }
 ]
+
+/** Every Surface behind Advanced, so a view inside it can reveal its own section. */
+const ADVANCED_SURFACES: ReadonlySet<Surface> = new Set(
+  ADVANCED_GROUPS.flatMap((group) => group.items.map((item) => item.id))
+)
+
+/**
+ * Where the Control Center opens when the reader was not already inside it. This was the Runtime
+ * Dashboard, which now lives behind Advanced -- opening there would have unfolded Advanced every time
+ * and left the four-entry nav unreachable in practice.
+ */
+const CONTROL_CENTER_HOME: Surface = 'settings-general'
 
 function isControlCenterView(surface: Surface): boolean {
   return surfaceGroup(surface) !== 'workbench'
@@ -430,7 +456,7 @@ function AppContent({
         <SidebarFooter
           client={client}
           isActive={isControlCenterView(view)}
-          onOpenControlCenter={() => navigate(isControlCenterView(view) ? view : 'runtime-dashboard')}
+          onOpenControlCenter={() => navigate(isControlCenterView(view) ? view : CONTROL_CENTER_HOME)}
         />
         <ResizeHandle className="sidebar__resize-handle" direction="horizontal" label="Resize navigation" {...sidebarResize} />
       </AppShell.Navbar>
@@ -494,6 +520,9 @@ function AppContent({
               workspaces={workspaces}
               onSelectAgent={setSelectedAgentId}
               onSwitchTask={(projectId, taskId) => openTask(projectId, taskId)}
+              onSelectSession={(sessionId) => {
+                if (selectedProjectId !== null) openTask(selectedProjectId, selectedTaskId, sessionId)
+              }}
               onChangeTab={setSessionTab}
               onOpenProject={openProject}
             />
@@ -525,6 +554,7 @@ function SessionOverview({
   workspaces,
   onSelectAgent,
   onSwitchTask,
+  onSelectSession,
   onChangeTab,
   onOpenProject
 }: {
@@ -537,6 +567,7 @@ function SessionOverview({
   readonly workspaces: readonly WorkspaceSummary[]
   readonly onSelectAgent: (agentId: string | null) => void
   readonly onSwitchTask: (projectId: string, taskId: string) => void
+  readonly onSelectSession: (sessionId: string) => void
   readonly onChangeTab: (tab: SessionTab) => void
   readonly onOpenProject: (workspaceId?: string | null) => void
 }) {
@@ -563,21 +594,78 @@ function SessionOverview({
     meta: sessionId === null ? {} : { readRoute: `/api/v1/sessions/${sessionId}` }
   })
   const agentsQuery = useSessionAgents(client, sessionId)
+  // Only the no-Session view lists a Task's Sessions. Once one is open the rail already shows the
+  // set, so this stays unfetched rather than paying for a page nothing renders.
+  const taskSessionsQuery = useTaskSessions(client, sessionId === null ? taskId : null)
   const preferences = usePreferences()
 
   if (phase !== 'synced') return <div className="session-landing"><p>Waiting for a synchronized connection.</p></div>
   if (sessionId === null) {
     if (taskQuery.isPending) return <div className="session-landing"><p>Loading task...</p></div>
     if (taskQuery.error || taskQuery.data === undefined) return <div className="session-landing"><p>Could not load this task.</p></div>
+    const task = taskQuery.data.data.task
+    const sessions = taskSessionsQuery.data?.data.items ?? []
+    // A Task's files are the files of the Workspace that Task runs in -- not whichever Workspace the
+    // Project row happens to have active, which is what this opened before and is a different folder
+    // whenever the Task was started somewhere other than the default. `TaskSummary.workspace_ids`
+    // arrives with the Task, so resolving it costs no request. A Task with no Agent yet has no
+    // Workspace of its own; that case falls through to the Project's active one.
+    const taskWorkspace = workspaces.find((workspace) => task.workspace_ids.includes(workspace.workspace_id))
     return (
       <section className="task-empty-view">
         <div className="session-breadcrumb" aria-label="Current location">
-          <span>{projectName ?? 'Project'}</span><ChevronRight size={13} /><strong>{taskQuery.data.data.task.title}</strong>
+          <span>{projectName ?? 'Project'}</span><ChevronRight size={13} /><strong>{task.title}</strong>
         </div>
         <div className="task-empty-view__icon"><ListChecks size={20} /></div>
-        <h1>{taskQuery.data.data.task.title}</h1>
-        <p>No Session is selected.</p>
-        <Button leftSection={<FolderTree size={14} />} onClick={() => onOpenProject()} variant="subtle">Project files</Button>
+        <h1>{task.title}</h1>
+        <p>
+          {sessions.length === 0
+            ? 'This Task has no Session yet.'
+            : sessions.length === 1
+              ? 'This Task holds one Session.'
+              : `This Task holds ${sessions.length} Sessions.`}
+        </p>
+        <div className="task-empty-view__sessions">
+          {taskSessionsQuery.isPending && <p className="task-empty-view__note">Loading Sessions...</p>}
+          {taskSessionsQuery.error !== null && <ErrorDetail error={normalizeError(taskSessionsQuery.error)} />}
+          {!taskSessionsQuery.isPending && taskSessionsQuery.error === null && sessions.length === 0 && (
+            <p className="task-empty-view__note">Use + on this Task in the navigation rail to start one.</p>
+          )}
+          {sessions.map((session, index) => (
+            <UnstyledButton
+              className="task-empty-view__session"
+              key={session.session_id}
+              onClick={() => onSelectSession(session.session_id)}
+            >
+              <MessageCircle size={14} />
+              <span className="task-empty-view__session-copy">
+                <strong>{session.title.trim().length > 0 ? session.title : `Session ${index + 1}`}</strong>
+                <small>{sessionStatusLabel(session.status)}</small>
+              </span>
+              {/* The dot and the chevron share one trailing cell. Given a column each, a Session with
+                  no active Run rendered three children into four columns and left the chevron beside
+                  the title instead of at the edge. */}
+              <span className="task-empty-view__session-end">
+                {session.active_run_count > 0 && <span className="task-empty-view__session-live" aria-label="Active run" />}
+                <ChevronRight size={14} />
+              </span>
+            </UnstyledButton>
+          ))}
+        </div>
+        <Tooltip
+          label={taskWorkspace === undefined
+            ? 'Browse this Project\u2019s active Workspace'
+            : `Browse ${taskWorkspace.name}: ${taskWorkspace.paths.join(', ')}`}
+          multiline
+        >
+          <Button
+            leftSection={<FolderTree size={14} />}
+            onClick={() => onOpenProject(taskWorkspace?.workspace_id)}
+            variant="subtle"
+          >
+            Project files
+          </Button>
+        </Tooltip>
       </section>
     )
   }
@@ -714,6 +802,11 @@ function ControlCenterShell({
   readonly onBack: () => void
   readonly onNavigate: (surface: Surface) => void
 }) {
+  const preferences = usePreferences()
+  // A view inside Advanced always shows its section, whatever the stored choice says. Otherwise a deep
+  // link to Logs, or a Back that returns to where the reader was, renders a page whose own nav entry
+  // is folded away and no entry looks current.
+  const advancedOpen = preferences.advancedNavOpen || ADVANCED_SURFACES.has(activeView)
   return (
     <div className="control-center">
       <header className="control-center-header">
@@ -722,29 +815,54 @@ function ControlCenterShell({
       </header>
       <ResizableSplit className="control-center-body" initialSize={208} maxSize={288} minSize={168} storageKey="control-center-nav">
         <nav className="control-center-nav" aria-label="Control center sections">
-          {NAV_GROUPS.map((group) => (
+          <div className="control-center-nav__group">
+            {PRIMARY_ITEMS.map((item) => (
+              <ControlCenterNavItem activeView={activeView} item={item} key={item.id} onNavigate={onNavigate} />
+            ))}
+          </div>
+          <UnstyledButton
+            aria-expanded={advancedOpen}
+            className="control-center-nav__item control-center-nav__advanced"
+            onClick={() => setPreferences({ advancedNavOpen: !preferences.advancedNavOpen })}
+            type="button"
+          >
+            {advancedOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+            <span>Advanced</span>
+          </UnstyledButton>
+          {advancedOpen && ADVANCED_GROUPS.map((group) => (
             <div className="control-center-nav__group" key={group.id} role="group" aria-label={group.label}>
               <div className="control-center-nav__group-label">{group.label}</div>
-              {group.items.map((item) => {
-                const Icon = item.icon
-                return (
-                  <UnstyledButton
-                    aria-current={activeView === item.id ? 'page' : undefined}
-                    className={activeView === item.id ? 'control-center-nav__item is-active' : 'control-center-nav__item'}
-                    key={item.id}
-                    onClick={() => onNavigate(item.id)}
-                    type="button"
-                  >
-                    <Icon size={15} /><span>{item.label}</span>
-                  </UnstyledButton>
-                )
-              })}
+              {group.items.map((item) => (
+                <ControlCenterNavItem activeView={activeView} item={item} key={item.id} onNavigate={onNavigate} />
+              ))}
             </div>
           ))}
         </nav>
         <div className="control-center-content">{children}</div>
       </ResizableSplit>
     </div>
+  )
+}
+
+function ControlCenterNavItem({
+  activeView,
+  item,
+  onNavigate
+}: {
+  readonly activeView: Surface
+  readonly item: NavItem
+  readonly onNavigate: (surface: Surface) => void
+}) {
+  const Icon = item.icon
+  return (
+    <UnstyledButton
+      aria-current={activeView === item.id ? 'page' : undefined}
+      className={activeView === item.id ? 'control-center-nav__item is-active' : 'control-center-nav__item'}
+      onClick={() => onNavigate(item.id)}
+      type="button"
+    >
+      <Icon size={15} /><span>{item.label}</span>
+    </UnstyledButton>
   )
 }
 

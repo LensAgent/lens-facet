@@ -186,6 +186,13 @@ describe('SyncController precise ownership invalidation', () => {
     expect(invalidated).toContain('/api/v1/runs/run:1')
     expect(invalidated).toContain('/api/v1/runs/run:1/timeline')
     expect(invalidated).toContain('/api/v1/sessions/session:1/snapshot')
+    // `SessionSummary.status` and `active_run_count` are derived from Runs, and `TaskSummary` counts
+    // them too, so a Run reaching a new state has to refresh the reads that compute from it. Only the
+    // Run's own Routes were refreshed, so a Session that had just succeeded went on showing whatever
+    // its badge last said until an unrelated refetch happened to correct it.
+    expect(invalidated, 'the Session read the header badge uses').toContain('/api/v1/sessions/session:1')
+    expect(invalidated, 'the Session list the rail uses').toContain('/api/v1/tasks/task:1/sessions')
+    expect(invalidated, 'the Task read the Task page uses').toContain('/api/v1/tasks/task:1')
 
     // Step change: read_route /api/v1/runs/:run_id/steps with entity_id = Step id,
     // owner_id = Run id. Must invalidate the Step output and the owning Run reads.

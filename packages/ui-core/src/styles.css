@@ -1562,6 +1562,11 @@ pre {
 
 .project-modal__file-list {
   display: grid;
+  /* `align-content` matters because this is a grid that is also a `flex: 1` child: it is taller than
+     its rows, and a grid's default `stretch` spends that leftover height by inflating every row. Six
+     files in a tall pane became six rows an inch apart. `start` keeps rows at their own height and
+     leaves the slack at the bottom, where it belongs. */
+  align-content: start;
   gap: var(--space-2xs);
   margin: 0;
   padding: 0;
@@ -3547,7 +3552,10 @@ body.is-resizing-panel-vertical * {
 
 .task-tree__task-row {
   display: grid;
-  grid-template-columns: 1.35rem minmax(0, 1fr);
+  /* Disclosure, title, action. The action needs its own column: with two, it wrapped onto a second
+     row instead of sitting beside the title. The column is reserved whether or not the action is
+     visible, so revealing it on hover does not shift the title. */
+  grid-template-columns: 1.35rem minmax(0, 1fr) auto;
   align-items: center;
   min-width: 0;
 }
@@ -3590,12 +3598,33 @@ body.is-resizing-panel-vertical * {
   width: 100%;
 }
 
+/* Hover says what the pointer is over. It used to be the same fill as a selected row, so pointing at a
+   row was indistinguishable from having chosen it. */
 .task-tree__task-button:hover,
-.task-tree__task.is-active > .task-tree__task-row .task-tree__task-button,
-.task-tree__session-button:hover,
-.task-tree__session-button.is-active {
+.task-tree__session-button:hover {
+  color: var(--color-ink);
+  background: var(--color-sidebar-hover);
+}
+
+/* On the path to the current row: a muted spine instead of a fill. Filling every level drew the open
+   Project, its open Task and the open Session as one solid block three rows tall. Dropping the fill
+   without putting anything back would have gone too far the other way -- every Project name is already
+   `--color-ink`, so an open branch would have looked exactly like a closed one. The spines make a
+   breadcrumb down to the one filled row. */
+.task-tree__task-button.is-path,
+.task-tree__session-button.is-path {
+  color: var(--color-ink);
+  background: transparent;
+  box-shadow: inset 2px 0 0 var(--color-rule-strong);
+}
+
+/* The current row, and only it. The spine is what makes the level legible at a glance: with a fill
+   alone, a selected Task and a selected Session an indent apart read as the same emphasis. */
+.task-tree__task-button.is-current,
+.task-tree__session-button.is-current {
   color: var(--color-ink);
   background: var(--color-sidebar-active);
+  box-shadow: inset 2px 0 0 var(--color-accent);
 }
 
 .task-tree__task-icon {
@@ -3769,6 +3798,12 @@ body.is-resizing-panel-vertical * {
 .control-center-nav__item.is-active {
   background: var(--color-accent-strong);
   color: var(--color-accent-ink);
+}
+
+/* Advanced is a disclosure, not a page: it is never `is-active`, and the groups it reveals draw their
+   own dividers, so it needs separation from the three entries above it and nothing else. */
+.control-center-nav__advanced {
+  margin-top: var(--space-2xs);
 }
 
 .control-center-content {
@@ -3956,6 +3991,175 @@ body.is-resizing-panel-vertical * {
 
 .chat-message--user .chat-message__role {
   color: var(--color-ink-muted);
+}
+
+/* Rendered model output. Every rule here is scoped under `.markdown` so it cannot reach the rest of the
+   workbench: these are bare `h2`/`ul`/`pre` selectors, and the elements come from untrusted text. */
+.markdown {
+  display: grid;
+  gap: var(--space-sm);
+  min-width: 0;
+  color: var(--color-ink);
+  line-height: 1.65;
+}
+
+.markdown > :first-child { margin-top: 0; }
+.markdown > :last-child { margin-bottom: 0; }
+
+.markdown p {
+  margin: 0;
+  /* Model output contains long identifiers and paths that have no break opportunity. */
+  overflow-wrap: anywhere;
+}
+
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.markdown h4,
+.markdown h5,
+.markdown h6 {
+  margin: var(--space-sm) 0 0;
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  line-height: 1.3;
+}
+
+.markdown h1 { font-size: var(--text-lg); }
+.markdown h2 { font-size: var(--text-md); }
+.markdown h3,
+.markdown h4,
+.markdown h5,
+.markdown h6 { font-size: var(--text-sm); }
+
+.markdown ul,
+.markdown ol {
+  display: grid;
+  gap: var(--space-2xs);
+  margin: 0;
+  padding-left: 1.35rem;
+}
+
+.markdown li { min-width: 0; }
+
+/* A nested list is the child of an item, so it needs its own spacing rather than the parent's gap. */
+.markdown li > ul,
+.markdown li > ol {
+  margin-top: var(--space-2xs);
+}
+
+.markdown blockquote {
+  margin: 0;
+  padding: 0 0 0 var(--space-sm);
+  color: var(--color-ink-muted);
+  border-left: 2px solid var(--color-rule-strong);
+}
+
+.markdown hr {
+  width: 100%;
+  height: 0;
+  margin: var(--space-2xs) 0;
+  border: 0;
+  border-top: var(--rule-thin) solid var(--color-rule);
+}
+
+.markdown a {
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Inline code, not a block: sized down slightly so a code span does not change the line's height. */
+.markdown code {
+  padding: 0.1em 0.3em;
+  color: var(--color-ink);
+  background: var(--color-surface-inset);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+
+.markdown-code {
+  overflow: hidden;
+  background: var(--color-surface-inset);
+  border: var(--rule-thin) solid var(--color-rule);
+  border-radius: var(--radius-sm);
+}
+
+.markdown-code > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  padding: var(--space-2xs) var(--space-xs);
+  color: var(--color-ink-muted);
+  border-bottom: var(--rule-thin) solid var(--color-rule);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.markdown-code__copy {
+  display: grid;
+  place-items: center;
+  padding: 2px;
+  color: var(--color-ink-muted);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.markdown-code__copy:hover { color: var(--color-ink); }
+
+.markdown-code pre {
+  margin: 0;
+  padding: var(--space-xs);
+  overflow-x: auto;
+  background: transparent;
+}
+
+/* A block of code keeps its own line breaks and is not re-wrapped: indentation carries meaning. */
+.markdown-code code {
+  padding: 0;
+  background: transparent;
+  font-size: var(--text-xs);
+  line-height: 1.55;
+  overflow-wrap: normal;
+  white-space: pre;
+}
+
+/* Reasoning, while it is the only thing happening. Deliberately quieter than the answer. */
+.chat-thinking--live {
+  display: grid;
+  gap: var(--space-2xs);
+  padding: var(--space-xs) 0 var(--space-xs) var(--space-sm);
+  border-left: 2px solid var(--color-rule-strong);
+}
+
+.chat-thinking__label {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.chat-thinking--live p,
+.chat-thinking__text {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.chat-message__pending {
+  color: var(--color-ink-muted);
+}
+
+/* A reader's own text is not re-flowed: they typed the line breaks. */
+.chat-message__text {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .run-status-bar {
@@ -4604,6 +4808,76 @@ body.is-resizing-panel-vertical * {
   line-height: 1.6;
 }
 
+/* The Task page used to say "No Session is selected" and stop there, which named the problem and
+   offered no way out of it. The Sessions are the way out. */
+.task-empty-view__sessions {
+  display: grid;
+  gap: var(--space-2xs);
+  width: min(34rem, 100%);
+  margin: 0 0 var(--space-lg);
+}
+
+.task-empty-view__note {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.task-empty-view__session {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-xs);
+  align-items: center;
+  padding: var(--space-xs) var(--space-sm);
+  color: var(--color-ink-muted);
+  background: var(--color-surface);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  text-align: left;
+}
+
+.task-empty-view__session:hover {
+  color: var(--color-ink);
+  background: var(--color-sidebar-hover);
+  border-color: var(--color-rule-strong);
+}
+
+.task-empty-view__session-copy {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+}
+
+.task-empty-view__session-copy strong {
+  overflow: hidden;
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.task-empty-view__session-copy small {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
+.task-empty-view__session-end {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.task-empty-view__session-live {
+  width: 0.45rem;
+  flex: 0 0 auto;
+  height: 0.45rem;
+  background: var(--color-accent);
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+
 .task-tree__project-row {
   display: grid;
   grid-template-columns: 1.25rem minmax(0, 1fr) auto;
@@ -4611,7 +4885,8 @@ body.is-resizing-panel-vertical * {
   gap: var(--space-2xs);
 }
 
-.task-tree__project-rename {
+.task-tree__project-rename,
+.task-tree__task-rename {
   min-width: 0;
 }
 
@@ -4671,9 +4946,19 @@ body.is-resizing-panel-vertical * {
   text-align: left;
 }
 
-.task-tree__project-button:hover,
-.task-tree__project.is-active > .task-tree__project-row .task-tree__project-button {
+.task-tree__project-button:hover {
+  background: var(--color-sidebar-hover);
+}
+
+/* An open Project whose Task is selected is context, not the current row. */
+.task-tree__project-button.is-path {
+  background: transparent;
+  box-shadow: inset 2px 0 0 var(--color-rule-strong);
+}
+
+.task-tree__project-button.is-current {
   background: var(--color-sidebar-active);
+  box-shadow: inset 2px 0 0 var(--color-accent);
 }
 
 .task-tree__project-button > svg {
@@ -5600,39 +5885,52 @@ body.is-resizing-panel-vertical * {
   text-align: left;
 }
 
-.composer-scope-control > span,
-.project-modal__scope span {
+.composer-scope-control > span {
   color: var(--color-ink-muted);
   font-size: var(--text-xs);
   font-weight: 650;
 }
 
-.project-modal__scope {
+/* The title carries what the removed Project/Active-Workspace block used to: which Workspace is open
+   and which folders it points at. */
+.project-modal__title {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(10rem, 1fr);
-  gap: var(--space-sm);
-  align-items: end;
-  margin-bottom: var(--space-sm);
-  padding-bottom: var(--space-sm);
-  border-bottom: var(--rule-thin) solid var(--color-rule-strong);
-}
-
-.project-modal__scope > div,
-.project-modal__scope > label {
-  display: grid;
-  gap: var(--space-2xs);
+  gap: 1px;
   min-width: 0;
 }
 
-.project-modal__scope strong {
+.project-modal__title strong {
   overflow: hidden;
   color: var(--color-ink);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.project-modal__panel [role='tablist'] {
-  flex-wrap: wrap;
+.project-modal__title small {
+  overflow: hidden;
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-modal__manage {
+  display: flex;
+  gap: var(--space-2xs);
+  align-items: center;
+  margin-top: var(--space-sm);
+  padding: var(--space-2xs) 0 0;
+  color: var(--color-ink-muted);
+  background: transparent;
+  border: 0;
+  border-top: var(--rule-thin) solid var(--color-rule);
+  cursor: pointer;
+  font-size: var(--text-xs);
+}
+
+.project-modal__manage:hover {
+  color: var(--color-ink);
 }
 
 .workspace-manager__item {
@@ -5652,10 +5950,6 @@ body.is-resizing-panel-vertical * {
     border-inline-start: 0;
     padding-block-start: var(--space-lg);
     padding-inline-start: 0;
-  }
-
-  .project-modal__scope {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .workspace-manager__item {
@@ -5863,6 +6157,7 @@ body.is-resizing-panel-vertical * {
 
 .project-card__paths {
   display: grid;
+  align-content: start;
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -5942,4 +6237,51 @@ body.is-resizing-panel-vertical * {
 .session-overview__details-toggle:hover,
 .session-overview__details-toggle[aria-expanded='true'] {
   color: var(--color-ink);
+}
+
+
+/* Reorder controls on a Workspace row. Quiet until the row is hovered or holds focus, so the row
+   reads as a name rather than a toolbar. */
+.project-card__reorder {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.project-card__workspace:hover .project-card__reorder,
+.project-card__workspace:focus-within .project-card__reorder {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .project-card__reorder {
+    transition: none;
+  }
+}
+
+
+/* The Task row's own action. Quiet until the row is hovered or holds focus, matching the Project
+   row: a rail of names should not read as a row of buttons. */
+.task-tree__task-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+  padding-right: var(--space-2xs);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.task-tree__task-row:hover .task-tree__task-actions,
+.task-tree__task-row:focus-within .task-tree__task-actions,
+.task-tree__task.is-active .task-tree__task-actions {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .task-tree__task-actions {
+    transition: none;
+  }
 }

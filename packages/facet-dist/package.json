@@ -1,0 +1,27 @@
+{
+  "name": "@lensagent/facet-dist",
+  "version": "0.1.0",
+  "description": "Prebuilt Lens Facet web assets. Serve these from the same origin as the Lens Core API.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "exports": {
+    ".": "./index.js"
+  },
+  "types": "./index.d.ts",
+  "files": [
+    "assets",
+    "index.html",
+    "index.js",
+    "index.d.ts",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "prepack": "node scripts/collect.mjs"
+  }
+}

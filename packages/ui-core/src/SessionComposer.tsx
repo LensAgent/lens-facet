@@ -11,6 +11,7 @@ import { getPreferences, setPreferences, shouldSubmitOnEnter, usePreferences } f
 import { ErrorDetail } from './RouteRunner.js'
 import { slashMenuBlocksSubmit, useSlashCommand, type SlashCategoryConfig, type SlashTopCommandConfig } from './slash-command.js'
 import { SlashMenu } from './SlashMenu.js'
+import { deriveTitleFromPrompt } from './session-title.js'
 import { useTaskList } from './task-list.js'
 
 /**
@@ -173,7 +174,7 @@ export function SessionComposer({
       const taskResponse = await client.request<TaskSummary>({
         route: requireRoute('PRJ-08'),
         path: { project_id: projectId },
-        body: { title: deriveTitle(prompt) }
+        body: { title: deriveTitleFromPrompt(prompt, 'New task') }
       })
       const taskId = taskResponse.data.task_id
 
@@ -182,7 +183,7 @@ export function SessionComposer({
           route: requireRoute('SES-02'),
           path: { task_id: taskId },
           body: {
-            title: deriveTitle(prompt),
+            title: deriveTitleFromPrompt(prompt, 'New task'),
             ...(selectedModel === null ? {} : { model_reference: selectedModel }),
             ...(selectedEffort === null ? {} : { model_reasoning_effort: selectedEffort }),
             ...(policyPreset === null ? {} : { policy_preset: policyPreset }),
@@ -392,11 +393,6 @@ export function SessionComposer({
   )
 }
 
-function deriveTitle(prompt: string): string {
-  const collapsed = prompt.replace(/\s+/gu, ' ').trim()
-  if (collapsed.length === 0) return 'New task'
-  return collapsed.length > 80 ? `${collapsed.slice(0, 79)}…` : collapsed
-}
 
 function requireRoute(id: string): RouteDefinition {
   const route = ROUTE_BY_ID.get(id)
