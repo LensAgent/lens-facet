@@ -1,11 +1,24 @@
 {
-  "name": "@lensagent/facet-dist",
+  "name": "@lensagent/facet",
   "version": "0.1.0",
-  "description": "Prebuilt Lens Facet web assets. Serve these from the same origin as the Lens Core API.",
-  "license": "UNLICENSED",
+  "description": "Lens Facet: the web UI and the minimal host that serves it alongside the Lens Core API.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LensAgent/lens-facet.git"
+  },
   "type": "module",
   "engines": {
     "node": ">=24.0.0"
+  },
+  "bin": {
+    "lens-facet": "dist/main.js"
+  },
+  "lens": {
+    "component": "lens-facet",
+    "protocols": {
+      "facet-core-api": 4
+    }
   },
   "exports": {
     ".": "./index.js"
@@ -13,15 +26,20 @@
   "types": "./index.d.ts",
   "files": [
     "assets",
+    "dist",
     "index.html",
     "index.js",
     "index.d.ts",
+    "config/facet.example.jsonc",
     "README.md"
   ],
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "prepack": "node scripts/collect.mjs"
+    "build": "node --input-type=module -e \"import{rmSync}from'node:fs';rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "collect": "node scripts/collect.mjs",
+    "prepack": "node scripts/collect.mjs && node --input-type=module -e \"import{rmSync}from'node:fs';rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json"
   }
 }
