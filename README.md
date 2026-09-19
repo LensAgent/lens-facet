@@ -1,45 +1,40 @@
 # lens-facet
 
-`lens-facet` 是用于观察、测试和操作 `lens-core` HTTP/SSE 后端的前端仓库。当前 WebUI 以可用的 Agent Harness 为首屏：Task 对话、流式输出、工具调用、审批和右侧 Inspector 优先；完整 Operations/API 控制中心作为辅助入口。Tauri GUI 和 Ink TUI 仍未实现。
+`lens-facet` 是 LensAgent 的前端仓库，用于连接和操作 Lens Core。
 
 ## WebUI
 
-环境要求：Node.js `>=24.0.0`、pnpm `11.16.0`。开发服务器把同源 `/health` 和 `/api` 请求代理到 `http://127.0.0.1:4317`；可用 `VITE_LENS_PROXY_TARGET` 覆盖后端地址。
+环境要求：Node.js `>=24.0.0`、pnpm `11.16.0`。
 
 ```powershell
 pnpm install
 pnpm run dev
 ```
 
-当前工程命令：
+常用工程命令：
 
 | 命令 | 作用 |
 |---|---|
 | `pnpm run dev` | 启动 WebUI 开发服务器 |
-| `pnpm run typecheck` | 严格 TypeScript 检查 |
+| `pnpm run typecheck` | TypeScript 检查 |
 | `pnpm run lint` | ESLint 检查 |
-| `pnpm test` | Vitest 合同与状态测试 |
+| `pnpm test` | 运行现有测试 |
 | `pnpm run build` | Vite 生产构建 |
 
-## 文档入口
+## 文档
 
-| 目的 | 文档 |
-|---|---|
-| 编码 Agent 规则 | [AGENTS.md](./AGENTS.md) |
-| 文档目录与分类 | [docs/README.md](./docs/README.md) |
-| 文档生命周期与迁移 | [docs/DOCUMENT-LIFECYCLE.md](./docs/DOCUMENT-LIFECYCLE.md) |
-| 前端技术栈与架构基线 | [docs/architecture/frontend-tech-stack.md](./docs/architecture/frontend-tech-stack.md) |
-| 前端 HTTP、SSE 和本地能力需求 | [docs/architecture/frontend-api-requirements.md](./docs/architecture/frontend-api-requirements.md) |
-| WebUI 当前实现合同 | [docs/architecture/webui-implementation.md](./docs/architecture/webui-implementation.md) |
-| 历史资料说明 | [waste/README.md](./waste/README.md) |
-| 历史迁移清单 | [waste/manifest.md](./waste/manifest.md) |
+2026-09-19 之前的前端架构、UI 设计、计划、需求分析和日期快照已归档到 `waste/2026-09-19/`，不再作为当前规范。
 
-## 资料状态
+当前保留：
 
-- 当前 WebUI 实现位于 `apps/webui` 和 `packages/`；当前规范必须位于 `docs/` 的已登记稳定位置。
-- 日期快照位于 `docs/YYYY-M-D[-NN]/`，不代表当前规范。
-- 仍有追溯价值但已被替代的资料位于 `docs/outdated/`。
-- 彻底弃用或失效的资料位于 `waste/`。
+- [AGENTS.md](./AGENTS.md) — 仓库级工程与维护规则。
+- [CONTEXT.md](./CONTEXT.md) — 当前术语、客户端状态与同步语境。
+- [docs/2026-09-19/current-system-architecture.md](./docs/2026-09-19/current-system-architecture.md) — 基于当前源码与 CodeGraph 重建的 Facet 架构快照。
+- [docs/DOCUMENT-LIFECYCLE.md](./docs/DOCUMENT-LIFECYCLE.md) — 文档治理与归档规则。
+- [waste/manifest.md](./waste/manifest.md) — 历史归档清单。
+- [packages/facet-dist/README.md](./packages/facet-dist/README.md) — 发布包运行说明。
+
+需要确认当前行为时，直接检查现有代码、配置、测试和可运行结果，不从 `waste/` 反推。
 
 ## 许可证
 
