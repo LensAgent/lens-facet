@@ -28,6 +28,8 @@ pnpm run dev
 当前保留：
 
 - [AGENTS.md](./AGENTS.md) — 仓库级工程与维护规则。
+- [CONTEXT.md](./CONTEXT.md) — 当前术语、客户端状态与同步语境。
+- [docs/2026-09-19/current-system-architecture.md](./docs/2026-09-19/current-system-architecture.md) — 基于当前源码与 CodeGraph 重建的 Facet 架构快照。
 - [docs/DOCUMENT-LIFECYCLE.md](./docs/DOCUMENT-LIFECYCLE.md) — 文档治理与归档规则。
 - [waste/manifest.md](./waste/manifest.md) — 历史归档清单。
 - [packages/facet-dist/README.md](./packages/facet-dist/README.md) — 发布包运行说明。
