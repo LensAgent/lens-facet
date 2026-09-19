@@ -32,22 +32,23 @@ for (const entry of readdirSync(built)) {
 }
 
 let removed = 0
-const strip = (directory) => {
-  if (!existsSync(directory)) return
-  for (const entry of readdirSync(directory)) {
-    const path = join(directory, entry)
-    if (statSync(path).isDirectory()) {
-      strip(path)
-      continue
-    }
-    if (entry.endsWith('.map')) {
+const strip = (path) => {
+  if (!existsSync(path)) return
+  if (!statSync(path).isDirectory()) {
+    if (path.endsWith('.map')) {
       unlinkSync(path)
       removed += 1
     }
+    return
   }
+  for (const entry of readdirSync(path)) strip(join(path, entry))
 }
 mkdirSync(join(packageRoot, 'assets'), { recursive: true })
-strip(packageRoot)
+// Only the entries just copied, never the whole package root. `statSync` follows symlinks, so
+// walking the root would descend through `node_modules` into the pnpm store and delete sourcemaps
+// belonging to shared dependencies, and it would also strip `dist/` -- this package's own compiled
+// host, which is not build output from the web app.
+for (const entry of readdirSync(built)) strip(join(packageRoot, entry))
 
 // stderr, not stdout: this runs from `prepack`, and `npm pack --json` parses stdout -- progress
 // written there corrupts the output that tooling reads.

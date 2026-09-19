@@ -1,0 +1,20 @@
+{
+  // Where the Facet host itself listens. This is the address a browser opens.
+  "listen": {
+    "host": "127.0.0.1",
+    "port": 4173
+  },
+
+  // The Lens Core this host reverse-proxies to.
+  //
+  // This is a proxy upstream, not a base URL the browser sees. The built UI issues same-origin
+  // relative requests, and Core answers no CORS preflight while the UI sends X-Lens-Client-Kind and
+  // related headers -- which force one. Serving /api and /health from this host's own origin is
+  // therefore what makes the UI reachable at all, and pointing a browser straight at Core instead
+  // would leave every request blocked.
+  //
+  // Must match Core's own "listen" setting, including https when Core has TLS enabled.
+  "core": {
+    "baseUrl": "http://127.0.0.1:4317"
+  }
+}

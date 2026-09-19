@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // The host is a Node process, so the DOM libs the shared base enables for the browser packages
+    // are dropped here: leaving them in means a stray `document` reference type-checks clean.
+    "lib": ["ES2023"],
+    "types": ["node"],
+    "noEmit": false,
+    "declaration": false,
+    "sourceMap": false,
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "include": ["src/**/*.ts"]
+}

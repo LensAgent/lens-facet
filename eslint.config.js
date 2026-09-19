@@ -2,7 +2,20 @@ import js from '@eslint/js'
 import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
-  { ignores: ['**/.tmp/**', '**/dist/**', '**/coverage/**', '**/node_modules/**'] },
+  {
+    ignores: [
+      '**/.tmp/**',
+      '**/dist/**',
+      '**/coverage/**',
+      '**/node_modules/**',
+      // Build output collected into the publishable package by scripts/collect.mjs. It lands beside
+      // the package source rather than under a `dist/` directory, so the pattern above does not
+      // cover it, and linting minified vendor bundles reports thousands of irrelevant errors. This
+      // matters now that `prepack` runs the collection, which leaves the files present routinely.
+      'packages/facet-dist/assets/**',
+      'packages/facet-dist/index.html'
+    ]
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -20,5 +33,10 @@ export default tseslint.config(
     rules: {
       'no-restricted-globals': ['error', { name: 'fetch', message: 'HTTP and SSE access belongs in packages/api-client.' }]
     }
+  },
+  {
+    // Node build scripts, not browser code: they legitimately use `process`.
+    files: ['**/scripts/**/*.mjs'],
+    languageOptions: { globals: { console: 'readonly', process: 'readonly' } }
   }
 )
