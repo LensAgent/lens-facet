@@ -454,8 +454,6 @@ export interface ConfigOptionRole extends WireRecord {
 export interface ConfigOptionModelProfile extends WireRecord {
   readonly id: string
   readonly version: number
-  readonly allowed_reasoning_efforts: readonly string[]
-  readonly default_reasoning_effort: string
   readonly reasoning_state_round_trip: string
   readonly thinking_continuation: string
   readonly structured_output: string

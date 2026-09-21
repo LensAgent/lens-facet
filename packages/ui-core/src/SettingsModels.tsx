@@ -256,7 +256,6 @@ function ModelEditor({ client, document, provider, model, options, onSaved }: { 
   const reference = `${provider.providerId}/${modelId.trim()}`
   const modelOption = options?.models?.find((entry) => entry.model_reference === reference)
   const profileOptions = options?.model_profiles ?? []
-  const selectedProfile = profileOptions.find((entry) => entry.id === harnessProfile)
   const contextValue = positiveNumber(contextWindowTokens)
   const contextBudget = parseContextBudget(document.content)
   const computedThreshold = modelOption?.automatic_compaction_threshold_tokens ?? (contextValue === null ? null : Math.max(1, contextValue - contextBudget.outputReserveTokens - contextBudget.safetyMarginTokens))
@@ -305,7 +304,7 @@ function ModelEditor({ client, document, provider, model, options, onSaved }: { 
       </div>
       <div className="settings-model-facts">
         <div><span>Automatic compaction threshold</span><strong>{computedThreshold === null ? 'Derived when context length is set' : `${computedThreshold.toLocaleString()} tokens`}</strong><small>Context length minus output reserve and safety margin.</small></div>
-        <div><span>Allowed reasoning effort</span><strong>{(selectedProfile?.allowed_reasoning_efforts ?? modelOption?.allowed_reasoning_efforts ?? ['low', 'medium', 'high']).join(' · ')}</strong><small>{harnessProfile.trim().length === 0 ? 'generic profile' : `From ${harnessProfile}`}</small></div>
+        <div><span>Allowed reasoning effort</span><strong>{(modelOption?.allowed_reasoning_efforts ?? []).join(' · ') || 'Not configured'}</strong><small>From Model or Provider reasoningEfforts.</small></div>
       </div>
       <div className="action-row"><Button type="button" leftSection={<Save size={15} />} disabled={apply.isPending} onClick={() => apply.mutate()}>{apply.isPending ? 'Saving…' : 'Save model'}</Button>{!isNew && <Button type="button" color="red" variant="subtle" leftSection={<Trash2 size={14} />} disabled={remove.isPending} onClick={() => remove.mutate()}>Remove</Button>}</div>
       {apply.error !== null && <ErrorDetail error={normalizeError(apply.error)} />}
