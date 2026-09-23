@@ -6,34 +6,13 @@ import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-
 import { Plus, RefreshCw, Save, Server, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { EmptyState, LoadingState } from './presentation.js'
+import { DEFAULT_CREDENTIAL_SOURCE, providerCredential, type CredentialSource } from './provider-credential.js'
 import { ResizableSplit } from './ResizableSplit.js'
 import { ErrorDetail } from './RouteRunner.js'
 
 const CONFIG_QUERY_KEY = ['lens-settings', 'config']
 const CONFIG_OPTIONS_QUERY_KEY = ['lens-settings', 'config-options']
 const FORMATTING = { formattingOptions: { insertSpaces: true, tabSize: 2, eol: '\n' } } as const
-/**
- * An environment variable name. Most credential formats carry a character no name may hold (`-`,
- * `.`), so this alone rejects them.
- */
-const ENV_VARIABLE_SHAPE = /^[A-Za-z_][A-Za-z0-9_]*$/u
-
-/**
- * Prefixes of credential formats that are otherwise shaped like a name -- a GitHub token is
- * `ghp_...`, which is a legal variable name. Shape cannot separate those from a real name, so the
- * well-known ones are named here. This list is necessarily incomplete: it catches the formats worth
- * catching, not every possible secret.
- */
-const CREDENTIAL_PREFIXES = ['ghp_', 'gho_', 'ghs_', 'github_pat_', 'sk_', 'pk_', 'rk_', 'xoxb_', 'xoxp_', 'glpat_']
-
-/** True when the value is usable as the name of an environment variable. */
-export function isEnvVariableName(value: string): boolean {
-  const trimmed = value.trim()
-  if (!ENV_VARIABLE_SHAPE.test(trimmed)) return false
-  const lower = trimmed.toLowerCase()
-  return !CREDENTIAL_PREFIXES.some((prefix) => lower.startsWith(prefix))
-}
-
 const ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,127}$/u
 
 interface ParsedModel {
@@ -51,7 +30,13 @@ interface ParsedProvider {
   readonly raw: Record<string, unknown>
   readonly adapter: string
   readonly options: Record<string, unknown>
+  /** The environment variable the key is read from, when that is how it is configured. */
   readonly envName: string
+  /**
+   * Whether the Server holds the key itself rather than a reference to a variable. Its value is never sent
+   * here -- `options.apiKey` arrives as the placeholder -- so this is all the form can know about it.
+   */
+  readonly storesKey: boolean
   readonly models: readonly ParsedModel[]
 }
 
@@ -153,11 +138,17 @@ function ProviderEditor({
   const [providerId, setProviderId] = useState(provider?.providerId ?? '')
   const [adapter, setAdapter] = useState(provider?.adapter ?? '@ai-sdk/openai-compatible')
   const [envName, setEnvName] = useState(provider?.envName ?? '')
+  const [credentialSource, setCredentialSource] = useState<CredentialSource>(DEFAULT_CREDENTIAL_SOURCE)
+  const [apiKey, setApiKey] = useState('')
   const [baseUrl, setBaseUrl] = useState(stringValue(provider?.options.baseURL))
   useEffect(() => {
     setProviderId(provider?.providerId ?? '')
     setAdapter(provider?.adapter ?? '@ai-sdk/openai-compatible')
     setEnvName(provider?.envName ?? '')
+    setCredentialSource(DEFAULT_CREDENTIAL_SOURCE)
+    // Never carried across Providers, and never seeded from one: the field is empty because the Server does
+    // not send the key back, and an empty field already means "leave the credential alone".
+    setApiKey('')
     setBaseUrl(stringValue(provider?.options.baseURL))
   }, [provider])
 
@@ -165,18 +156,22 @@ function ProviderEditor({
     mutationFn: async (): Promise<ConfigDocument> => {
       const id = providerId.trim()
       if (!ID_PATTERN.test(id)) throw inputError('Provider ID must use lowercase letters, digits, dot, underscore, or hyphen.')
-      if (envName.trim().length === 0) throw inputError('An environment variable name is required.')
-      // The field holds the *name* of an environment variable; the Server reads the credential from
-      // its own environment. Pasting the key itself is silently accepted by the config schema, and
-      // the Server then looks up a variable that cannot exist -- a failure that only shows up as
-      // MODEL_CREDENTIAL_MISSING on the first Run, with the key now sitting in the config file and
-      // readable through the config Route. Requiring a well-formed name rejects that at the source.
-      if (!isEnvVariableName(envName)) {
-        throw inputError('Enter the name of an environment variable, such as PORTKEY_API_KEY, not the key itself. Set the key under that name in the server\'s environment.')
-      }
+      const credential = providerCredential({
+        source: credentialSource,
+        key: apiKey,
+        envName,
+        storesKey: provider?.storesKey ?? false,
+        ...(provider === undefined ? {} : { currentEnvName: provider.envName })
+      })
+      if (!credential.ok) throw inputError(credential.message)
       if (isNew && parseProviders(document.content ?? '').some((item) => item.providerId === id)) throw inputError(`Provider "${id}" already exists.`)
       const current = provider?.raw ?? {}
-      const options = { ...provider?.options, apiKey: { env: envName.trim() } } as Record<string, unknown>
+      // Spread first so settings this form does not show -- `options.headers` -- survive the save. They
+      // arrive redacted and are written back as the placeholder, which the Server resolves against the file.
+      const options = { ...provider?.options } as Record<string, unknown>
+      // Only written when it actually changed. Assigning the value read back would drop any part of it this
+      // form does not model, such as an environment reference's `optional`.
+      if (!credential.keep) options.apiKey = credential.apiKey
       if (baseUrl.trim().length > 0) options.baseURL = baseUrl.trim()
       else delete options.baseURL
       const value = { ...current, adapter, options, models: provider === undefined ? {} : current.models }
@@ -200,15 +195,52 @@ function ProviderEditor({
         <label><span>Provider ID</span><Input disabled={!isNew} value={providerId} placeholder="e.g. openai" onChange={(event) => setProviderId(event.target.value)} /></label>
         <label><span>Adapter</span><NativeSelect value={adapter} onChange={(event) => setAdapter(event.target.value)}><option value="@ai-sdk/openai">@ai-sdk/openai</option><option value="@ai-sdk/openai-compatible">@ai-sdk/openai-compatible</option><option value="@ai-sdk/anthropic">@ai-sdk/anthropic</option></NativeSelect></label>
         <label>
-          <span>API key environment variable</span>
-          <Input value={envName} placeholder="OPENAI_API_KEY" onChange={(event) => setEnvName(event.target.value)} />
-          <small>The variable name the server reads the key from, not the key.</small>
+          <span>Credential source</span>
+          <NativeSelect value={credentialSource} onChange={(event) => setCredentialSource(event.target.value as CredentialSource)}>
+            <option value="key">Paste an API key</option>
+            <option value="env">Environment variable</option>
+          </NativeSelect>
+          <small>{credentialSource === 'key'
+            ? 'The key is kept in the server\'s config file, which only its own account can read.'
+            : 'The key stays out of the config file. Set the variable in the server\'s environment, then restart it.'}</small>
         </label>
+        {credentialSource === 'key' ? (
+          <label>
+            <span>API key</span>
+            <Input
+              autoComplete="off"
+              onChange={(event) => setApiKey(event.target.value)}
+              placeholder={provider?.storesKey === true
+                ? '•••••••••••• (stored)'
+                : envName.trim().length > 0 ? `•••••••••••• (from ${envName.trim()})` : 'sk-…'}
+              type="password"
+              value={apiKey}
+            />
+            {/* The form opens here for every Provider, so this has to say what the Provider actually uses --
+                otherwise one reading its key from a variable would look like one with a key stored. */}
+            <small>{provider?.storesKey === true
+              ? 'Held by the server and never returned to this page. Type a new key to replace it; leave blank to keep it.'
+              : envName.trim().length > 0
+                ? `Currently read from the environment variable ${envName.trim()}. Paste a key to store it in the config file instead, or leave blank to keep using the variable.`
+                : 'Held by the server and shown as •••• afterwards. It is never returned to this page.'}</small>
+          </label>
+        ) : (
+          <label>
+            <span>API key environment variable</span>
+            <Input value={envName} placeholder="OPENAI_API_KEY" onChange={(event) => setEnvName(event.target.value)} />
+            <small>The variable name the server reads the key from, not the key.</small>
+          </label>
+        )}
         <label><span>Base URL <small>(optional)</small></span><Input value={baseUrl} placeholder="https://api.example.com/v1" onChange={(event) => setBaseUrl(event.target.value)} /></label>
       </div>
       <div className="action-row"><Button type="button" leftSection={<Save size={15} />} disabled={apply.isPending} onClick={() => apply.mutate()}>{apply.isPending ? 'Saving…' : isNew ? 'Add provider' : 'Save provider'}</Button></div>
       {apply.error !== null && <ErrorDetail error={normalizeError(apply.error)} />}
-      {apply.isSuccess && <p className="settings-note">Saved. {apply.data.pending_restart.length > 0 ? 'A restart is required for this change.' : 'Changes are active.'}</p>}
+      {apply.isSuccess && <p className="settings-note">Saved. {apply.data.pending_restart.length > 0
+        ? 'A restart is required for this change.'
+        // Providers are applied without a restart and the key is read per request, so a renewed key is in
+        // use from the next model call. Worth saying: the reason to edit this field is usually that the old
+        // key stopped working, and the next question is whether anything else has to happen.
+        : 'Changes are active. The next model call uses this credential.'}</p>}
     </div>
   )
 }
@@ -325,13 +357,17 @@ function parseProviders(content: string): readonly ParsedProvider[] {
     const raw = isRecord(value) ? value : {}
     const options = isRecord(raw.options) ? raw.options : {}
     const models = isRecord(raw.models) ? raw.models : {}
-    const apiKey = isRecord(options.apiKey) ? options.apiKey : {}
+    // The two shapes `options.apiKey` may take are distinguished here rather than in the editor, because
+    // this is the only place that sees the raw value. An object is a reference to an environment variable;
+    // a string is the key itself, which arrives as the Server's placeholder and never as the credential.
+    const envReference = isRecord(options.apiKey) ? options.apiKey : {}
     return {
       providerId,
       raw,
       adapter: typeof raw.adapter === 'string' ? raw.adapter : '@ai-sdk/openai-compatible',
       options,
-      envName: typeof apiKey.env === 'string' ? apiKey.env : '',
+      envName: typeof envReference.env === 'string' ? envReference.env : '',
+      storesKey: typeof options.apiKey === 'string' && options.apiKey.length > 0,
       models: Object.entries(models).map(([modelId, value]) => {
         const model = isRecord(value) ? value : {}
         return {

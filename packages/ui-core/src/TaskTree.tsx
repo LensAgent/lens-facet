@@ -1,10 +1,10 @@
-import type { SessionSummary, TaskSummary, ProjectSummary, WorkspaceSummary } from '@lens/contracts-types'
+import type { ConfigOptions, SessionSummary, TaskSummary, ProjectSummary, WorkspaceSummary } from '@lens/contracts-types'
 import { normalizeError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
 import { ActionIcon, Button, HoverCard, Menu, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
 import { ChevronDown, ChevronRight, ChevronUp, Folder, Plus, FolderPlus, GitBranch, MessageCircle, MessageSquare, MoreHorizontal, Pencil, Pin, Settings, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query'
-import { connectionStore } from '@lens/domain'
+import { connectionStore, queryKeys } from '@lens/domain'
 import { useStore } from 'zustand'
 import { dedupeName, deriveFolderName } from './folder-naming.js'
 import { workspaceAddition } from './workspace-add.js'
@@ -13,6 +13,7 @@ import { sessionStatusLabel, useTaskSessions } from './session-list.js'
 import { NEW_SESSION_TITLE } from './session-title.js'
 import { projectTasksQuery, useProjectDetail, useProjectList, useProjectWorkspaces, type ArchiveMode } from './project-list.js'
 import { getPreferences, setPreferences, usePreferences } from './local-preferences.js'
+import { resolveModelPreference } from './session-model-preference.js'
 import { ErrorDetail } from './RouteRunner.js'
 
 export type TaskTreeSelection = (projectId: string, taskId: string, sessionId: string | null) => void
@@ -640,14 +641,28 @@ function TaskTreeTask({
   const createSession = useMutation({
     mutationFn: async (): Promise<SessionSummary> => {
       const preferences = getPreferences()
+      // Checked against the connected backend before it is sent. The remembered model is a browser
+      // preference and outlives any config change, so it can name a Provider this Core does not have --
+      // and Core answers the whole request with `MODEL_NOT_FOUND` rather than ignoring the field, which
+      // makes the Task impossible to start over a value the reader cannot see.
+      const options = await queryClient.ensureQueryData({
+        queryKey: queryKeys.route(client.scopeKey, 'CORE-15', {}, {}),
+        queryFn: async () => client.request<ConfigOptions>({ route: requireRoute('CORE-15') })
+      })
+      const resolved = resolveModelPreference(preferences, options.data.models)
+      // Forgotten, not just skipped: leaving it stored would fail the next Session the same way, and the
+      // composer would keep showing a model this backend cannot serve.
+      if (resolved.discarded) {
+        setPreferences({ modelReference: resolved.modelReference, modelReasoningEffort: resolved.modelReasoningEffort })
+      }
       const response = await client.request<{ readonly session: SessionSummary }>({
         route: requireRoute('SES-02'),
         path: { task_id: task.task_id },
         body: {
           title: dedupeName(NEW_SESSION_TITLE, sessions.map((session) => session.title)),
           ...(activeWorkspaceId === null ? {} : { workspace_id: activeWorkspaceId }),
-          ...(preferences.modelReference === null ? {} : { model_reference: preferences.modelReference }),
-          ...(preferences.modelReasoningEffort === null ? {} : { model_reasoning_effort: preferences.modelReasoningEffort })
+          ...(resolved.modelReference === null ? {} : { model_reference: resolved.modelReference }),
+          ...(resolved.modelReasoningEffort === null ? {} : { model_reasoning_effort: resolved.modelReasoningEffort })
         },
         idempotencyKey: crypto.randomUUID()
       })
