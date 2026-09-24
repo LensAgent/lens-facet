@@ -19,7 +19,7 @@ describe('environment variable names', () => {
   it('rejects a pasted credential', () => {
     // Most formats carry a `-`, which no variable name may hold. `ghp_...` does not, so the check
     // also names the well-known prefixes; shape alone cannot separate those from a real name.
-    for (const secret of ['pk-HfTHxf9N4Rnas9Tee46wsasyXjXk', 'sk-proj-abc123', 'sk-ant-api03-xyz',
+    for (const secret of ['pk-EXAMPLE0000000000000000000000', 'sk-proj-abc123', 'sk-ant-api03-xyz',
       'ghp_abcdef', 'github_pat_11ABC', 'glpat_xxxxx', 'xoxb_123']) {
       expect(isEnvVariableName(secret), secret).toBe(false)
     }
