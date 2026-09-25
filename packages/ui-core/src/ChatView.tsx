@@ -522,7 +522,7 @@ export function ChatView({
           </div>
         )}
         {/* Last in the conversation, so it sits under whatever the Agent is currently saying rather than
-            above the history. The plan is a single current-state row -- `update_plan` replaces it outright --
+            above the history. The todo is a single current-state row -- `todo` replaces it outright --
             so there is no earlier version to place chronologically; the only honest position is the end. */}
         <AgentPlanPanel agentId={agentId} client={client} enabled={synced} running={runIsActive} />
       </div>

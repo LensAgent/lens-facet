@@ -4,7 +4,7 @@ export const CONTRACT_METADATA = Object.freeze({
   generated_at: '2026-08-25T11:26:00Z',
   contract_version: 'frontend-http-v1',
   // 118, not 117: `AG-06` (`GET /api/v1/agents/:agent_id/plan`) was added so the Agent plan written by
-  // `update_plan` can be read at all. `source_commit` is deliberately left alone -- it names the lens-core
+  // the `todo` Capability can be read at all. `source_commit` is deliberately left alone -- it names the lens-core
   // commit this mirror was generated from, and the Route it counts is newer than that commit.
   explicit_route_count: 118,
   required_route_count: 1,

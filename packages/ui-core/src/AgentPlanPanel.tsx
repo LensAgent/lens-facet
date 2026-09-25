@@ -7,22 +7,26 @@ import { Disclosure } from './presentation.js'
 import { requireRoute } from './OperationsPrimitives.js'
 
 /**
- * The Agent's plan, as a checklist above the conversation.
+ * The Agent's todo checklist, rendered as a turn in the conversation.
  *
- * `update_plan` was the one signal an Agent emitted about its own progress and nothing rendered it: there
- * was no Route to read it, and the Call that wrote it showed in the timeline as a capability name with no
- * content. So an Agent working for ten steps looked identical to one that had stalled.
+ * The `todo` Capability was the one signal an Agent emitted about its own progress and nothing rendered it:
+ * there was no Route to read it, and the Call that wrote it showed in the timeline as a capability name with
+ * no content. So an Agent working for ten steps looked identical to one that had stalled.
  *
  * Shown here rather than as a seventh Session tab because the tab set is fixed at six by
  * `webui-implementation.md`, and because progress belongs beside the conversation it describes rather than
  * behind a tab the reader has to know to open.
  *
- * Rendered as a turn in the conversation rather than a banner above it. Pinned at the top of the view it read
- * as chrome -- a fixed header describing the session -- when it is the Agent saying what it is doing, and it
+ * Rendered in the message flow rather than as a banner above it. Pinned at the top of the view it read as
+ * chrome -- a fixed header describing the session -- when it is the Agent saying what it is doing, and it
  * belongs in sequence under the Agent's own output where a reader is already looking.
  *
- * Renders nothing at all when the plan is empty. Most work does not warrant a plan, and an empty block in
- * every conversation would cost more attention than it returns.
+ * Named for the Capability the reader sees in the timeline (`todo`), while the Route, the types and these
+ * class names follow the Server's entity, which is still `agent_plan`. The Server is inconsistent about the
+ * two words; the user-facing label follows what is visible to the user.
+ *
+ * Renders nothing at all when the list is empty. Most work does not warrant one, and an empty block in every
+ * conversation would cost more attention than it returns.
  */
 export function AgentPlanPanel({ agentId, client, enabled, running }: {
   readonly agentId: string
@@ -31,9 +35,9 @@ export function AgentPlanPanel({ agentId, client, enabled, running }: {
   /**
    * Whether a Run is working right now, which is what separates a step in progress from one abandoned.
    *
-   * The plan is only as current as the Agent's last `update_plan`, and an Agent that plans once and never
+   * The list is only as current as the Agent's last `todo` call, and an Agent that writes one once and never
    * revises it leaves an item marked `in_progress` forever. Without knowing whether anything is still
-   * running, that is indistinguishable from a hang -- and it read as one: a plan stuck at `0/3` while the
+   * running, that is indistinguishable from a hang -- and it read as one: a list stuck at `0/3` while the
    * Agent was twenty steps deep and working normally.
    */
   readonly running: boolean
@@ -42,7 +46,7 @@ export function AgentPlanPanel({ agentId, client, enabled, running }: {
     queryKey: queryKeys.route(client.scopeKey, 'AG-09', { agent_id: agentId }, {}),
     queryFn: async ({ signal }) => client.request<AgentPlan>({ route: requireRoute('AG-09'), path: { agent_id: agentId }, signal }),
     enabled,
-    // Names the Route the SSE controller invalidates on, so a plan written mid-run appears without a poll.
+    // Names the Route the SSE controller invalidates on, so a list written mid-run appears without a poll.
     meta: { readRoute: `/api/v1/agents/${agentId}/plan` }
   })
   const items = query.data?.data.items ?? []
@@ -54,17 +58,18 @@ export function AgentPlanPanel({ agentId, client, enabled, running }: {
   // Saying so is the difference between a reader waiting on it and a reader knowing it is over.
   const abandoned = active !== null && !running
   return (
-    // Carries the assistant message classes so it sits on the same side, at the same width, with the same
-    // surface as the Agent's prose. Labelled "Plan" rather than "Assistant": the alignment already says who
-    // is speaking, and a second "ASSISTANT" heading under the real one reads as a duplicate message.
-    <section className="chat-message chat-message--assistant agent-plan" aria-label="Agent plan">
-      <span className="chat-message__role">Plan</span>
-      <Disclosure
-        // Open while a step is in flight and collapsed once nothing is running, so an active plan is
-        // visible without a click and a finished one stops taking space.
-        defaultOpen={active !== null}
-        // The heading already says "Plan", so the summary leads with the count. The in-flight step is named
-        // because it is the one thing worth reading while collapsed.
+      // Carries the assistant message classes so it sits on the same side, at the same width, with the same
+      // surface as the Agent's prose. Labelled "Todo" rather than "Assistant": the alignment already says who
+      // is speaking, a second "ASSISTANT" heading under the real one reads as a duplicate message, and "Todo"
+      // is the word the reader already sees on the Call that wrote it.
+      <section className="chat-message chat-message--assistant agent-plan" aria-label="Agent todo">
+        <span className="chat-message__role">Todo</span>
+        <Disclosure
+          // Open while a step is in flight and collapsed once nothing is running, so an active list is
+          // visible without a click and a finished one stops taking space.
+          defaultOpen={active !== null}
+          // The heading already says "Todo", so the summary leads with the count. The in-flight step is named
+          // because it is the one thing worth reading while collapsed.
         label={`${done}/${items.length} done${active === null ? '' : ` · ${active.step}`}${abandoned ? ' · not updated before the run ended' : ''}`}
       >
         <ol className="agent-plan__items">

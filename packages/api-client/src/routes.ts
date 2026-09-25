@@ -119,7 +119,7 @@ export const ROUTES = [
   route('CORE-28', 'DELETE', '/api/v1/pending-messages/:pending_message_id', 'message', 'Cancel Pending Message', 'Remove a Pending Message with revision CAS.', { queryTemplate: { expected_revision: '0' } }),
   route('CORE-29', 'POST', '/api/v1/agents/:agent_id/pending-messages/reorder', 'message', 'Reorder Pending Messages', 'Replace an Agent pending-message order with collection revision CAS.', { bodyTemplate: { expected_pending_revision: 0, ordered_pending_message_ids: [] } }),
   route('AG-05', 'GET', '/api/v1/agents/:agent_id/capabilities', 'capability', 'Agent capabilities', 'Page assigned, loaded or catalog capability view.', { queryTemplate: { ...page, view: 'assigned' } }),
-  route('AG-09', 'GET', '/api/v1/agents/:agent_id/plan', 'agent', 'Agent plan', 'Read the Agent plan written by update_plan, as an ordered checklist.'),
+  route('AG-09', 'GET', '/api/v1/agents/:agent_id/plan', 'agent', 'Agent todo', 'Read the Agent todo checklist written by the todo Capability.'),
   route('AG-06', 'POST', '/api/v1/agents/:agent_id/capabilities/refresh', 'capability', 'Refresh assignment', 'Refresh an idle Agent capability assignment.', { bodyTemplate: { expected_agent_revision: 0 } }),
   route('AG-07', 'POST', '/api/v1/agents/:agent_id/capabilities/load', 'capability', 'Load capabilities', 'Load assigned capabilities for the next eligible attempt.', { bodyTemplate: { capability_ids: [], expected_agent_revision: 0 } }),
   route('AG-08', 'POST', '/api/v1/agents/:agent_id/capabilities/unload', 'capability', 'Unload capabilities', 'Unload capabilities for the next eligible attempt.', { bodyTemplate: { capability_ids: [], expected_agent_revision: 0 } }),
