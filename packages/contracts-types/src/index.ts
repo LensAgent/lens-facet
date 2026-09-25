@@ -234,7 +234,7 @@ export interface StepRuntimeSummary extends WireRecord {
   readonly step_ordinal: number
   readonly state: 'RUNNING' | 'WAITING' | 'TERMINAL'
   readonly outcome: 'success' | 'failed' | 'cancelled' | 'interrupted' | null
-  readonly status: 'MODEL_STREAMING' | 'WAITING_CALLS' | 'COMPLETED' | 'FAILED' | 'CANCELLED' | 'INTERRUPTED'
+  readonly status: 'PREPARING' | 'MODEL_STREAMING' | 'TOOLS_RUNNING' | 'TOOLS_QUEUED' | 'POLICY_REVIEW' | 'WAITING_USER' | 'WAITING_CALLS' | 'COMPLETED' | 'FAILED' | 'CANCELLED' | 'INTERRUPTED'
   readonly stream_closed: boolean
   readonly reactive_compaction_attempted: boolean
   readonly assistant_message_id: Id | null
