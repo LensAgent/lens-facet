@@ -64,6 +64,10 @@ const page = { limit: '50' }
 const revision = { expected_revision: 0 }
 
 export const ROUTES = [
+  route('ACCESS-01', 'GET', '/api/v1/access', 'runtime', 'Client access', 'Current authenticated client permissions.'),
+  route('CFG-04', 'GET', '/api/v1/config/files', 'config', 'Configuration files', 'Managed configuration files.'),
+  route('CFG-05', 'GET', '/api/v1/config/files/:file_id', 'config', 'Configuration source', 'Complete configuration source for strongly trusted clients.'),
+  route('CFG-06', 'PUT', '/api/v1/config/files/:file_id', 'config', 'Save configuration source', 'Save complete source with a version check.'),
   route('H-01', 'GET', '/health/live', 'runtime', 'Liveness', 'Process liveness and instance epoch.'),
   route('H-02', 'GET', '/health/ready', 'runtime', 'Readiness', 'Runtime revisions, digests, restart state and access contract.'),
   route('RT-01', 'GET', '/api/v1/snapshot', 'runtime', 'Snapshot', 'Committed runtime state used after the SSE subscription is ready.'),

@@ -1,0 +1,35 @@
+import { ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
+import { Alert, Button, PasswordInput, Stack, Text } from '@mantine/core'
+import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+
+export function PairCredentials({ client, reconnect }: { readonly client: LensApiClient; readonly reconnect: () => void }) {
+  const [credential, setCredential] = useState('')
+  const [status, setStatus] = useState('')
+  const [busy, setBusy] = useState(false)
+  const queries = useQueryClient()
+  const connect = async (): Promise<void> => {
+    setBusy(true)
+    try {
+      client.setPairCredential(credential)
+      setCredential('')
+      queries.clear()
+      const route = ROUTE_BY_ID.get('ACCESS-01')
+      if (!route) throw new Error('Access route unavailable.')
+      const result = await client.request<{ strong_trust: boolean }>({ route })
+      setStatus(result.data.strong_trust ? 'Strongly trusted client' : 'Read-only client')
+      reconnect()
+    } catch {
+      client.setPairCredential('')
+      setStatus('Credential not accepted. Ask the local administrator to approve this client and issue a credential.')
+    } finally { setBusy(false) }
+  }
+  return <Stack gap="xs">
+    <Text size="sm">Pair credential</Text>
+    <PasswordInput aria-label="Pair credential" value={credential} onChange={event => setCredential(event.currentTarget.value)} autoComplete="off" />
+    <Button size="xs" loading={busy} disabled={!credential.trim()} onClick={() => { void connect() }}>Connect</Button>
+    <Button size="xs" variant="subtle" onClick={() => { client.setPairCredential(''); setCredential(''); queries.clear(); setStatus('Credential cleared'); reconnect() }}>Clear credential</Button>
+    <Text size="xs">Kept in memory for this page only. Reloading requires entering it again.</Text>
+    {status && <Alert>{status}</Alert>}
+  </Stack>
+}

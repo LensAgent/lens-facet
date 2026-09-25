@@ -3,9 +3,9 @@ export const CONTRACT_METADATA = Object.freeze({
   source_commit: '89899a63083700f84f5b6e3fba2dc1a496f09bc8',
   generated_at: '2026-08-25T11:26:00Z',
   contract_version: 'frontend-http-v1',
-  explicit_route_count: 117,
+  explicit_route_count: 121,
   required_route_count: 1,
-  total_route_count: 118,
+  total_route_count: 122,
   error_code_count: 107
 })
 

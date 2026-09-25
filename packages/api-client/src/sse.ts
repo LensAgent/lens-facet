@@ -8,6 +8,7 @@ export async function consumeSse(
   input: {
     readonly url: string
     readonly identity: BrowserIdentity
+    readonly credential?: string
     readonly signal: AbortSignal
   },
   handlers: SseHandlers
@@ -17,7 +18,7 @@ export async function consumeSse(
     response = await fetch(input.url, {
       method: 'GET',
       headers: {
-        ...browserIdentityHeaders(input.identity),
+        ...browserIdentityHeaders(input.identity, input.credential),
         Accept: 'text/event-stream'
       },
       cache: 'no-store',

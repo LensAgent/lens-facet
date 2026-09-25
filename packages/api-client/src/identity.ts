@@ -59,8 +59,9 @@ export async function createBrowserIdentity(fingerprint: string): Promise<Browse
   }
 }
 
-export function browserIdentityHeaders(identity: BrowserIdentity): Readonly<Record<string, string>> {
+export function browserIdentityHeaders(identity: BrowserIdentity, credential?: string): Readonly<Record<string, string>> {
   return {
+    ...(credential ? { Authorization: `Bearer ${credential}` } : {}),
     'X-Lens-Client-Kind': 'browser',
     'X-Lens-Browser-Fingerprint': identity.fingerprint
   }
