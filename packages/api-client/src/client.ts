@@ -33,6 +33,10 @@ export class LensApiClient {
   setPairCredential(value: string): void {
     const token = value.trim()
     if (token !== '' && !/^[A-Za-z0-9_-]{43}$/u.test(token)) throw new TypeError('Invalid Pair credential.')
+    if (token) {
+      const endpoint = new URL(this.#baseUrl || globalThis.location?.href || 'http://localhost')
+      if (endpoint.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname)) throw new TypeError('Remote Pair credentials require HTTPS.')
+    }
     this.#pairCredential = token
   }
 

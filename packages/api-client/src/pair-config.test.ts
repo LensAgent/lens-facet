@@ -37,3 +37,11 @@ it('uses the same credential for SSE without putting it in the URL', async () =>
   const init = transport.mock.calls[0]?.[1] as RequestInit | undefined
   expect(new Headers(init?.headers).get('Authorization')).toBe(`Bearer ${credential}`)
 })
+
+
+it('refuses to send a Pair credential to a remote plaintext endpoint', () => {
+  const identity = { kind: 'browser' as const, clientId: 'fixture', fingerprint: 'fixture' }
+  const client = new LensApiClient({ baseUrl: 'http://example.invalid', identity })
+  expect(() => client.setPairCredential('a'.repeat(43))).toThrow('HTTPS')
+  expect(() => client.setPairCredential('')).not.toThrow()
+})
