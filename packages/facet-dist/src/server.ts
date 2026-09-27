@@ -145,6 +145,20 @@ function send(response: ServerResponse, status: number, body: Readonly<Record<st
 function proxy(incoming: IncomingMessage, response: ServerResponse, upstream: URL): void {
   const headers = { ...incoming.headers }
   delete headers.host
+  // Marks the request as relayed, which Core requires in order to tell a caller that reached it directly from
+  // one this host forwarded. Core approves an unknown local native client without asking a person; every
+  // request through here arrives from loopback, so without this marker any caller able to reach Facet -- from
+  // any machine -- would look local to Core and be approved automatically.
+  //
+  // Appended rather than replaced, so an existing chain is preserved; a value a caller invented is harmless
+  // here, because Core only tests whether the header is present, never trusts what it says.
+  const chain = incoming.headers['x-forwarded-for']
+  const existing = Array.isArray(chain) ? chain.join(', ') : chain
+  const client = incoming.socket.remoteAddress ?? 'unknown'
+  headers['x-forwarded-for'] = existing === undefined || existing.trim() === '' ? client : `${existing}, ${client}`
+  headers['x-forwarded-proto'] = 'http'
+  const hostHeader = incoming.headers.host
+  if (typeof hostHeader === 'string' && hostHeader !== '') headers['x-forwarded-host'] = hostHeader
   const send = upstream.protocol === 'https:' ? httpsRequest : httpRequest
   const port = upstream.port === '' ? (upstream.protocol === 'https:' ? 443 : 80) : Number(upstream.port)
   const forwarded = send(
