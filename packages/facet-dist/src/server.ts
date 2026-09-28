@@ -64,6 +64,10 @@ export function startHost(config: FacetConfig, assets = assetsRoot): Promise<Fac
       health(incoming, response, path.slice(HEALTH_PREFIX.length), () => { signalShutdown() })
       return
     }
+    if (path.startsWith('/api/') && !loopbackAddress(incoming.socket.remoteAddress)) {
+      send(response, 403, { error: { code: 'HTTPS_REQUIRED', message: 'Use a local TLS reverse proxy for remote API access.' } })
+      return
+    }
     if (PROXY_PREFIXES.some((prefix) => path.startsWith(prefix))) {
       proxy(incoming, response, upstream)
       return

@@ -108,7 +108,7 @@ export class SyncController {
         const apiError = error instanceof LensApiError
           ? error
           : new LensApiError({ message: error instanceof Error ? error.message : 'Synchronization failed.' })
-        if (apiError.code === 'CLIENT_UNVERIFIED') {
+        if ((apiError.code === 'CLIENT_UNVERIFIED' || apiError.code === 'CLIENT_CREDENTIAL_INVALID')) {
           this.#store.getState().setConnection({
             phase: 'pair-gate',
             detail: 'This browser is waiting for device whitelist approval.',

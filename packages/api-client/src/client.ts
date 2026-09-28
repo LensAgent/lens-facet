@@ -17,6 +17,7 @@ export class LensApiClient {
   readonly #baseUrl: string
   readonly #identity: BrowserIdentity
   readonly #listeners = new Set<RequestLogListener>()
+  #pairCredential = ''
   #projectId: string | null
 
   constructor(input: {
@@ -27,6 +28,16 @@ export class LensApiClient {
     this.#baseUrl = (input.baseUrl ?? '').replace(/\/$/u, '')
     this.#identity = input.identity
     this.#projectId = input.projectId ?? null
+  }
+
+  setPairCredential(value: string): void {
+    const token = value.trim()
+    if (token !== '' && !/^[A-Za-z0-9_-]{43}$/u.test(token)) throw new TypeError('Invalid Pair credential.')
+    if (token) {
+      const endpoint = new URL(this.#baseUrl || globalThis.location?.href || 'http://localhost')
+      if (endpoint.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname)) throw new TypeError('Remote Pair credentials require HTTPS.')
+    }
+    this.#pairCredential = token
   }
 
   get identity(): BrowserIdentity {
@@ -137,7 +148,7 @@ export class LensApiClient {
       const response = await fetch(url, {
         method: 'GET',
         headers: {
-          ...browserIdentityHeaders(this.#identity),
+          ...browserIdentityHeaders(this.#identity, this.#pairCredential),
           ...this.projectHeaders(),
           ...(input.range === undefined ? {} : { Range: input.range })
         },
@@ -195,7 +206,7 @@ export class LensApiClient {
     const started = performance.now()
     const log = this.startLog(route, url, null)
     try {
-      await consumeSse({ url, identity: this.#identity, signal }, {
+      await consumeSse({ url, identity: this.#identity, credential: this.#pairCredential, signal }, {
         ...handlers,
         onOpen: () => {
           this.emit({
@@ -247,7 +258,7 @@ export class LensApiClient {
 
   private headers(route: RouteDefinition, idempotencyKey?: string): Readonly<Record<string, string>> {
     return {
-      ...browserIdentityHeaders(this.#identity),
+      ...browserIdentityHeaders(this.#identity, this.#pairCredential),
       ...this.projectHeaders(),
       Accept: route.response === 'text' ? 'text/plain' : 'application/json',
       ...(route.method === 'GET' || route.method === 'DELETE' ? {} : { 'Content-Type': 'application/json' }),
@@ -379,7 +390,7 @@ function numberHeader(value: string | null): number | null {
 }
 
 function redactRequest(route: RouteDefinition, request: unknown): unknown {
-  if (route.id === 'CFG-03'
+  if (route.area === 'config'
     && typeof request === 'object' && request !== null && 'content' in request) {
     return redactSensitive({ ...(request as Readonly<Record<string, unknown>>), content: '[redacted config content]' })
   }
@@ -387,7 +398,7 @@ function redactRequest(route: RouteDefinition, request: unknown): unknown {
 }
 
 function redactResponse(route: RouteDefinition, response: unknown): unknown {
-  if ((route.id === 'CFG-01' || route.id === 'CFG-03')
+  if (route.area === 'config'
     && typeof response === 'object' && response !== null && 'content' in response) {
     return redactSensitive({ ...(response as Readonly<Record<string, unknown>>), content: '[redacted config content]' })
   }

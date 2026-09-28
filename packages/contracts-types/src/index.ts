@@ -3,14 +3,12 @@ export const CONTRACT_METADATA = Object.freeze({
   source_commit: '89899a63083700f84f5b6e3fba2dc1a496f09bc8',
   generated_at: '2026-08-25T11:26:00Z',
   contract_version: 'frontend-http-v1',
-  // 118, not 117: `AG-06` (`GET /api/v1/agents/:agent_id/plan`) was added so the Agent plan written by
-  // the `todo` Capability can be read at all. `source_commit` is deliberately left alone -- it names the lens-core
-  // commit this mirror was generated from, and the Route it counts is newer than that commit.
-  explicit_route_count: 118,
+  // Includes the Agent plan, client access, and managed configuration routes added after source_commit.
+  explicit_route_count: 122,
   required_route_count: 1,
-  total_route_count: 119,
-  // 109, not 107: the two Pair credential codes above. Same reasoning as the Route count -- `source_commit`
-  // names the commit this mirror was generated from, and these codes are newer than it.
+  total_route_count: 123,
+  // 109, not 107: the two Pair credential codes above, which are newer than `source_commit` just as the extra
+  // Routes counted above are.
   error_code_count: 109
 })
 
@@ -260,7 +258,7 @@ export interface StepRuntimeSummary extends WireRecord {
   readonly step_ordinal: number
   readonly state: 'RUNNING' | 'WAITING' | 'TERMINAL'
   readonly outcome: 'success' | 'failed' | 'cancelled' | 'interrupted' | null
-  readonly status: 'MODEL_STREAMING' | 'WAITING_CALLS' | 'COMPLETED' | 'FAILED' | 'CANCELLED' | 'INTERRUPTED'
+  readonly status: 'PREPARING' | 'MODEL_STREAMING' | 'TOOLS_RUNNING' | 'TOOLS_QUEUED' | 'POLICY_REVIEW' | 'WAITING_USER' | 'WAITING_CALLS' | 'COMPLETED' | 'FAILED' | 'CANCELLED' | 'INTERRUPTED'
   readonly stream_closed: boolean
   readonly reactive_compaction_attempted: boolean
   readonly assistant_message_id: Id | null
@@ -480,8 +478,6 @@ export interface ConfigOptionRole extends WireRecord {
 export interface ConfigOptionModelProfile extends WireRecord {
   readonly id: string
   readonly version: number
-  readonly allowed_reasoning_efforts: readonly string[]
-  readonly default_reasoning_effort: string
   readonly reasoning_state_round_trip: string
   readonly thinking_continuation: string
   readonly structured_output: string
