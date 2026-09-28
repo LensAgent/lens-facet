@@ -108,10 +108,19 @@ export class SyncController {
         const apiError = error instanceof LensApiError
           ? error
           : new LensApiError({ message: error instanceof Error ? error.message : 'Synchronization failed.' })
+        // Both mean "a person has to do something before this browser can talk to Core", so both hold the gate
+        // rather than retrying forever. What that person has to do differs, which is why the detail differs and
+        // why the error code is carried through for the banner to read.
         if (apiError.code === 'CLIENT_UNVERIFIED') {
           this.#store.getState().setConnection({
             phase: 'pair-gate',
             detail: 'This browser is waiting for device whitelist approval.',
+            lastError: errorSnapshot(apiError)
+          })
+        } else if (apiError.code === 'CLIENT_CREDENTIAL_INVALID') {
+          this.#store.getState().setConnection({
+            phase: 'pair-gate',
+            detail: 'This browser needs a Pair credential from Core.',
             lastError: errorSnapshot(apiError)
           })
         } else {

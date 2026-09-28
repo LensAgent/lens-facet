@@ -8,6 +8,8 @@ export async function consumeSse(
   input: {
     readonly url: string
     readonly identity: BrowserIdentity
+    /** Core requires a Pair credential on the event stream exactly as it does on every other route. */
+    readonly credential?: string | null
     readonly signal: AbortSignal
   },
   handlers: SseHandlers
@@ -18,6 +20,10 @@ export async function consumeSse(
       method: 'GET',
       headers: {
         ...browserIdentityHeaders(input.identity),
+        // The event stream is an API route like any other, so it carries the credential too. Sent as a header
+        // rather than a query parameter because this is `fetch`, not `EventSource`, and a token in a URL ends up
+        // in logs.
+        ...(input.credential === undefined || input.credential === null ? {} : { Authorization: `Bearer ${input.credential}` }),
         Accept: 'text/event-stream'
       },
       cache: 'no-store',

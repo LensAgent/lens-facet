@@ -462,7 +462,7 @@ function AppContent({
       </AppShell.Navbar>
 
       <AppShell.Main className="session-main">
-        <ConnectionBanner sync={sync} />
+        <ConnectionBanner client={client} sync={sync} />
         {/* No `key` here on purpose. It used to be a composite of project/view/task/session,
             which remounted the whole main pane on every navigation and discarded scroll
             position, chat position and in-progress local state. Views that must reset on
@@ -870,22 +870,18 @@ function SettingsPage({ children }: { readonly children: ReactNode }) {
   return <div className="control-center-settings">{children}</div>
 }
 
-function ConnectionBanner({ sync }: { readonly sync: SyncController }) {
+function ConnectionBanner({ client, sync }: { readonly client: LensApiClient; readonly sync: SyncController }) {
   const phase = useStore(connectionStore, (state) => state.phase)
   const detail = useStore(connectionStore, (state) => state.detail)
   const retry = useStore(connectionStore, (state) => state.nextRetryAt)
+  const lastError = useStore(connectionStore, (state) => state.lastError)
   if (phase === 'synced') return null
   if (phase === 'pair-gate') {
-    return (
-      <Alert color="yellow" icon={<ShieldCheck size={20} />} title="Device approval required">
-        <Group align="flex-end" justify="space-between" wrap="wrap">
-          <p>Set this browser&apos;s <Code>isVerified</Code> value in <Code>config/pair.json</Code>. Approval is detected automatically.</p>
-          <Group gap="xs">
-            <Button leftSection={<RefreshCw size={15} />} onClick={() => sync.reconnect()} variant="light">Retry</Button>
-          </Group>
-        </Group>
-      </Alert>
-    )
+    // Both reasons for this gate -- not yet approved, and no credential -- are answered by the same command:
+    // Core's pair entry approves the client and issues its credential in one step. So there is one screen, and
+    // the wording only leans on whichever came back.
+    const code = typeof lastError?.code === 'string' ? lastError.code : ''
+    return <CredentialGate approvalPending={code === 'CLIENT_UNVERIFIED'} client={client} sync={sync} />
   }
   return (
     <Alert
@@ -896,6 +892,66 @@ function ConnectionBanner({ sync }: { readonly sync: SyncController }) {
       <Group align="flex-end" justify="space-between" wrap="wrap">
         <p>{detail}{retry === null ? '' : ` Next retry ${new Date(retry).toLocaleTimeString()}.`}</p>
         <Button leftSection={<RefreshCw size={15} />} onClick={() => sync.reconnect()} size="xs" variant="light">Reconnect</Button>
+      </Group>
+    </Alert>
+  )
+}
+
+/**
+ * Collects the Pair credential Core requires from `facet-core-api` 5 onward.
+ *
+ * The token is issued outside the browser -- somebody runs Core's pair command and reads it off the terminal --
+ * so the command is shown with this browser's own client id already filled in. Guessing the id, or asking the user
+ * to find it, is the step that makes this kind of gate feel impassable.
+ *
+ * Stored per client id and kept across reloads, so this is asked once rather than every time the page loads.
+ */
+function CredentialGate({ approvalPending, client, sync }: {
+  readonly approvalPending: boolean
+  readonly client: LensApiClient
+  readonly sync: SyncController
+}) {
+  const [token, setToken] = useState('')
+  const [problem, setProblem] = useState<string | null>(null)
+  const save = () => {
+    try {
+      client.setCredential(token)
+      setProblem(null)
+      setToken('')
+      // Reconnect rather than wait: the gate is held open by a failed request, and the user has just supplied the
+      // thing that was missing.
+      sync.reconnect()
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : 'That credential was not accepted.')
+    }
+  }
+  return (
+    <Alert
+      color="yellow"
+      icon={<ShieldCheck size={20} />}
+      title={approvalPending ? 'This browser needs approving' : 'Pair credential required'}
+    >
+      <p>
+        {approvalPending
+          ? 'Core has recorded this browser but will not accept it yet. Approving it also issues the credential it must send.'
+          : 'Core asks every client for a credential on each request.'}
+        {' '}Run this in Core&apos;s folder and paste what it prints:
+      </p>
+      {/* The form the installed package documents. Not `lens-core pair`: Core's only executable is `lens-core`
+          itself and it takes no subcommands, so the pair entry is invoked by path. */}
+      <Code block>{`node node_modules/@lensagent/core/dist/entry/pair.js --client ${client.identity.clientId}`}</Code>
+      <Group align="flex-end" gap="xs" mt="sm" wrap="wrap">
+        <TextInput
+          aria-label="Pair credential"
+          error={problem}
+          onChange={(event) => setToken(event.currentTarget.value)}
+          onKeyDown={(event) => { if (event.key === 'Enter') save() }}
+          placeholder="Paste the credential"
+          style={{ flex: '1 1 20rem' }}
+          value={token}
+        />
+        <Button disabled={token.trim() === ''} onClick={save}>Save and connect</Button>
+        <Button leftSection={<RefreshCw size={15} />} onClick={() => sync.reconnect()} variant="light">Retry</Button>
       </Group>
     </Alert>
   )
