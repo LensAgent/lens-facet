@@ -3,9 +3,10 @@ export const CONTRACT_METADATA = Object.freeze({
   source_commit: '89899a63083700f84f5b6e3fba2dc1a496f09bc8',
   generated_at: '2026-08-25T11:26:00Z',
   contract_version: 'frontend-http-v1',
-  explicit_route_count: 121,
+  // Includes the Agent plan, client access, and managed configuration routes added after source_commit.
+  explicit_route_count: 122,
   required_route_count: 1,
-  total_route_count: 122,
+  total_route_count: 123,
   error_code_count: 107
 })
 
@@ -190,6 +191,27 @@ export interface AgentDetail extends WireRecord {
   readonly agent: AgentSummary
   readonly session: AgentSessionRuntimeSummary
   readonly active_run: RunSummary | null
+}
+
+/**
+ * One `AG-06` plan item.
+ *
+ * `status` is optional because it was not always required: the Server accepted any array of anything until
+ * the item schema was tightened, so plans written before that can be missing it. A renderer has to tolerate
+ * those rather than assume the current shape.
+ */
+export interface AgentPlanItem extends WireRecord {
+  readonly step: string
+  readonly status?: 'pending' | 'in_progress' | 'completed'
+  readonly explanation?: string
+}
+
+/** `AG-06` response. An Agent that has not planned yet answers with an empty list, not a 404. */
+export interface AgentPlan extends WireRecord {
+  readonly agent_id: Id
+  readonly items: readonly AgentPlanItem[]
+  readonly revision: Revision
+  readonly updated_at: string | null
 }
 
 export interface SessionSummary extends WireRecord {

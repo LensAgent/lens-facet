@@ -1,4 +1,5 @@
 import { LensApiError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
+import { AgentPlanPanel } from './AgentPlanPanel.js'
 import {
   ACTIVE_RUN_STATUSES,
   type AgentDetail,
@@ -520,6 +521,10 @@ export function ChatView({
             {liveText.length > 0 && <Markdown source={liveText} />}
           </div>
         )}
+        {/* Last in the conversation, so it sits under whatever the Agent is currently saying rather than
+            above the history. The todo is a single current-state row -- `todo` replaces it outright --
+            so there is no earlier version to place chronologically; the only honest position is the end. */}
+        <AgentPlanPanel agentId={agentId} client={client} enabled={synced} running={runIsActive} />
       </div>
 
       {loadError !== null && <ErrorDetail error={loadError} />}
