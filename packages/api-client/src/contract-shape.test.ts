@@ -19,7 +19,7 @@ const BASE = process.env.LENS_CONTRACT_BASE_URL ?? 'http://127.0.0.1:4317'
 // A client identifier from the Server's pair file, supplied by the environment. It is a device
 // credential for that Server, so it is never committed: without it these checks skip.
 const FP = process.env.LENS_CONTRACT_FINGERPRINT ?? ''
-const headers = { 'x-lens-client-kind': 'browser', 'x-lens-browser-fingerprint': FP }
+const headers = { 'x-lens-client-kind': 'browser', 'x-lens-browser-fingerprint': FP, authorization: `Bearer ${process.env.LENS_CONTRACT_CREDENTIAL ?? ''}` }
 
 // Route -> the interface in contracts-types whose required fields the response must carry.
 const EXPECTATIONS: readonly (readonly [string, string])[] = [

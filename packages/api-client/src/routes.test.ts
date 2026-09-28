@@ -7,10 +7,8 @@ describe('Route Catalog', () => {
     expect(ROUTES).toHaveLength(CONTRACT_METADATA.total_route_count)
     expect(new Set(ROUTES.map((route) => route.id)).size).toBe(ROUTES.length)
     expect(new Set(ROUTES.map((route) => `${route.method} ${route.path}`)).size).toBe(ROUTES.length)
-    // 118 since `AG-09` (`GET /api/v1/agents/:agent_id/plan`) was added, which is what makes the Agent plan
-    // written by the `todo` Capability readable at all.
-    expect(ROUTES.filter((route) => route.availability === 'registered')).toHaveLength(118)
-    expect(CONTRACT_METADATA.explicit_route_count).toBe(118)
+    expect(ROUTES.filter((route) => route.availability === 'registered')).toHaveLength(122)
+    expect(CONTRACT_METADATA.explicit_route_count).toBe(122)
     expect(CONTRACT_METADATA.required_route_count).toBe(
       ROUTES.filter((route) => route.availability === 'required').length
     )

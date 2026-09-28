@@ -3,6 +3,7 @@ node_modules/
 vendor/
 
 # Build and generated output
+.codegraph/
 build/
 dist/
 out/

@@ -1,3 +1,5 @@
+import { PairCredentials } from './PairCredentials.js'
+import { ManagedConfigEditor, StrongTrustOnly } from './ManagedConfigEditor.js'
 import { normalizeError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
 import { connectionStore, queryKeys, type SyncController } from '@lens/domain'
 import type { ProjectSummary, SessionDetail, TaskDetail, WorkspaceSummary } from '@lens/contracts-types'
@@ -455,6 +457,7 @@ function AppContent({
 
         <SidebarFooter
           client={client}
+          reconnect={() => sync.reconnect()}
           isActive={isControlCenterView(view)}
           onOpenControlCenter={() => navigate(isControlCenterView(view) ? view : CONTROL_CENTER_HOME)}
         />
@@ -490,13 +493,13 @@ function AppContent({
               {view === 'runtime-results' && <OperationsResults client={client} />}
               {view === 'runtime-runtime' && <OperationsRuntime client={client} />}
               {view === 'diagnostics-api' && <OperationsApi client={client} />}
-              {view === 'settings-general' && <SettingsPage><SettingsGeneral /></SettingsPage>}
-              {view === 'settings-models' && <SettingsPage><SettingsModels client={client} /></SettingsPage>}
-              {view === 'settings-roles' && <SettingsPage><SettingsAgents client={client} /></SettingsPage>}
-              {view === 'settings-policy' && <SettingsPage><SettingsPolicy client={client} /></SettingsPage>}
-              {view === 'settings-tools' && <SettingsPage><SettingsTools client={client} /></SettingsPage>}
-              {view === 'settings-mcp' && <SettingsPage><SettingsIntegrations client={client} section="mcp" /></SettingsPage>}
-              {view === 'settings-lsp' && <SettingsPage><SettingsIntegrations client={client} section="lsp" /></SettingsPage>}
+              {view === 'settings-general' && <SettingsPage><SettingsGeneral /><ManagedConfigEditor client={client} /></SettingsPage>}
+              {view === 'settings-models' && <SettingsPage><StrongTrustOnly client={client}><SettingsModels client={client} /></StrongTrustOnly></SettingsPage>}
+              {view === 'settings-roles' && <SettingsPage><StrongTrustOnly client={client}><SettingsAgents client={client} /></StrongTrustOnly></SettingsPage>}
+              {view === 'settings-policy' && <SettingsPage><StrongTrustOnly client={client}><SettingsPolicy client={client} /></StrongTrustOnly></SettingsPage>}
+              {view === 'settings-tools' && <SettingsPage><StrongTrustOnly client={client}><SettingsTools client={client} /></StrongTrustOnly></SettingsPage>}
+              {view === 'settings-mcp' && <SettingsPage><StrongTrustOnly client={client}><SettingsIntegrations client={client} section="mcp" /></StrongTrustOnly></SettingsPage>}
+              {view === 'settings-lsp' && <SettingsPage><StrongTrustOnly client={client}><SettingsIntegrations client={client} section="lsp" /></StrongTrustOnly></SettingsPage>}
               {view === 'diagnostics-logs' && <SettingsPage><LogsTabs /></SettingsPage>}
             </ControlCenterShell>
           )}
@@ -760,16 +763,19 @@ function SessionOverview({
 
 function SidebarFooter({
   client,
+  reconnect,
   isActive,
   onOpenControlCenter
 }: {
   readonly client: LensApiClient
+  readonly reconnect: () => void
   readonly isActive: boolean
   readonly onOpenControlCenter: () => void
 }) {
   const phase = useStore(connectionStore, (state) => state.phase)
   return (
     <div className="sidebar-status">
+      <PairCredentials client={client} reconnect={reconnect} />
       <div><Cable size={15} /><span>{phaseLabel(phase)}</span></div>
       <Code title={client.identity.clientId}>{compact(client.identity.clientId, 24)}</Code>
       <Button
