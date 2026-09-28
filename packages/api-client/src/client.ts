@@ -2,7 +2,6 @@ import type { SuccessEnvelope } from '@lens/contracts-types'
 import { LensApiError, isErrorEnvelope, normalizeError } from './errors.js'
 import type { BrowserIdentity } from './identity.js'
 import { browserIdentityHeaders } from './identity.js'
-import { clearCredential, isCredentialShaped, readCredential, writeCredential } from './credential.js'
 import { ROUTE_BY_ID, type RouteDefinition } from './routes.js'
 import { consumeSse } from './sse.js'
 import type {
@@ -19,53 +18,15 @@ export class LensApiClient {
   readonly #identity: BrowserIdentity
   readonly #listeners = new Set<RequestLogListener>()
   #projectId: string | null
-  /**
-   * The Pair credential Core requires from `facet-core-api` 5 onward.
-   *
-   * Held rather than read on every request so a credential supplied in this session works immediately, and
-   * loaded from storage at construction so a reload does not send the user back to the terminal.
-   */
-  #credential: string | null
 
   constructor(input: {
     readonly baseUrl?: string
     readonly identity: BrowserIdentity
     readonly projectId?: string | null
-    readonly credential?: string | null
   }) {
     this.#baseUrl = (input.baseUrl ?? '').replace(/\/$/u, '')
     this.#identity = input.identity
     this.#projectId = input.projectId ?? null
-    this.#credential = input.credential ?? readCredential(input.identity.clientId)
-  }
-
-  get credential(): string | null {
-    return this.#credential
-  }
-
-  /**
-   * Records a credential for this client, or forgets it when given nothing.
-   *
-   * Rejects a value Core could not accept, so a truncated paste is reported while the user still has the token in
-   * front of them instead of becoming a 401 on the next request.
-   */
-  setCredential(token: string | null): void {
-    if (token === null || token.trim() === '') {
-      this.#credential = null
-      clearCredential(this.#identity.clientId)
-      return
-    }
-    const trimmed = token.trim()
-    if (!isCredentialShaped(trimmed)) {
-      throw new Error('A Pair credential is 43 characters of letters, digits, hyphen and underscore.')
-    }
-    this.#credential = trimmed
-    writeCredential(this.#identity.clientId, trimmed)
-  }
-
-  /** The Authorization header, or nothing when no credential is held. */
-  private credentialHeaders(): Readonly<Record<string, string>> {
-    return this.#credential === null ? {} : { Authorization: `Bearer ${this.#credential}` }
   }
 
   get identity(): BrowserIdentity {
@@ -234,7 +195,7 @@ export class LensApiClient {
     const started = performance.now()
     const log = this.startLog(route, url, null)
     try {
-      await consumeSse({ url, identity: this.#identity, credential: this.#credential, signal }, {
+      await consumeSse({ url, identity: this.#identity, signal }, {
         ...handlers,
         onOpen: () => {
           this.emit({
@@ -287,7 +248,6 @@ export class LensApiClient {
   private headers(route: RouteDefinition, idempotencyKey?: string): Readonly<Record<string, string>> {
     return {
       ...browserIdentityHeaders(this.#identity),
-      ...this.credentialHeaders(),
       ...this.projectHeaders(),
       Accept: route.response === 'text' ? 'text/plain' : 'application/json',
       ...(route.method === 'GET' || route.method === 'DELETE' ? {} : { 'Content-Type': 'application/json' }),

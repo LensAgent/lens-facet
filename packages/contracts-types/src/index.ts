@@ -9,11 +9,7 @@ export const CONTRACT_METADATA = Object.freeze({
   explicit_route_count: 118,
   required_route_count: 1,
   total_route_count: 119,
-  // 109, not 107: `CLIENT_CREDENTIAL_INVALID` and `STRONG_TRUST_REQUIRED` arrive with facet-core-api 5, where
-  // every request carries a Pair credential and raw configuration additionally requires strong trust. Same
-  // reasoning as the Route count above -- `source_commit` names the commit this mirror was generated from, and
-  // these two codes are newer than it.
-  error_code_count: 109
+  error_code_count: 107
 })
 
 export type Id = string
@@ -730,11 +726,7 @@ export interface RuntimeStorageStats extends WireRecord {
 export type OpenApiDocument = Readonly<Record<string, unknown>>
 
 export const ERROR_CODES = [
-  // CLIENT_CREDENTIAL_INVALID and STRONG_TRUST_REQUIRED arrive with facet-core-api 5, where being a verified
-  // client is no longer sufficient: every request carries a Pair credential, and raw configuration needs one
-  // issued with strong trust.
-  'CLIENT_ID_REQUIRED', 'CLIENT_ID_INVALID', 'CLIENT_UNVERIFIED', 'CLIENT_CREDENTIAL_INVALID',
-  'STRONG_TRUST_REQUIRED', 'PAIR_FILE_INVALID',
+  'CLIENT_ID_REQUIRED', 'CLIENT_ID_INVALID', 'CLIENT_UNVERIFIED', 'PAIR_FILE_INVALID',
   'PAIR_FILE_CAPACITY', 'REQUEST_TOO_LARGE', 'ROUTE_NOT_FOUND', 'METHOD_NOT_ALLOWED',
   'RESERVED_FIELD_FORBIDDEN', 'SCHEMA_INVALID', 'CONFIG_INVALID', 'CONFIG_CONFLICT',
   'ADAPTER_INCOMPATIBLE', 'CAPABILITY_DEFINITION_INVALID', 'CAPABILITY_CONFLICT',
