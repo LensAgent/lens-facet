@@ -37,13 +37,13 @@ type ProjectPane = 'files' | 'workspaces'
  * - Search: `grep` for a literal/regex across files, optionally scoped by a glob
  *   filter; click a match to jump straight to reading that file.
  *
- * This is read-only in v1 for existing files — no `write_file`/`edit_file` UI yet
+ * This is read-only in v1 for existing files — no `edit_file`/`patch_file` UI yet
  * (that's a much larger, separate feature: conflict handling, unsaved-changes
  * warnings, etc. — not asked for here). "New Folder" (2026-08-21) is the one
  * exception, and only because there's no other way to create an empty folder at
- * all: there is no `mkdir`-style Capability in the real backend. `write_file` does
+ * all: there is no `mkdir`-style Capability in the real backend. `edit_file` create does
  * recursively create parent directories as a side effect
- * (`mkdir(dirname(path), {recursive:true})` in `FileWriteAdapter`, verified live),
+ * as part of the file commit,
  * so "New Folder" actually writes a small placeholder file inside the new folder.
  * That placeholder is deliberately **not** named `.gitkeep` (the common git
  * convention) — verified live that a dot-prefixed file is invisible to `glob`'s
@@ -586,9 +586,10 @@ function BrowseTab({
     if (name.length === 0 || name.includes('/') || name === '.' || name === '..') return
     const placeholderPath = joinBrowsePath(currentPath, `${name}/placeholder.txt`)
     createFolderCall.mutate({
-      capabilityId: 'write_file',
+      capabilityId: 'edit_file',
       arguments: {
         path: placeholderPath,
+        operation: 'create',
         content: 'This file exists only so the folder is not empty. Delete it once you have added real content.\n'
       },
       workspaceId
