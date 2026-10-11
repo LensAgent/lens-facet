@@ -7,7 +7,9 @@ export const CONTRACT_METADATA = Object.freeze({
   explicit_route_count: 122,
   required_route_count: 1,
   total_route_count: 123,
-  error_code_count: 107
+  // 109, not 107: the two Pair credential codes above, which are newer than `source_commit` just as the extra
+  // Routes counted above are.
+  error_code_count: 109
 })
 
 export type Id = string
@@ -722,7 +724,12 @@ export interface RuntimeStorageStats extends WireRecord {
 export type OpenApiDocument = Readonly<Record<string, unknown>>
 
 export const ERROR_CODES = [
-  'CLIENT_ID_REQUIRED', 'CLIENT_ID_INVALID', 'CLIENT_UNVERIFIED', 'PAIR_FILE_INVALID',
+  // CLIENT_CREDENTIAL_INVALID and STRONG_TRUST_REQUIRED arrive with facet-core-api 5, where being a verified
+  // client is no longer sufficient: every request carries a Pair credential, and complete configuration editing
+  // additionally requires one issued with strong trust. `sync-controller` already compares against the first of
+  // these, so without them the mirror omits a code this repository's own code handles.
+  'CLIENT_ID_REQUIRED', 'CLIENT_ID_INVALID', 'CLIENT_UNVERIFIED', 'CLIENT_CREDENTIAL_INVALID',
+  'STRONG_TRUST_REQUIRED', 'PAIR_FILE_INVALID',
   'PAIR_FILE_CAPACITY', 'REQUEST_TOO_LARGE', 'ROUTE_NOT_FOUND', 'METHOD_NOT_ALLOWED',
   'RESERVED_FIELD_FORBIDDEN', 'SCHEMA_INVALID', 'CONFIG_INVALID', 'CONFIG_CONFLICT',
   'ADAPTER_INCOMPATIBLE', 'CAPABILITY_DEFINITION_INVALID', 'CAPABILITY_CONFLICT',
