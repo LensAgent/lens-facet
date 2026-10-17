@@ -178,6 +178,7 @@ function ProviderEditor({
       return writeConfigValue(client, document, ['providers', id], value, provider?.providerId)
     },
     onSuccess: (result) => {
+      setApiKey('')
       void queryClient.invalidateQueries({ queryKey: CONFIG_QUERY_KEY })
       void queryClient.invalidateQueries({ queryKey: CONFIG_OPTIONS_QUERY_KEY })
       onSaved(providerId.trim())
@@ -201,7 +202,7 @@ function ProviderEditor({
             <option value="env">Environment variable</option>
           </NativeSelect>
           <small>{credentialSource === 'key'
-            ? 'The key is kept in the server\'s config file, which only its own account can read.'
+            ? 'Stored in the server config file as plaintext. Protect access to this file. Saving applies to the next model call without a restart.'
             : 'The key stays out of the config file. Set the variable in the server\'s environment, then restart it.'}</small>
         </label>
         {credentialSource === 'key' ? (
