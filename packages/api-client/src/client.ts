@@ -18,16 +18,26 @@ export class LensApiClient {
   readonly #identity: BrowserIdentity
   readonly #listeners = new Set<RequestLogListener>()
   #pairCredential = ''
+  readonly #credentialStorage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | undefined
+  readonly #credentialStorageKey: string
   #projectId: string | null
 
   constructor(input: {
     readonly baseUrl?: string
     readonly identity: BrowserIdentity
     readonly projectId?: string | null
+    readonly credentialStorage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
   }) {
     this.#baseUrl = (input.baseUrl ?? '').replace(/\/$/u, '')
     this.#identity = input.identity
     this.#projectId = input.projectId ?? null
+    this.#credentialStorage = input.credentialStorage
+    this.#credentialStorageKey = `lens-facet.pair-credential:${this.#baseUrl}:${input.identity.clientId}`
+    const saved = this.#credentialStorage?.getItem(this.#credentialStorageKey)
+    if (saved) {
+      try { this.setPairCredential(saved) }
+      catch { this.#credentialStorage?.removeItem(this.#credentialStorageKey) }
+    }
   }
 
   setPairCredential(value: string): void {
@@ -37,6 +47,8 @@ export class LensApiClient {
       const endpoint = new URL(this.#baseUrl || globalThis.location?.href || 'http://localhost')
       if (endpoint.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname)) throw new TypeError('Remote Pair credentials require HTTPS.')
     }
+    if (token) this.#credentialStorage?.setItem(this.#credentialStorageKey, token)
+    else this.#credentialStorage?.removeItem(this.#credentialStorageKey)
     this.#pairCredential = token
   }
 

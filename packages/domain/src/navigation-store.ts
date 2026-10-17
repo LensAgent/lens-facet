@@ -25,7 +25,7 @@ import { useStore } from 'zustand'
 export type Surface =
   | 'new' | 'task'
   | 'runtime-dashboard' | 'runtime-tasks' | 'runtime-agents' | 'runtime-calls'
-  | 'runtime-history' | 'runtime-context' | 'runtime-results' | 'runtime-runtime'
+  | 'runtime-history' | 'runtime-context' | 'runtime-results' | 'runtime-runtime' | 'runtime-audit'
   | 'settings-general' | 'settings-models' | 'settings-roles' | 'settings-policy'
   | 'settings-tools' | 'settings-mcp' | 'settings-lsp'
   | 'diagnostics-api' | 'diagnostics-logs'

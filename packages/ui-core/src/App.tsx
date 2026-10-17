@@ -49,6 +49,7 @@ import { OperationsHistory } from './OperationsHistory.js'
 import { OperationsResults } from './OperationsResults.js'
 import { OperationsRuntime } from './OperationsRuntime.js'
 import { OperationsTasks } from './OperationsTasks.js'
+import { OperationsAudit } from './OperationsAudit.js'
 import { setPreferences, usePreferences } from './local-preferences.js'
 import { navigation, surfaceGroup, useNavigation, type Surface } from '@lens/domain'
 import { SessionComposer } from './SessionComposer.js'
@@ -75,7 +76,7 @@ type NavItem = { readonly icon: typeof Activity; readonly id: Surface; readonly 
 type NavGroup = { readonly id: string; readonly label: string; readonly items: readonly NavItem[] }
 
 /**
- * The Control Center opens on three sections and a way in to the rest. Seventeen entries under three
+ * The Control Center opens on primary sections and a way in to the rest. Seventeen entries under three
  * headings gave a reader arriving to change a model the same weight of choice as one auditing Call
  * history, and the three that answer everyday questions sat among fourteen that do not.
  *
@@ -85,7 +86,8 @@ type NavGroup = { readonly id: string; readonly label: string; readonly items: r
 const PRIMARY_ITEMS: readonly NavItem[] = [
   { icon: SlidersHorizontal, id: 'settings-general', label: 'General' },
   { icon: Cpu, id: 'settings-models', label: 'Models' },
-  { icon: Plug, id: 'settings-mcp', label: 'MCP' }
+  { icon: Plug, id: 'settings-mcp', label: 'MCP' },
+  { icon: ScrollText, id: 'runtime-audit', label: 'Audit' }
 ]
 
 const ADVANCED_GROUPS: readonly NavGroup[] = [
@@ -478,6 +480,7 @@ function AppContent({
               onNavigate={navigate}
             >
               {view === 'runtime-tasks' && <OperationsTasks client={client} defaultTaskId={selectedTaskId ?? ''} />}
+              {view === 'runtime-audit' && <OperationsAudit client={client} defaultTaskId={selectedTaskId ?? ''} />}
               {view === 'runtime-agents' && <OperationsAgents client={client} defaultTaskId={selectedTaskId ?? ''} />}
               {view === 'runtime-dashboard' && <OperationsDashboard client={client} onOpenTasks={(projectId, taskId) => openTask(projectId, taskId)} />}
               {view === 'runtime-calls' && (

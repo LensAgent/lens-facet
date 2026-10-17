@@ -13,7 +13,7 @@ const BUILD_MARKER = 'phaseB-c-2026-09-05'
 async function main(): Promise<void> {
   const fingerprint = await createBrowserFingerprint()
   const identity = await createBrowserIdentity(fingerprint)
-  const client = new LensApiClient({ identity })
+  const client = new LensApiClient({ identity, credentialStorage: window.localStorage })
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false, refetchOnWindowFocus: false, staleTime: 2_000 },

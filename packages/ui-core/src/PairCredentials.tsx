@@ -29,7 +29,7 @@ export function PairCredentials({ client, reconnect }: { readonly client: LensAp
     <PasswordInput aria-label="Pair credential" value={credential} onChange={event => setCredential(event.currentTarget.value)} autoComplete="off" />
     <Button size="xs" loading={busy} disabled={!credential.trim()} onClick={() => { void connect() }}>Connect</Button>
     <Button size="xs" variant="subtle" onClick={() => { client.setPairCredential(''); setCredential(''); queries.clear(); setStatus('Credential cleared'); reconnect() }}>Clear credential</Button>
-    <Text size="xs">Kept in memory for this page only. Reloading requires entering it again.</Text>
+    <Text size="xs">Saved in this browser and restored after refresh. Clear credential removes it. Browser storage is accessible to scripts on this site; use a trusted device.</Text>
     {status && <Alert>{status}</Alert>}
   </Stack>
 }

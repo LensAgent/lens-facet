@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 /**
- * The Control Center shows General, Models, MCP and Advanced; everything else is folded behind
+ * The Control Center shows General, Models, MCP, Audit and Advanced; everything else is folded behind
  * Advanced. Two things have to hold for that to be true in use rather than only on first paint, and
  * both fail silently -- the nav still renders, it just renders the wrong thing.
  *
@@ -20,10 +20,10 @@ function block(name: string): string {
 }
 
 describe('control center nav', () => {
-  it('keeps the primary sections to the three that answer everyday questions', () => {
+  it('places Audit directly below MCP in the primary sections', () => {
     const primary = block('PRIMARY_ITEMS')
     expect([...primary.matchAll(/id: '([\w-]+)'/gu)].map((match) => match[1]))
-      .toEqual(['settings-general', 'settings-models', 'settings-mcp'])
+      .toEqual(['settings-general', 'settings-models', 'settings-mcp', 'runtime-audit'])
   })
 
   it('opens on a primary section', () => {

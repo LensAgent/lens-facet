@@ -15,7 +15,6 @@ import {
 } from './OperationsPrimitives.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { ResizableSplit } from './ResizableSplit.js'
-import { TaskAuditPanel } from './TaskAuditPanel.js'
 
 type ArchiveFilter = 'active' | 'archived' | 'all'
 
@@ -119,7 +118,6 @@ export function OperationsTasks({
       </section>
 
       <div className="operation-stack">
-        {activeTaskId.length > 0 && <TaskAuditPanel client={client} taskId={activeTaskId} />}
         <QueryCard query={detailQuery} subtitle={compactId(activeTaskId)} title="Task lifecycle">
           {(value) => (
             <>
