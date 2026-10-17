@@ -64,6 +64,7 @@ const page = { limit: '50' }
 const revision = { expected_revision: 0 }
 
 export const ROUTES = [
+  route('TASK-AUDIT-01', 'GET', '/api/v1/tasks/:task_id/audit', 'task', 'Task audit', 'Strong-trust task audit metadata. Core and Executor have independent cursors and partial coverage.', { queryTemplate: { source: 'core', limit: '50' } }),
   route('ACCESS-01', 'GET', '/api/v1/access', 'runtime', 'Client access', 'Current authenticated client permissions.'),
   route('CFG-04', 'GET', '/api/v1/config/files', 'config', 'Configuration files', 'Managed configuration files.'),
   route('CFG-05', 'GET', '/api/v1/config/files/:file_id', 'config', 'Configuration source', 'Complete configuration source for strongly trusted clients.'),

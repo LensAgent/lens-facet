@@ -3,10 +3,10 @@ export const CONTRACT_METADATA = Object.freeze({
   source_commit: '89899a63083700f84f5b6e3fba2dc1a496f09bc8',
   generated_at: '2026-08-25T11:26:00Z',
   contract_version: 'frontend-http-v1',
-  // Includes the Agent plan, client access, and managed configuration routes added after source_commit.
-  explicit_route_count: 122,
+  // Includes Agent plan, access, managed configuration and task audit routes added after source_commit.
+  explicit_route_count: 123,
   required_route_count: 1,
-  total_route_count: 123,
+  total_route_count: 124,
   // 109, not 107: the two Pair credential codes above, which are newer than `source_commit` just as the extra
   // Routes counted above are.
   error_code_count: 109
