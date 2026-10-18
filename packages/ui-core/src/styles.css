@@ -130,12 +130,18 @@ body {
   font-size: var(--text-xs);
 }
 
-.sidebar-status > div {
+.sidebar-status > div:not(.pair-credentials) {
   display: flex;
   align-items: center;
   gap: var(--space-xs);
   color: var(--color-ink);
   font-weight: 700;
+}
+
+.sidebar-status > .pair-credentials {
+  min-width: 0;
+  width: 100%;
+  align-items: stretch;
 }
 
 .sidebar-status code {

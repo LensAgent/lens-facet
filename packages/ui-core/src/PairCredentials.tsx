@@ -24,9 +24,9 @@ export function PairCredentials({ client, reconnect }: { readonly client: LensAp
       setStatus('Credential not accepted. Ask the local administrator to approve this client and issue a credential.')
     } finally { setBusy(false) }
   }
-  return <Stack gap="xs">
+  return <Stack className="pair-credentials" gap="xs">
     <Text size="sm">Pair credential</Text>
-    <PasswordInput aria-label="Pair credential" value={credential} onChange={event => setCredential(event.currentTarget.value)} autoComplete="off" />
+    <PasswordInput size="sm" w="100%" aria-label="Pair credential" value={credential} onChange={event => setCredential(event.currentTarget.value)} autoComplete="off" />
     <Button size="xs" loading={busy} disabled={!credential.trim()} onClick={() => { void connect() }}>Connect</Button>
     <Button size="xs" variant="subtle" onClick={() => { client.setPairCredential(''); setCredential(''); queries.clear(); setStatus('Credential cleared'); reconnect() }}>Clear credential</Button>
     <Text size="xs">Saved in this browser and restored after refresh. Clear credential removes it. Browser storage is accessible to scripts on this site; use a trusted device.</Text>
