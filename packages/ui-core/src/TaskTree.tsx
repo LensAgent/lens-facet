@@ -7,7 +7,7 @@ import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query'
 import { connectionStore, queryKeys } from '@lens/domain'
 import { useStore } from 'zustand'
 import { dedupeName, deriveFolderName } from './folder-naming.js'
-import { workspaceAddition } from './workspace-add.js'
+import { CreateRemoteProject } from './CreateRemoteProject.js'
 import { moveWorkspace, orderWorkspaces } from './workspace-order.js'
 import { sessionStatusLabel, useTaskSessions } from './session-list.js'
 import { NEW_SESSION_TITLE } from './session-title.js'
@@ -237,33 +237,7 @@ function ProjectTreeNode({
     }
   })
 
-  // Reuses the same native "choose a folder" dialog as the sidebar's "New
-  // Project" button (PRJ-11), but adds the chosen folder as an additional
-  // Workspace on this existing Project instead of creating a new Project.
-  const addWorkspace = useMutation({
-    mutationFn: async (): Promise<WorkspaceSummary | null> => {
-      const chosen = await client.request<{ readonly cancelled: boolean; readonly chosen_path: string }>({
-        route: requireRoute('PRJ-11'),
-        body: {},
-        timeoutMs: 600000
-      })
-      if (chosen.data.cancelled) return null
-      const addition = workspaceAddition(chosen.data.chosen_path, workspaces)
-      if (addition.kind === 'duplicate') {
-        throw new Error(`That folder is already the Workspace "${addition.name}" in this Project.`)
-      }
-      const created = await client.request<WorkspaceSummary>({
-        route: requireRoute('WSP-02'),
-        path: { project_id: project.project_id },
-        body: { name: addition.name, paths: [chosen.data.chosen_path], is_default: false, create_if_missing: false }
-      })
-      return created.data
-    },
-    onSuccess: (workspace) => {
-      if (workspace === null) return
-      void queryClient.invalidateQueries()
-    }
-  })
+  const [addWorkspaceOpen, setAddWorkspaceOpen] = useState(false)
 
   // No permanent-delete Route exists for Projects (only Workspaces and
   // Tasks) — Archive is the real backend operation, and requires this
@@ -394,7 +368,7 @@ function ProjectTreeNode({
                 >
                   {pinned ? 'Unpin project' : 'Pin project'}
                 </Menu.Item>
-                <Menu.Item leftSection={<FolderPlus size={13} />} onClick={() => addWorkspace.mutate()}>
+                <Menu.Item leftSection={<FolderPlus size={13} />} onClick={() => setAddWorkspaceOpen(true)}>
                   Add Workspace folder
                 </Menu.Item>
                 <Menu.Divider />
@@ -531,7 +505,10 @@ function ProjectTreeNode({
         </div>
       )}
       {rename.error !== null && <ErrorDetail error={normalizeError(rename.error)} />}
-      {addWorkspace.error !== null && <ErrorDetail error={normalizeError(addWorkspace.error)} />}
+      {addWorkspaceOpen && <CreateRemoteProject client={client} projects={[]} workspaceProjectId={project.project_id} existingWorkspacePaths={workspaces.flatMap(workspace => workspace.paths)} onCreated={() => {}} onClose={() => {
+        setAddWorkspaceOpen(false)
+        void queryClient.invalidateQueries()
+      }} />}
       {archive.error !== null && <ErrorDetail error={normalizeError(archive.error)} />}
       {deleteWorkspace.error !== null && <ErrorDetail error={normalizeError(deleteWorkspace.error)} />}
       {expanded && (

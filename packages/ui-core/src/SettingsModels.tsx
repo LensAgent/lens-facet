@@ -141,6 +141,7 @@ function ProviderEditor({
   const [credentialSource, setCredentialSource] = useState<CredentialSource>(DEFAULT_CREDENTIAL_SOURCE)
   const [apiKey, setApiKey] = useState('')
   const [baseUrl, setBaseUrl] = useState(stringValue(provider?.options.baseURL))
+  const [reasoningEfforts, setReasoningEfforts] = useState(effortsText(provider?.raw.reasoningEfforts) || 'none, low, medium, high')
   useEffect(() => {
     setProviderId(provider?.providerId ?? '')
     setAdapter(provider?.adapter ?? '@ai-sdk/openai-compatible')
@@ -150,6 +151,7 @@ function ProviderEditor({
     // not send the key back, and an empty field already means "leave the credential alone".
     setApiKey('')
     setBaseUrl(stringValue(provider?.options.baseURL))
+    setReasoningEfforts(effortsText(provider?.raw.reasoningEfforts) || 'none, low, medium, high')
   }, [provider])
 
   const apply = useMutation({
@@ -175,6 +177,7 @@ function ProviderEditor({
       if (baseUrl.trim().length > 0) options.baseURL = baseUrl.trim()
       else delete options.baseURL
       const value = { ...current, adapter, options, models: provider === undefined ? {} : current.models }
+      setReasoningEffortsValue(value, reasoningEfforts)
       return writeConfigValue(client, document, ['providers', id], value, provider?.providerId)
     },
     onSuccess: (result) => {
@@ -233,6 +236,7 @@ function ProviderEditor({
           </label>
         )}
         <label><span>Base URL <small>(optional)</small></span><Input value={baseUrl} placeholder="https://api.example.com/v1" onChange={(event) => setBaseUrl(event.target.value)} /></label>
+        <label><span>Provider reasoning efforts</span><Input value={reasoningEfforts} placeholder="e.g. none, low, medium, high" onChange={(event) => setReasoningEfforts(event.target.value)} /><small>Comma-separated values supported by this Provider. Models inherit these unless overridden.</small></label>
       </div>
       <div className="action-row"><Button type="button" leftSection={<Save size={15} />} disabled={apply.isPending} onClick={() => apply.mutate()}>{apply.isPending ? 'Saving…' : isNew ? 'Add provider' : 'Save provider'}</Button></div>
       {apply.error !== null && <ErrorDetail error={normalizeError(apply.error)} />}
@@ -277,6 +281,7 @@ function ModelEditor({ client, document, provider, model, options, onSaved }: { 
   const [usageReliable, setUsageReliable] = useState(booleanChoice(model?.usageReliable))
   const [cacheSupported, setCacheSupported] = useState(booleanChoice(model?.cacheSupported))
   const [ptcSupported, setPtcSupported] = useState(booleanChoice(model?.programmaticToolCallingSupported))
+  const [reasoningEfforts, setReasoningEfforts] = useState(effortsText(model?.raw.reasoningEfforts) || (effortsText(provider.raw.reasoningEfforts) ? '' : 'none, low, medium, high'))
   useEffect(() => {
     setModelId(model?.modelId ?? '')
     setContextWindowTokens(model?.contextWindowTokens === null || model === undefined ? '' : String(model.contextWindowTokens))
@@ -284,7 +289,8 @@ function ModelEditor({ client, document, provider, model, options, onSaved }: { 
     setUsageReliable(booleanChoice(model?.usageReliable))
     setCacheSupported(booleanChoice(model?.cacheSupported))
     setPtcSupported(booleanChoice(model?.programmaticToolCallingSupported))
-  }, [model])
+    setReasoningEfforts(effortsText(model?.raw.reasoningEfforts) || (effortsText(provider.raw.reasoningEfforts) ? '' : 'none, low, medium, high'))
+  }, [model, provider.raw.reasoningEfforts])
 
   const reference = `${provider.providerId}/${modelId.trim()}`
   const modelOption = options?.models?.find((entry) => entry.model_reference === reference)
@@ -308,6 +314,7 @@ function ModelEditor({ client, document, provider, model, options, onSaved }: { 
       setOptionalBoolean(value, 'usageReliable', usageReliable)
       setOptionalBoolean(value, 'cacheSupported', cacheSupported)
       setOptionalBoolean(value, 'programmaticToolCallingSupported', ptcSupported)
+      setReasoningEffortsValue(value, reasoningEfforts)
       return writeConfigValue(client, document, ['providers', provider.providerId, 'models', id], value, model?.modelId)
     },
     onSuccess: () => {
@@ -330,6 +337,7 @@ function ModelEditor({ client, document, provider, model, options, onSaved }: { 
       <div className="settings-form-grid settings-form-grid--model">
         <label><span>Model name</span><Input disabled={!isNew} value={modelId} placeholder="gpt-4o" onChange={(event) => setModelId(event.target.value)} /></label>
         <label><span>Context length</span><Input type="number" min={1} value={contextWindowTokens} placeholder="400000" onChange={(event) => setContextWindowTokens(event.target.value)} /></label>
+        <label><span>Model reasoning efforts</span><Input value={reasoningEfforts} placeholder={effortsText(provider.raw.reasoningEfforts) || 'e.g. none, low, medium, high'} onChange={(event) => setReasoningEfforts(event.target.value)} /><small>Comma-separated upstream values. Leave blank to inherit Provider reasoningEfforts; at least one level must be configured.</small></label>
         <label><span>Harness profile</span><NativeSelect value={harnessProfile} onChange={(event) => setHarnessProfile(event.target.value)}><option value="">generic</option>{profileOptions.map((entry) => <option key={`${entry.id}:${entry.version}`} value={entry.id}>{entry.id} v{entry.version}</option>)}</NativeSelect></label>
         <label><span>Usage reporting</span><NativeSelect value={usageReliable} onChange={(event) => setUsageReliable(event.target.value as BooleanChoice)}><option value="default">Provider default</option><option value="true">Reliable</option><option value="false">Estimated</option></NativeSelect></label>
         <label><span>Prompt cache</span><NativeSelect value={cacheSupported} onChange={(event) => setCacheSupported(event.target.value as BooleanChoice)}><option value="default">Provider default</option><option value="true">Supported</option><option value="false">Unsupported</option></NativeSelect></label>
@@ -407,6 +415,13 @@ async function validateAndWrite(client: LensApiClient, document: ConfigDocument,
 }
 
 function setOptionalBoolean(target: Record<string, unknown>, key: string, choice: BooleanChoice): void { if (choice === 'default') delete target[key]; else target[key] = choice === 'true' }
+function effortsText(value: unknown): string { return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string').join(', ') : '' }
+function setReasoningEffortsValue(target: Record<string, unknown>, value: string): void {
+  if (!value.trim()) { delete target.reasoningEfforts; return }
+  const values = value.split(',').map(item => item.trim())
+  if (values.some(item => item.length === 0) || new Set(values).size !== values.length) throw inputError('Reasoning efforts must be unique, non-empty comma-separated values.')
+  target.reasoningEfforts = values
+}
 function booleanChoice(value: boolean | null | undefined): BooleanChoice { return value === null || value === undefined ? 'default' : value ? 'true' : 'false' }
 function booleanOrNull(value: unknown): boolean | null { return typeof value === 'boolean' ? value : null }
 function numberOrNull(value: unknown): number | null { return typeof value === 'number' && Number.isFinite(value) ? value : null }
