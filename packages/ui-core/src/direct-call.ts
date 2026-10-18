@@ -81,7 +81,9 @@ async function hydrateResult(
     if (hydration === 'text') return { ...result, text: content }
     try {
       const parsed: unknown = JSON.parse(content)
-      if (isStructuredValue(parsed)) return { ...result, structured: parsed }
+      const structured = isStructuredValue(parsed) && !Array.isArray(parsed)
+        && Object.keys(parsed).length === 1 && 'structured_content' in parsed ? parsed.structured_content : parsed
+      if (isStructuredValue(structured)) return { ...result, structured }
     } catch (cause) {
       throw new LensApiError({
         message: 'The structured Result Artifact is not valid JSON.',
