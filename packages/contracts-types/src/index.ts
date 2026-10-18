@@ -49,6 +49,7 @@ export interface ProjectSummary extends WireRecord {
 }
 
 export interface WorkspaceSummary extends WireRecord {
+  readonly executor_id?: 'local' | 'remote'
   readonly workspace_id: Id
   readonly project_id: Id
   readonly name: string

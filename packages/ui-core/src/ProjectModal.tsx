@@ -225,6 +225,7 @@ function WorkspaceTab({
   const [pathsText, setPathsText] = useState('')
   const [createMissing, setCreateMissing] = useState(false)
   const [makeDefault, setMakeDefault] = useState(false)
+  const [executorId, setExecutorId] = useState('local')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [awaitingWorkspaceId, setAwaitingWorkspaceId] = useState<string | null>(null)
 
@@ -337,7 +338,7 @@ function WorkspaceTab({
         return client.request<WorkspaceSummary>({
           route: requireProjectRoute('WSP-02'),
           path: { project_id: projectId },
-          body: { name: name.trim(), paths, is_default: makeDefault, create_if_missing: createMissing }
+          body: { name: name.trim(), paths, executor_id: executorId, is_default: makeDefault, create_if_missing: createMissing }
         })
       }
       return client.request<WorkspaceSummary>({
@@ -347,6 +348,7 @@ function WorkspaceTab({
           name: name.trim(),
           paths,
           expected_revision: selected.revision,
+          is_default: selected.is_default,
           create_if_missing: createMissing
         }
       })
@@ -415,6 +417,7 @@ function WorkspaceTab({
             type="button"
           >
             <span>{workspace.name}</span>
+            <Badge size="xs" variant="light">{workspace.executor_id === 'local' ? 'Local' : 'Remote'}</Badge>
             {workspace.workspace_id === activeWorkspaceId && <Badge color="green" size="xs" variant="light">In use</Badge>}
             {workspace.is_default && <Badge size="xs" variant="light">Default</Badge>}
             <Badge color="gray" size="xs" variant="light">{workspace.paths.length} path{workspace.paths.length === 1 ? '' : 's'}</Badge>
@@ -424,6 +427,7 @@ function WorkspaceTab({
       {workspaces.length === 0 && <EmptyState>No Workspace is configured.</EmptyState>}
       {editing && (
         <Stack className="workspace-manager__form" gap="xs">
+          {selected === null ? <NativeSelect label="Folder location" value={executorId} onChange={event => setExecutorId(event.target.value)} data={[{ label: 'Local · Core computer', value: 'local' }, { label: 'Remote · server', value: 'remote' }]} /> : <Badge>{selected.executor_id === 'local' ? 'Local · Core computer' : 'Remote · server'}</Badge>}
           <TextInput disabled={save.isPending || remove.isPending} label="Name" value={name} onChange={(event) => setName(event.target.value)} />
           <Textarea
             label="Folder paths"

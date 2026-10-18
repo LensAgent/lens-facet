@@ -2,9 +2,9 @@ import { PairCredentials } from './PairCredentials.js'
 import { ManagedConfigEditor, StrongTrustOnly } from './ManagedConfigEditor.js'
 import { normalizeError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
 import { connectionStore, queryKeys, type SyncController } from '@lens/domain'
-import type { ProjectSummary, SessionDetail, TaskDetail, WorkspaceSummary } from '@lens/contracts-types'
+import type { SessionDetail, TaskDetail, WorkspaceSummary } from '@lens/contracts-types'
 import { ActionIcon, Alert, AppShell, Badge, Burger, Button, Code, Group, Menu, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity,
   Cable,
@@ -65,7 +65,7 @@ import { SettingsTools } from './SettingsTools.js'
 import { LogsTabs } from './LogsTabs.js'
 import { ResizableSplit, ResizeHandle, useResizableSize } from './ResizableSplit.js'
 import { TaskTree } from './TaskTree.js'
-import { dedupeName, deriveFolderName } from './folder-naming.js'
+import { CreateRemoteProject } from './CreateRemoteProject.js'
 import { ProjectModal } from './ProjectModal.js'
 import { useProjectList, useProjectWorkspaces } from './project-list.js'
 import { ErrorBoundary } from './ErrorBoundary.js'
@@ -245,38 +245,7 @@ function AppContent({
 
   const phase = useStore(connectionStore, (state) => state.phase)
 
-  // "New Project" fast path: shows the Executor host's native "choose a
-  // folder" dialog (blocks for up to ~10 minutes — see PRJ-11 /
-  // ChooseWorkspaceFolder), then creates a Project named after the chosen
-  // folder with a single Workspace pointing at it. Cancelling the dialog is
-  // a silent no-op (`chosen === null`), matching the native dialog's own
-  // Cancel button — not an error. This is a shortcut alongside the existing,
-  // full-control "New Project" modal (name + multiple folders +
-  // create-missing), not a replacement for it.
-  const createProjectFromFolder = useMutation({
-    mutationFn: async (): Promise<ProjectSummary | null> => {
-      const chosen = await client.request<{ readonly cancelled: boolean; readonly chosen_path: string; readonly platform: string }>({
-        route: requireRoute('PRJ-11'),
-        body: {},
-        timeoutMs: 600000
-      })
-      if (chosen.data.cancelled) return null
-      const created = await client.request<ProjectSummary>({
-        route: requireRoute('PRJ-02'),
-        body: {
-          name: dedupeName(deriveFolderName(chosen.data.chosen_path), projects.map((project) => project.name)),
-          workspace_paths: [chosen.data.chosen_path],
-          create_if_missing: false
-        }
-      })
-      return created.data
-    },
-    onSuccess: (project) => {
-      if (project === null) return
-      void queryClient.invalidateQueries()
-      activateProject(project.project_id, true)
-    }
-  })
+  const [createProjectOpen, setCreateProjectOpen] = useState(false)
 
   const openTask = (projectId: string, taskId: string, sessionId: string | null = null): void => {
     if (navigation().openTask(projectId, taskId, sessionId)) applyProjectSwitch(projectId)
@@ -408,12 +377,11 @@ function AppContent({
                   ))}
                 </Menu.Dropdown>
               </Menu>
-              <Tooltip label="Choose a folder in the server's native file manager and create a Project from it">
+              <Tooltip label="Create a Project from an authorized server directory">
                 <ActionIcon
                   aria-label="New Project"
                   disabled={phase !== 'synced'}
-                  loading={createProjectFromFolder.isPending}
-                  onClick={() => createProjectFromFolder.mutate()}
+                  onClick={() => setCreateProjectOpen(true)}
                   size="sm"
                   variant="subtle"
                 >
@@ -440,9 +408,11 @@ function AppContent({
               value={search}
             />
           )}
-          {createProjectFromFolder.error !== null && (
-            <ErrorDetail error={normalizeError(createProjectFromFolder.error)} />
-          )}
+          {createProjectOpen && <CreateRemoteProject client={client} projects={projects} onClose={() => setCreateProjectOpen(false)} onCreated={project => {
+            setCreateProjectOpen(false)
+            void queryClient.invalidateQueries()
+            activateProject(project.project_id, true)
+          }} />}
           <TaskTree
             archiveMode={archiveMode}
             client={client}
@@ -920,10 +890,4 @@ function phaseLabel(phase: string): string {
 function compact(value: string, maximum: number): string {
   if (value.length <= maximum) return value
   return `${value.slice(0, maximum - 7)}…${value.slice(-6)}`
-}
-
-function requireRoute(id: string) {
-  const route = ROUTE_BY_ID.get(id)
-  if (route === undefined) throw new Error(`Missing ${id} Route Catalog entry.`)
-  return route
 }
