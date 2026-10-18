@@ -430,7 +430,7 @@ function ProjectTreeNode({
                 <span className="project-card__paths">
                   {workspace.paths.map((path) => (
                     <Tooltip key={path} label={path} multiline position="right" w={340} withinPortal>
-                      <code>{deriveFolderName(path)}</code>
+                      <code>{workspace.executor_id === 'local' ? 'Local' : 'Remote'} · {deriveFolderName(path)}</code>
                     </Tooltip>
                   ))}
                 </span>
@@ -505,7 +505,7 @@ function ProjectTreeNode({
         </div>
       )}
       {rename.error !== null && <ErrorDetail error={normalizeError(rename.error)} />}
-      {addWorkspaceOpen && <CreateRemoteProject client={client} projects={[]} workspaceProjectId={project.project_id} existingWorkspacePaths={workspaces.flatMap(workspace => workspace.paths)} onCreated={() => {}} onClose={() => {
+      {addWorkspaceOpen && <CreateRemoteProject client={client} projects={[]} workspaceProjectId={project.project_id} existingWorkspacePaths={workspaces.flatMap(workspace => workspace.paths.map(path => ({ path, executorId: workspace.executor_id ?? 'remote' })))} onCreated={() => {}} onClose={() => {
         setAddWorkspaceOpen(false)
         void queryClient.invalidateQueries()
       }} />}

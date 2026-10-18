@@ -16,6 +16,7 @@ interface AuditPage {
 
 export function TaskAuditPanel({ client, taskId }: { readonly client: LensApiClient; readonly taskId: string }) {
   const [source, setSource] = useState<AuditSource>('core')
+  const [executorId, setExecutorId] = useState('remote')
   return <section className="operation-card" aria-label="Task audit">
     <header><div><h3>Task audit</h3><p>Model transport and file access evidence · partial coverage</p></div></header>
     <Alert color="yellow" title="Not a complete enterprise audit">
@@ -25,16 +26,17 @@ export function TaskAuditPanel({ client, taskId }: { readonly client: LensApiCli
     <label><span>Audit source</span><NativeSelect aria-label="Audit source" value={source} onChange={event => setSource(event.target.value as AuditSource)}>
       <option value="core">Core · model transport</option><option value="executor">Executor · file access</option>
     </NativeSelect></label>
-    <AuditSourcePage key={`${client.scopeKey}:${taskId}:${source}`} client={client} taskId={taskId} source={source} />
+    {source === 'executor' && <NativeSelect aria-label="Executor audit location" value={executorId} onChange={event => setExecutorId(event.target.value)} data={[{ label: 'Remote Executor', value: 'remote' }, { label: 'Local Executor', value: 'local' }]} />}
+    <AuditSourcePage key={`${client.scopeKey}:${taskId}:${source}:${executorId}`} client={client} taskId={taskId} source={source} executorId={executorId} />
   </section>
 }
 
-function AuditSourcePage({ client, taskId, source }: { readonly client: LensApiClient; readonly taskId: string; readonly source: AuditSource }) {
+function AuditSourcePage({ client, taskId, source, executorId }: { readonly client: LensApiClient; readonly taskId: string; readonly source: AuditSource; readonly executorId: string }) {
   const [cursors, setCursors] = useState<readonly (string | undefined)[]>([undefined])
   const cursor = cursors[cursors.length - 1]
   const access = useOperationQuery<{ strong_trust: boolean }>(client, 'ACCESS-01')
   const audit = useOperationQuery<AuditPage>(client, 'TASK-AUDIT-01', { task_id: taskId }, {
-    source, limit: 50, ...(cursor === undefined ? {} : { cursor })
+    source, ...(source === 'executor' ? { executor_id: executorId } : {}), limit: 50, ...(cursor === undefined ? {} : { cursor })
   }, taskId.length > 0 && access.data?.data.strong_trust === true)
   const data = audit.data?.data
   const refresh = (): void => {
