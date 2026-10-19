@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { JsonView } from './JsonView.js'
 import { normalizeError, useOperationQuery } from './OperationsPrimitives.js'
 import { ErrorDetail } from './RouteRunner.js'
+import { useExecutors } from './CreateRemoteProject.js'
 
 type AuditSource = 'core' | 'executor'
 interface AuditPage {
@@ -17,6 +18,7 @@ interface AuditPage {
 export function TaskAuditPanel({ client, taskId }: { readonly client: LensApiClient; readonly taskId: string }) {
   const [source, setSource] = useState<AuditSource>('core')
   const [executorId, setExecutorId] = useState('remote')
+  const executors = useExecutors(client)
   return <section className="operation-card" aria-label="Task audit">
     <header><div><h3>Task audit</h3><p>Model transport and file access evidence · partial coverage</p></div></header>
     <Alert color="yellow" title="Not a complete enterprise audit">
@@ -26,7 +28,7 @@ export function TaskAuditPanel({ client, taskId }: { readonly client: LensApiCli
     <label><span>Audit source</span><NativeSelect aria-label="Audit source" value={source} onChange={event => setSource(event.target.value as AuditSource)}>
       <option value="core">Core · model transport</option><option value="executor">Executor · file access</option>
     </NativeSelect></label>
-    {source === 'executor' && <NativeSelect aria-label="Executor audit location" value={executorId} onChange={event => setExecutorId(event.target.value)} data={[{ label: 'Remote Executor', value: 'remote' }, { label: 'Local Executor', value: 'local' }]} />}
+    {source === 'executor' && <NativeSelect aria-label="Executor audit location" value={executorId} onChange={event => setExecutorId(event.target.value)} data={(executors.data?.data.items ?? []).map(item => ({ label: item.name, value: item.executor_id }))} />}
     <AuditSourcePage key={`${client.scopeKey}:${taskId}:${source}:${executorId}`} client={client} taskId={taskId} source={source} executorId={executorId} />
   </section>
 }

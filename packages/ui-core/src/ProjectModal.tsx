@@ -1,6 +1,7 @@
 import { LensApiError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
 import type { ResultDocument, WorkspaceSummary } from '@lens/contracts-types'
 import { ActionIcon, Alert, Badge, Button, Checkbox, Code, Group, Loader, Modal, NativeSelect, Stack, TextInput, Textarea, Tooltip, UnstyledButton } from '@mantine/core'
+import { useExecutors, WorkspaceAccessError } from './CreateRemoteProject.js'
 import { useMediaQuery } from '@mantine/hooks'
 import { Check, FileText, Folder, FolderPlus, FolderTree, Home, Pencil, Plus, Save, Search, Settings, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -226,6 +227,7 @@ function WorkspaceTab({
   const [createMissing, setCreateMissing] = useState(false)
   const [makeDefault, setMakeDefault] = useState(false)
   const [executorId, setExecutorId] = useState('local')
+  const executors = useExecutors(client)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [awaitingWorkspaceId, setAwaitingWorkspaceId] = useState<string | null>(null)
 
@@ -302,7 +304,9 @@ function WorkspaceTab({
     save.reset()
     remove.reset()
     setName('Workspace')
-    setPathsText('')
+    const initial = executors.data?.data.items.find(item => item.is_local) ?? executors.data?.data.items[0]
+    setExecutorId(initial?.executor_id ?? '')
+    setPathsText(initial?.default_workspace_path ?? '')
     setCreateMissing(false)
     setMakeDefault(false)
     setAwaitingWorkspaceId(null)
@@ -325,6 +329,20 @@ function WorkspaceTab({
     setName(fallback?.name ?? 'Workspace')
     setPathsText(fallback?.paths.join('\n') ?? '')
   }
+
+  const folderExecutorId = selected?.executor_id ?? executorId
+  const canChooseFolder = executors.data?.data.items.some(item => item.executor_id === folderExecutorId && item.is_local) === true
+  const chooseFolder = useMutation({
+    mutationFn: () => client.request<{ cancelled: boolean; chosen_path: string }>({ route: ROUTE_BY_ID.get('PRJ-11')!, body: { executor_id: folderExecutorId }, timeoutMs: 610_000 }),
+    onSuccess: result => {
+      if (result.data.cancelled) return
+      setPathsText(current => {
+        const defaultPath = executors.data?.data.items.find(item => item.executor_id === folderExecutorId)?.default_workspace_path
+        const paths = current === defaultPath ? [] : parseWorkspacePaths(current)
+        return [...new Set([...paths, result.data.chosen_path])].join('\n')
+      })
+    }
+  })
 
   const invalidate = (): void => {
     void queryClient.invalidateQueries()
@@ -417,7 +435,7 @@ function WorkspaceTab({
             type="button"
           >
             <span>{workspace.name}</span>
-            <Badge size="xs" variant="light">{workspace.executor_id === 'local' ? 'Local' : 'Remote'}</Badge>
+            <Badge size="xs" variant="light">{workspace.executor_id ?? 'remote'}</Badge>
             {workspace.workspace_id === activeWorkspaceId && <Badge color="green" size="xs" variant="light">In use</Badge>}
             {workspace.is_default && <Badge size="xs" variant="light">Default</Badge>}
             <Badge color="gray" size="xs" variant="light">{workspace.paths.length} path{workspace.paths.length === 1 ? '' : 's'}</Badge>
@@ -427,21 +445,24 @@ function WorkspaceTab({
       {workspaces.length === 0 && <EmptyState>No Workspace is configured.</EmptyState>}
       {editing && (
         <Stack className="workspace-manager__form" gap="xs">
-          {selected === null ? <NativeSelect label="Folder location" value={executorId} onChange={event => setExecutorId(event.target.value)} data={[{ label: 'Local · Core computer', value: 'local' }, { label: 'Remote · server', value: 'remote' }]} /> : <Badge>{selected.executor_id === 'local' ? 'Local · Core computer' : 'Remote · server'}</Badge>}
+          {selected === null ? <NativeSelect disabled={chooseFolder.isPending || save.isPending} label="Executor" value={executorId} onChange={event => { setExecutorId(event.target.value); setPathsText(executors.data?.data.items.find(item => item.executor_id === event.target.value)?.default_workspace_path ?? ''); chooseFolder.reset() }} data={(executors.data?.data.items ?? []).map(item => ({ label: item.name, value: item.executor_id }))} /> : <Badge>{executors.data?.data.items.find(item => item.executor_id === folderExecutorId)?.name ?? folderExecutorId}</Badge>}
           <TextInput disabled={save.isPending || remove.isPending} label="Name" value={name} onChange={(event) => setName(event.target.value)} />
           <Textarea
             label="Folder paths"
-            description="One absolute operating-system folder path per line."
+            description={canChooseFolder ? 'One absolute path per line. Choose folders on this computer below.' : 'Enter absolute server paths manually, one per line.'}
             disabled={save.isPending || remove.isPending}
             minRows={4}
             value={pathsText}
             onChange={(event) => setPathsText(event.target.value)}
           />
+          {canChooseFolder && <Button variant="light" loading={chooseFolder.isPending} disabled={save.isPending} onClick={() => chooseFolder.mutate()}>Choose folder…</Button>}
+          {chooseFolder.error && <WorkspaceAccessError error={chooseFolder.error} isLocal={canChooseFolder} />}
           <Checkbox checked={createMissing} disabled={save.isPending || remove.isPending} label="Create missing folders" onChange={(event) => setCreateMissing(event.currentTarget.checked)} />
           {selected === null && (
             <Checkbox checked={makeDefault} disabled={save.isPending || remove.isPending} label="Use as Project default" onChange={(event) => setMakeDefault(event.currentTarget.checked)} />
           )}
-          {(save.error !== null || remove.error !== null) && <Alert color="red">{normalizeError(save.error ?? remove.error).message}</Alert>}
+          {save.error && <WorkspaceAccessError error={save.error} isLocal={canChooseFolder} />}
+          {remove.error && <Alert color="red">{normalizeError(remove.error).message}</Alert>}
           {confirmDelete && selected !== null && (
             <Alert color="red" title={`Delete ${selected.name}?`}>
               This removes the Workspace definition. Its folders and files remain on disk.
@@ -463,7 +484,7 @@ function WorkspaceTab({
             <Button leftSection={<Save size={14} />} loading={save.isPending} onClick={() => {
               setConfirmDelete(false)
               save.mutate()
-            }} disabled={remove.isPending || name.trim().length === 0 || parseWorkspacePaths(pathsText).length === 0}>
+            }} disabled={chooseFolder.isPending || remove.isPending || name.trim().length === 0 || parseWorkspacePaths(pathsText).length === 0}>
               {selected === null ? 'Create' : 'Save'}
             </Button>
           </Group>

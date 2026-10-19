@@ -7,7 +7,7 @@ import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query'
 import { connectionStore, queryKeys } from '@lens/domain'
 import { useStore } from 'zustand'
 import { dedupeName, deriveFolderName } from './folder-naming.js'
-import { CreateRemoteProject } from './CreateRemoteProject.js'
+import { CreateRemoteProject, useExecutors } from './CreateRemoteProject.js'
 import { moveWorkspace, orderWorkspaces } from './workspace-order.js'
 import { sessionStatusLabel, useTaskSessions } from './session-list.js'
 import { NEW_SESSION_TITLE } from './session-title.js'
@@ -184,6 +184,7 @@ function ProjectTreeNode({
   readonly onToggle: () => void
 }) {
   const workspacesQuery = useProjectWorkspaces(client, project.project_id)
+  const executors = useExecutors(client)
   const savedOrder = usePreferences().workspaceOrderByProject[project.project_id] ?? []
   const workspaces = orderWorkspaces(workspacesQuery.data?.data.items ?? [], savedOrder)
   const reorderWorkspace = (workspaceId: string, direction: -1 | 1): void => {
@@ -430,7 +431,7 @@ function ProjectTreeNode({
                 <span className="project-card__paths">
                   {workspace.paths.map((path) => (
                     <Tooltip key={path} label={path} multiline position="right" w={340} withinPortal>
-                      <code>{workspace.executor_id === 'local' ? 'Local' : 'Remote'} · {deriveFolderName(path)}</code>
+                      <code>{executors.data?.data.items.find(item => item.executor_id === (workspace.executor_id ?? 'remote'))?.name ?? workspace.executor_id ?? 'remote'} · {deriveFolderName(path)}</code>
                     </Tooltip>
                   ))}
                 </span>

@@ -7,6 +7,7 @@ import { AuditEvent, TaskAuditPanel } from './TaskAuditPanel.js'
 import type * as OperationPrimitives from './OperationsPrimitives.js'
 
 const state = vi.hoisted(() => ({ trusted: true, error: null as Error | null, calls: [] as { route: string; path: unknown; query: Record<string, unknown> }[] }))
+vi.mock('./CreateRemoteProject.js', () => ({ useExecutors: () => ({ data: { data: { items: [{ executor_id: 'remote', name: 'Server', default_workspace_path: null }] } } }) }))
 vi.mock('./OperationsPrimitives.js', async importOriginal => ({
   ...await importOriginal<typeof OperationPrimitives>(),
   useOperationQuery: (_client: unknown, route: string, path = {}, query: Record<string, unknown> = {}) => {

@@ -77,6 +77,7 @@ export const ROUTES = [
   route('CFG-02', 'POST', '/api/v1/config/validate', 'config', 'Validate config draft', 'Validate a JSONC config draft without writing it.', { bodyTemplate: { content: '' } }),
   route('CFG-03', 'PUT', '/api/v1/config', 'config', 'Validate and replace config', 'Validate a candidate JSONC document, then atomically replace it using the current file digest.', { bodyTemplate: { content: '', expected_file_digest: 'sha256:...' } }),
   route('CAP-01', 'GET', '/api/v1/capabilities', 'capability', 'Capability catalog', 'Search the safe capability catalog.', { queryTemplate: page }),
+  route('EXEC-01', 'GET', '/api/v1/executors', 'project', 'Executor list', 'Configured execution endpoints and default Workspace paths.'),
   route('PRJ-01', 'GET', '/api/v1/projects', 'project', 'Project list', 'Page active, archived or all Projects.', { queryTemplate: { ...page, archive: 'active' } }),
   route('PRJ-02', 'POST', '/api/v1/projects', 'project', 'Create Project', 'Create a Project container with its default Workspace paths.', { bodyTemplate: { name: '', workspace_paths: [] } }),
   route('PRJ-03', 'GET', '/api/v1/projects/:project_id', 'project', 'Project detail', 'Project metadata and Task/Session counts.'),
