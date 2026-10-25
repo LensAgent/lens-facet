@@ -17,7 +17,7 @@ import {
   type RunSummary,
   type StepOutputSnapshot
 } from '@lens/contracts-types'
-import { connectionStore, queryKeys, streamBufferStore, type StreamBufferSnapshot } from '@lens/domain'
+import { connectionStore, queryKeys, settledStreamOutput, streamBufferStore, type StreamBufferSnapshot } from '@lens/domain'
 import { ActionIcon, Badge, Button, Code, Loader, Menu, Textarea, Tooltip, UnstyledButton } from '@mantine/core'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowUp, Ban, Check, ChevronDown, CircleAlert, RotateCcw, Wrench, X } from 'lucide-react'
@@ -195,25 +195,32 @@ export function ChatView({
   })
 
   const activeStepId = trackedRunId === null ? null : (runDetailQuery.data?.data.active_step_id ?? null)
+  const [lastStep, setLastStep] = useState<{ readonly agentId: string; readonly stepId: string } | null>(null)
+  useEffect(() => {
+    if (activeStepId !== null) setLastStep({ agentId, stepId: activeStepId })
+  }, [agentId, activeStepId])
+  // Keep observing the last Step until the final message has arrived, even when Run
+  // completion removes active_step_id before Context/message queries have refreshed.
+  const outputStepId = activeStepId ?? (lastStep?.agentId === agentId ? lastStep.stepId : null)
 
   const stepOutputQuery = useQuery({
-    queryKey: queryKeys.route(identity, 'CORE-04', { step_id: activeStepId ?? '' }, {}),
+    queryKey: queryKeys.route(identity, 'CORE-04', { step_id: outputStepId ?? '' }, {}),
     queryFn: async ({ signal }) => {
-      if (activeStepId === null) throw new Error('No active Step.')
-      return client.request<StepOutputSnapshot>({ route: requireRoute('CORE-04'), path: { step_id: activeStepId }, signal })
+      if (outputStepId === null) throw new Error('No tracked Step.')
+      return client.request<StepOutputSnapshot>({ route: requireRoute('CORE-04'), path: { step_id: outputStepId }, signal })
     },
-    enabled: synced && activeStepId !== null,
-    meta: activeStepId === null ? {} : { readRoute: `/api/v1/steps/${activeStepId}/output` }
+    enabled: synced && outputStepId !== null,
+    meta: outputStepId === null ? {} : { readRoute: `/api/v1/steps/${outputStepId}/output` }
   })
 
-  const stepOutput = activeStepId === null ? null : (stepOutputQuery.data?.data ?? null)
+  const stepOutput = outputStepId === null ? null : (stepOutputQuery.data?.data ?? null)
   const bufferKey = stepOutput?.attempt_id === null || stepOutput?.attempt_id === undefined
     ? null
     : `${stepOutput.step_id}:${stepOutput.attempt_id}`
   const liveBuffer = useStreamBuffer(bufferKey)
-  const liveText = liveBuffer !== null && liveBuffer.version > 0 ? liveBuffer.text : (stepOutput?.text ?? '')
-  const liveThinking = liveBuffer?.thinking ?? ''
-  const showStreamingIndicator = runIsActive
+  const committedOutput = stepOutput?.source === 'assistant_message'
+  const liveText = committedOutput ? stepOutput.text : liveBuffer !== null && liveBuffer.version > 0 ? liveBuffer.text : (stepOutput?.text ?? '')
+  const liveThinking = liveBuffer?.thinking ?? stepOutput?.thinking ?? ''
 
   const contextQuery = useInfiniteQuery({
     queryKey: queryKeys.route(identity, 'CTX-01', { agent_id: agentId }, { limit: CHAT_CONTEXT_PAGE_SIZE, direction: 'backward' }),
@@ -263,6 +270,15 @@ export function ChatView({
     for (const message of messagesQuery.data ?? []) map.set(message.message_id, message)
     return map
   }, [messagesQuery.data])
+  const canonicalOutputVisible = stepOutput?.assistant_message_id != null && messageById.has(stepOutput.assistant_message_id)
+    && messageItems.some((item) => item.source_id === stepOutput.assistant_message_id)
+  const failedOutput = stepOutput?.attempt_state === 'TERMINAL' && stepOutput.attempt_outcome != null && stepOutput.attempt_outcome !== 'success'
+  const showStreamingIndicator = !canonicalOutputVisible && !failedOutput && (runIsActive || liveText.length > 0 || liveThinking.length > 0)
+  useEffect(() => {
+    if (stepOutput === null || bufferKey === null || !settledStreamOutput(stepOutput)) return
+    streamBufferStore.acknowledge(stepOutput)
+    if (canonicalOutputVisible || failedOutput) streamBufferStore.release(bufferKey)
+  }, [stepOutput, bufferKey, canonicalOutputVisible, failedOutput])
 
   // A Call that cannot proceed without the reader belongs in the conversation, because the conversation
   // is where they are looking. Policy-gated Capabilities -- `ask_user` among them, under any preset that

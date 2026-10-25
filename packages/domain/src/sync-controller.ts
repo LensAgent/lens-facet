@@ -1,5 +1,5 @@
 import { LensApiError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
-import type { ChangedEntityRef, RuntimeEvent, RuntimeSnapshot, WireRecord } from '@lens/contracts-types'
+import type { ChangedEntityRef, RuntimeEvent, RuntimeSnapshot, StepOutputSnapshot, WireRecord } from '@lens/contracts-types'
 import type { StoreApi } from 'zustand/vanilla'
 import { connectionStore, type ConnectionState } from './store.js'
 import { streamBufferStore, type StreamBufferStore } from './stream-buffer.js'
@@ -28,6 +28,8 @@ export class SyncController {
   #instanceEpoch: string | null = null
   #digests: { config: string; pair: string; contract: string } | null = null
   #pendingRoutes = new Set<string>()
+  #pendingStreamSteps = new Set<string>()
+  #refreshingStreamSteps = new Map<string, AbortSignal>()
   #invalidationFrame: number | null = null
 
   constructor(client: LensApiClient, options: SyncControllerOptions) {
@@ -65,6 +67,9 @@ export class SyncController {
     this.#controller = null
     this.#running = false
     this.#pendingRoutes.clear()
+    this.#pendingStreamSteps.clear()
+    this.#refreshingStreamSteps.clear()
+    this.#streams.clear()
     if (this.#invalidationFrame !== null) {
       cancelFrame(this.#invalidationFrame)
       this.#invalidationFrame = null
@@ -137,6 +142,8 @@ export class SyncController {
     this.#lastEventStateRevision = null
     this.#instanceEpoch = null
     this.#digests = null
+    this.#pendingStreamSteps.clear()
+    this.#refreshingStreamSteps.clear()
     this.#streams.clear()
     if (!preservePairGate) {
       this.#store.getState().setConnection({
@@ -238,6 +245,10 @@ export class SyncController {
       throw resyncError('An event arrived before subscription.ready completed.', { kind: event.kind })
     }
     if (event.kind === 'runtime.notice') this.#checkNotice(event)
+    if (event.kind === 'runtime.notice' && event.code === 'heartbeat') {
+      for (const stepId of this.#streams.stepIds()) this.#pendingStreamSteps.add(stepId)
+      this.#scheduleInvalidation()
+    }
     if (event.kind === 'stream.delta') this.#streams.append(event)
     if (event.kind === 'entity.changed') {
       // A change entry describes what to re-read. Anything missing from one entry costs that
@@ -250,6 +261,7 @@ export class SyncController {
         if (ownerContextRoute !== null) this.#pendingRoutes.add(ownerContextRoute)
         for (const route of ownershipReadRoutes(change)) this.#pendingRoutes.add(route)
       }
+      for (const stepId of this.#streams.stepIds(event.changes)) this.#pendingStreamSteps.add(stepId)
       this.#scheduleInvalidation()
     }
     const currentState = this.#store.getState().stateRevision
@@ -308,12 +320,31 @@ export class SyncController {
       this.#invalidationFrame = null
       const routes = [...this.#pendingRoutes]
       this.#pendingRoutes.clear()
-      this.#invalidate(routes)
+      if (routes.length > 0) this.#invalidate(routes)
+      const signal = this.#controller?.signal
+      const generation = this.#generation
+      if (signal === undefined || !this.#isCurrent(generation, signal)) return
+      for (const stepId of this.#pendingStreamSteps) {
+        if (this.#refreshingStreamSteps.has(stepId)) continue
+        this.#pendingStreamSteps.delete(stepId)
+        this.#refreshingStreamSteps.set(stepId, signal)
+        void this.#client.request<StepOutputSnapshot>({ route: requiredRoute('CORE-04'), path: { step_id: stepId }, signal })
+          .then((response) => {
+            if (this.#isCurrent(generation, signal) && response.data.step_id === stepId) this.#streams.acknowledge(response.data)
+          })
+          // Keep the stream until the next ownership event/heartbeat confirms persisted output.
+          .catch(() => undefined)
+          .finally(() => {
+            if (this.#refreshingStreamSteps.get(stepId) !== signal) return
+            this.#refreshingStreamSteps.delete(stepId)
+            if (this.#isCurrent(generation, signal) && this.#pendingStreamSteps.has(stepId)) this.#scheduleInvalidation()
+          })
+      }
     })
   }
 
   #isCurrent(generation: number, signal: AbortSignal): boolean {
-    return !signal.aborted && !this.#manualStop && generation === this.#generation
+    return !signal.aborted && !this.#manualStop && generation === this.#generation && this.#controller?.signal === signal
   }
 }
 

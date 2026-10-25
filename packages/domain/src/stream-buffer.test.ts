@@ -1,12 +1,13 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { StreamBufferStore } from './stream-buffer.js'
+import type { StepOutputSnapshot } from '@lens/contracts-types'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { settledStreamOutput, StreamBufferStore } from './stream-buffer.js'
 
 beforeEach(() => {
-  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
-    callback(0)
-    return 1
-  })
+  vi.useFakeTimers()
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => Number(setTimeout(() => callback(0), 16)))
+  vi.stubGlobal('cancelAnimationFrame', (frame: number) => clearTimeout(frame))
 })
+afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.unstubAllGlobals() })
 
 describe('StreamBufferStore', () => {
   it('partitions stream text and bounds retained characters', () => {
@@ -16,7 +17,85 @@ describe('StreamBufferStore', () => {
     store.append(streamEvent('gh', 2))
     expect(store.getSnapshot('step-1:attempt-1')).toMatchObject({ text: 'defgh', truncated: true, lastSequence: 2 })
   })
+
+  it('waits for the committed message after a successful attempt becomes terminal', () => {
+    const store = new StreamBufferStore()
+    store.append(streamEvent('answer', 1))
+    const pending = output({ source: 'none', assistant_message_id: null, incomplete: true })
+    expect(settledStreamOutput(pending)).toBe(false)
+    store.acknowledge(pending)
+    expect(store.getSnapshot('step-1:attempt-1').text).toBe('answer')
+    store.acknowledge(output())
+    expect(store.getSnapshot('step-1:attempt-1').text).toBe('')
+  })
+
+  it('retains subscribed output until the UI hands off, without dropping its subscription', async () => {
+    const store = new StreamBufferStore()
+    const listener = vi.fn()
+    const unsubscribe = store.subscribe('step-1:attempt-1', listener)
+    store.append(streamEvent('answer', 1))
+    await vi.advanceTimersByTimeAsync(16)
+    store.acknowledge(output())
+    expect(store.getSnapshot('step-1:attempt-1').text).toBe('answer')
+    store.release('step-1:attempt-1')
+    expect(store.getSnapshot('step-1:attempt-1').text).toBe('')
+    expect(listener).toHaveBeenCalledTimes(2)
+    store.append(streamEvent('new epoch', 1))
+    await vi.advanceTimersByTimeAsync(16)
+    expect(listener).toHaveBeenCalledTimes(3)
+    unsubscribe()
+  })
+
+  it('reclaims a confirmed final attempt when its last viewer leaves', () => {
+    const store = new StreamBufferStore()
+    const unsubscribe = store.subscribe('step-1:attempt-1', () => undefined)
+    store.append(streamEvent('answer', 1))
+    store.acknowledge(output())
+    unsubscribe()
+    expect(store.stepIds()).toEqual([])
+  })
+
+  it('reclaims terminal failures and cancellation without waiting for an assistant message', () => {
+    for (const outcome of ['failed', 'cancelled', 'interrupted'] as const) {
+      const store = new StreamBufferStore()
+      store.append(streamEvent('partial', 1))
+      store.acknowledge(output({ source: 'none', assistant_message_id: null, incomplete: true, attempt_outcome: outcome }))
+      expect(store.stepIds()).toEqual([])
+    }
+  })
+
+  it('bounds offscreen attempts without evicting a subscribed live attempt', () => {
+    const store = new StreamBufferStore(32, 2)
+    const unsubscribe = store.subscribe('step-1:attempt-1', () => undefined)
+    for (let index = 1; index <= 4; index += 1) {
+      store.append({ ...streamEvent(`answer ${index}`, 1), step_id: `step-${index}`, attempt_id: `attempt-${index}` })
+    }
+    expect(store.getSnapshot('step-1:attempt-1').text).toBe('answer 1')
+    expect(store.getSnapshot('step-2:attempt-2').text).toBe('')
+    expect(store.stepIds()).toEqual(['step-1', 'step-3', 'step-4'])
+    unsubscribe()
+    expect(store.stepIds()).toEqual(['step-3', 'step-4'])
+  })
+
+  it('does not acknowledge another attempt and clears pending notifications on disconnect', async () => {
+    const store = new StreamBufferStore()
+    const listener = vi.fn()
+    store.subscribe('step-1:attempt-1', listener)
+    store.append(streamEvent('answer', 1))
+    store.acknowledge(output({ attempt_id: 'other' }))
+    expect(store.getSnapshot('step-1:attempt-1').text).toBe('answer')
+    store.clear()
+    await vi.advanceTimersByTimeAsync(16)
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(store.stepIds()).toEqual([])
+  })
 })
+
+function output(patch: Partial<StepOutputSnapshot> = {}): StepOutputSnapshot {
+  return { step_id: 'step-1', attempt_id: 'attempt-1', assistant_message_id: 'message-1', text: 'answer', thinking: '',
+    incomplete: false, stream_closed: true, last_persisted_stream_sequence: null, attempt_revision: null,
+    step_revision: null, source: 'assistant_message', attempt_state: 'TERMINAL', attempt_outcome: 'success', ...patch }
+}
 
 function streamEvent(text: string, streamSequence: number) {
   return {
