@@ -474,6 +474,8 @@ export interface ConfigOptionModel extends WireRecord {
   readonly compaction_threshold_source?: 'model' | 'provider' | 'default'
   readonly token_estimate_version?: number
   readonly input_limit_estimate?: 'safe'
+  readonly effective_cache_mode?: 'off' | 'implicit' | 'anthropic' | 'openai-explicit'
+  readonly cache_disabled_reason?: 'global_disabled' | 'profile_disabled' | 'route_disabled' | 'not_declared' | null
 }
 
 export interface ConfigOptionRole extends WireRecord {

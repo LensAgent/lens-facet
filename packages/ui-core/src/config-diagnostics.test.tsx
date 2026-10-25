@@ -24,8 +24,14 @@ describe('configuration diagnostics', () => {
 
   it('does not invent a threshold from an old Core model window', () => {
     const html = renderToStaticMarkup(<ModelBudgetFacts option={{ context_window_tokens: 128000 } as ConfigOptionModel} />)
-    expect(html.match(/Not provided by Core/gu)).toHaveLength(2)
+    expect(html.match(/Not provided by Core/gu)).toHaveLength(3)
     expect(html).not.toContain('117,760')
+  })
+
+  it('shows the effective cache mode and explains that off does not rule out automatic caching', () => {
+    const html = renderToStaticMarkup(<ModelBudgetFacts option={{ effective_cache_mode: 'off', cache_disabled_reason: 'profile_disabled' } as ConfigOptionModel} />)
+    expect(html).toContain('Disabled by the harness profile.')
+    expect(html).toContain('Provider-managed automatic caching may still apply.')
   })
 
   it('renders nonblocking configuration warnings and tolerates older responses', () => {

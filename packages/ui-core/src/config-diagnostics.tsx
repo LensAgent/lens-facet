@@ -17,6 +17,13 @@ export function ModelBudgetFacts({ option }: { readonly option: ConfigOptionMode
   const threshold = option?.automatic_compaction_threshold_tokens
   const limit = option?.input_limit_tokens
   const source = option?.compaction_threshold_source
+  const cacheReason = option?.cache_disabled_reason
+  const cacheReasons = {
+    global_disabled: 'Disabled in global cache settings.',
+    profile_disabled: 'Disabled by the harness profile.',
+    route_disabled: 'Disabled for this provider or model.',
+    not_declared: 'No supported cache mode is configured for this model.'
+  } as const
   return <>
     <div>
       <span>Automatic compaction threshold</span>
@@ -30,6 +37,12 @@ export function ModelBudgetFacts({ option }: { readonly option: ConfigOptionMode
       <small>{option?.input_limit_estimate === 'safe'
         ? `Compaction also starts when the safe estimate exceeds this input limit.${option.token_estimate_version === undefined ? '' : ` Estimator version: ${option.token_estimate_version}.`}`
         : 'Compaction also starts when the estimate exceeds this input limit.'}</small>
+    </div>
+    <div>
+      <span>Effective prompt cache mode</span>
+      <strong>{option?.effective_cache_mode ?? 'Not provided by Core'}</strong>
+      <small>{cacheReason == null ? 'Active Lens cache settings for this model.' : cacheReasons[cacheReason]}
+        {option?.effective_cache_mode === 'off' ? ' Provider-managed automatic caching may still apply.' : ''}</small>
     </div>
   </>
 }
