@@ -12,7 +12,7 @@ import type {
   WireRecord
 } from '@lens/contracts-types'
 import { ActionIcon, Button, Input, NativeSelect, Textarea, Tooltip, UnstyledButton } from '@mantine/core'
-import { ArrowDown, ArrowUp, Ban, Bot, Pencil, Plus, RotateCcw, Save, Send, Share2, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Ban, Bot, Pencil, Plus, RotateCcw, Save, Send, Trash2 } from 'lucide-react'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { EmptyState } from './presentation.js'
@@ -331,19 +331,6 @@ function SubagentForms({ client, agentId }: { readonly client: LensApiClient; re
         <label><span>Copied Message</span><Textarea onChange={(event) => setMessage(event.target.value)} rows={3} value={message} /></label>
         <div className="action-row">
           <Button variant="default" disabled={mutation.isPending} type="submit"><Send size={14} /> Send unicast</Button>
-          <Button
-            variant="default"
-            disabled={mutation.isPending || message.trim().length === 0}
-            onClick={() => mutation.mutate({
-              routeId: 'CORE-12',
-              idempotencyKey: crypto.randomUUID(),
-              path: { agent_id: agentId },
-              body: { message: message.trim() }
-            })}
-            type="button"
-          >
-            <Share2 size={14} /> Broadcast
-          </Button>
         </div>
       </form>
       {mutation.error !== null && <ErrorDetail error={normalizeError(mutation.error)} />}

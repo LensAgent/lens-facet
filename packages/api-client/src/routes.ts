@@ -173,7 +173,6 @@ export const ROUTES = [
   route('CORE-09', 'GET', '/api/v1/runs/:run_id/timeline', 'history', 'Run timeline', 'Read independently paged Steps and Calls.', { queryTemplate: { step_limit: '50', call_limit: '100', include_calls: 'true' } }),
   route('CORE-10', 'POST', '/api/v1/agents/:agent_id/subagents', 'agent', 'Create Subagent', 'Create a Subagent, Session and READY Run.', { idempotentMutation: true, bodyTemplate: { name: '', fork_context: 'none', initial_message: '' } }),
   route('CORE-11', 'POST', '/api/v1/agents/:agent_id/subagent-messages', 'message', 'Message Subagent', 'Deliver a copied Message to one Subagent.', { idempotentMutation: true, bodyTemplate: { target_agent_id: '', message: '' } }),
-  route('CORE-12', 'POST', '/api/v1/agents/:agent_id/subagent-broadcasts', 'message', 'Broadcast Message', 'Broadcast to direct relations computed by the Server.', { idempotentMutation: true, bodyTemplate: { message: '' } }),
   route('CORE-13', 'GET', '/api/v1/capabilities/:capability_id', 'capability', 'Capability detail', 'Read safe Schema, effect and Adapter metadata.'),
   route('CORE-14', 'GET', '/api/v1/agents/:agent_id/capabilities/:capability_id', 'capability', 'Assignment detail', 'Read capability detail in Agent assignment scope.'),
   route('CORE-15', 'GET', '/api/v1/config/options', 'config', 'Config options', 'Read safe Model, Role, Policy and Profile options.'),

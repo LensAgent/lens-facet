@@ -7,23 +7,24 @@ describe('Route Catalog', () => {
     expect(ROUTES).toHaveLength(CONTRACT_METADATA.total_route_count)
     expect(new Set(ROUTES.map((route) => route.id)).size).toBe(ROUTES.length)
     expect(new Set(ROUTES.map((route) => `${route.method} ${route.path}`)).size).toBe(ROUTES.length)
-    expect(ROUTES.filter((route) => route.availability === 'registered')).toHaveLength(124)
-    expect(CONTRACT_METADATA.explicit_route_count).toBe(124)
+    expect(ROUTES.filter((route) => route.availability === 'registered')).toHaveLength(123)
+    expect(CONTRACT_METADATA.explicit_route_count).toBe(123)
     expect(CONTRACT_METADATA.required_route_count).toBe(
       ROUTES.filter((route) => route.availability === 'required').length
     )
     expect(CONTRACT_METADATA.error_code_count).toBe(ERROR_CODES.length)
   })
 
-  it('marks only the five server-enforced idempotent mutations', () => {
+  it('marks only the four server-enforced idempotent mutations', () => {
     expect(ROUTES.filter((route) => route.idempotentMutation).map((route) => route.id)).toEqual([
-      'AG-02', 'CALL-02', 'CORE-10', 'CORE-11', 'CORE-12'
+      'AG-02', 'CALL-02', 'CORE-10', 'CORE-11'
     ])
   })
 
-  it('does not expose derived HEAD or Pair management Routes', () => {
+  it('does not expose derived HEAD, Pair management or removed broadcast Routes', () => {
     expect(ROUTES.some((route) => route.method === ('HEAD' as never))).toBe(false)
     expect(ROUTES.some((route) => route.path.includes('/pair'))).toBe(false)
+    expect(ROUTES.some((route) => route.id === 'CORE-12' || route.path.endsWith('/subagent-broadcasts'))).toBe(false)
   })
 })
 
