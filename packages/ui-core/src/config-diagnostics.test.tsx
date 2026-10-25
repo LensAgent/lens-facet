@@ -8,12 +8,16 @@ describe('configuration diagnostics', () => {
     const option = {
       automatic_compaction_threshold_tokens: 121600,
       input_limit_tokens: 122880,
-      compaction_threshold_source: 'provider'
+      compaction_threshold_source: 'provider',
+      input_limit_estimate: 'safe',
+      token_estimate_version: 2
     } as ConfigOptionModel
     const html = renderToStaticMarkup(<ModelBudgetFacts option={option} />)
     expect(html).toContain((121600).toLocaleString())
     expect(html).toContain((122880).toLocaleString())
-    expect(html).toContain('at or above')
+    expect(html).toContain('expected estimate reaches')
+    expect(html).toContain('safe estimate exceeds')
+    expect(html).toContain('Estimator version: 2')
     expect(html).toContain('exceeds this input limit')
     expect(html).toContain('Source: provider')
   })

@@ -472,6 +472,8 @@ export interface ConfigOptionModel extends WireRecord {
   readonly automatic_compaction_threshold_tokens?: number
   readonly input_limit_tokens?: number
   readonly compaction_threshold_source?: 'model' | 'provider' | 'default'
+  readonly token_estimate_version?: number
+  readonly input_limit_estimate?: 'safe'
 }
 
 export interface ConfigOptionRole extends WireRecord {

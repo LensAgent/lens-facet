@@ -22,12 +22,14 @@ export function ModelBudgetFacts({ option }: { readonly option: ConfigOptionMode
       <span>Automatic compaction threshold</span>
       <strong>{threshold === undefined ? 'Not provided by Core' : `${threshold.toLocaleString()} tokens`}</strong>
       <small>{threshold === undefined ? 'The connected Core has not reported its active threshold.'
-        : `Compaction starts at or above this estimate.${source === undefined ? '' : ` Source: ${source}.`} Save changes to refresh active values.`}</small>
+        : `Compaction starts when the expected estimate reaches this threshold.${source === undefined ? '' : ` Source: ${source}.`} Save changes to refresh active values.`}</small>
     </div>
     <div>
       <span>Model input limit</span>
       <strong>{limit === undefined ? 'Not provided by Core' : `${limit.toLocaleString()} tokens`}</strong>
-      <small>Compaction also starts when the estimate exceeds this input limit.</small>
+      <small>{option?.input_limit_estimate === 'safe'
+        ? `Compaction also starts when the safe estimate exceeds this input limit.${option.token_estimate_version === undefined ? '' : ` Estimator version: ${option.token_estimate_version}.`}`
+        : 'Compaction also starts when the estimate exceeds this input limit.'}</small>
     </div>
   </>
 }
