@@ -48,7 +48,7 @@ function page(high: number, low: number, cursor: string | null) {
   return { items: Array.from({ length: high - low + 1 }, (_, index) => item(high - index)), next_cursor: cursor, collection_revision: '1' }
 }
 
-function fixture() {
+function fixture(assistantMessages: readonly number[] = [], unavailableMessages = new Set<string>()) {
   connectionStore.setState({ phase: 'synced' })
   const query = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } } })
   const contextKey = (agentId: string) => queryKeys.route('fixture', 'CTX-01', { agent_id: agentId }, { limit: 100, direction: 'backward' })
@@ -61,9 +61,9 @@ function fixture() {
       case 'CORE-15': data = { models: [], model_profiles: [] }; break
       case 'HIST-01': case 'CALL-01': case 'TASK-01': data = { items: [], next_cursor: null, collection_revision: '1' }; break
       case 'CTX-01': data = page(100, 1, null); break
-      case 'CORE-06': data = { items: (input.body as { message_ids: string[] }).message_ids.map(messageId => ({
-        message_id: messageId, role: 'user', body_text: `Message ${messageId.slice('message-'.length)}`
-      })), missing_ids: [] }; break
+      case 'CORE-06': data = { items: (input.body as { message_ids: string[] }).message_ids.filter(id => !unavailableMessages.has(id)).map(messageId => ({
+        message_id: messageId, role: assistantMessages.includes(Number(messageId.slice('message-'.length))) ? 'assistant' : 'user', body_text: `Message ${messageId.slice('message-'.length)}`
+      })), missing_ids: [...unavailableMessages] }; break
       default: throw new Error(`Unexpected route ${input.route.id}`)
     }
     return { data, correlationId: null, status: 200, durationMs: 0, headers: {} }
@@ -76,6 +76,75 @@ function fixture() {
 }
 
 describe('ChatView window navigation', () => {
+  it('waits for new reply bodies and rebuilds its baseline when Context replaces the previous tail', async () => {
+    const unavailableMessages = new Set(['message-301'])
+    const f = fixture([1, 2, 300, 301], unavailableMessages)
+    const view = render(f.draw('first'))
+    await screen.findByText('Message 300')
+    const announcements = screen.getByRole('status', { name: 'New assistant replies' })
+    await act(async () => {
+      f.query.setQueryData(f.contextKey('first'), { pages: [{ data: page(301, 202, 'older') }, { data: page(201, 101, null) }], pageParams: [undefined, 'older'] })
+    })
+    await waitFor(() => expect(screen.getAllByRole('article').at(-1)?.getAttribute('aria-label')).toContain('Loading'))
+    await waitFor(() => expect(f.query.isFetching()).toBe(0))
+    expect(announcements.textContent).toBe('')
+    unavailableMessages.clear()
+    await act(async () => { await f.query.invalidateQueries({ predicate: query => query.queryKey.includes('CORE-06') }) })
+    await waitFor(() => expect(announcements.textContent).toBe('New assistant reply. Message 301'))
+    // A context edit removes the tail and brings previously unloaded history
+    // into view. Neither these old IDs nor a later reorder are new replies.
+    await act(async () => {
+      f.query.setQueryData(f.contextKey('first'), { pages: [{ data: page(2, 1, null) }], pageParams: [undefined] })
+    })
+    await screen.findByText('Message 1')
+    expect(announcements.textContent).toBe('')
+    await act(async () => {
+      f.query.setQueryData(f.contextKey('first'), { pages: [{ data: { items: [{ ...item(1), ordinal: 3 }, item(2)], next_cursor: null, collection_revision: '2' } }], pageParams: [undefined] })
+    })
+    expect(announcements.textContent).toBe('')
+    view.unmount()
+    f.query.clear()
+  })
+
+  it('announces new committed replies without replaying initial history, pagination or repeated refreshes', async () => {
+    const f = fixture([1, 51, 101, 151, 201, 300, 301, 302])
+    const view = render(f.draw('first'))
+    await screen.findByText('Message 300')
+    const announcements = screen.getByRole('status', { name: 'New assistant replies' })
+    expect(announcements.textContent).toBe('')
+    expect(screen.getByRole('region', { name: 'Conversation messages' }).hasAttribute('aria-live')).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Earlier messages' }))
+    await screen.findByText('Message 151')
+    fireEvent.click(screen.getByRole('button', { name: 'Earlier messages' }))
+    await screen.findByText('Message 101')
+    fireEvent.click(screen.getByRole('button', { name: 'Load earlier messages' }))
+    await screen.findByText('Message 51')
+    expect(announcements.textContent).toBe('')
+    // No active Run or streaming overlay exists. A reconnect/background query
+    // update still announces replies while the reader remains in older history.
+    const refreshed = { pages: [{ data: page(301, 202, 'older') }, { data: page(201, 102, 'oldest') }, { data: page(101, 1, null) }], pageParams: [undefined, 'older', 'oldest'] }
+    await act(async () => { f.query.setQueryData(f.contextKey('first'), refreshed) })
+    await waitFor(() => expect(announcements.textContent).toBe('New assistant reply. Message 301'))
+    expect(screen.getAllByRole('article')[0]?.textContent).toContain('Message 51')
+    const announcementNode = announcements.firstChild
+    fireEvent.click(screen.getByRole('button', { name: 'Latest messages' }))
+    await screen.findByText('Message 301')
+    await act(async () => {
+      f.query.setQueryData(f.contextKey('first'), structuredClone(refreshed))
+      await f.query.invalidateQueries({ predicate: query => query.queryKey.includes('CORE-06') })
+    })
+    expect(announcements.firstChild).toBe(announcementNode)
+    await act(async () => {
+      f.query.setQueryData(f.contextKey('first'), { ...refreshed, pages: [{ data: page(302, 203, 'older') }, ...refreshed.pages.slice(1)] })
+    })
+    await waitFor(() => expect(announcements.textContent).toBe('New assistant reply. Message 302'))
+    view.rerender(f.draw('second'))
+    await screen.findByText('Message 1')
+    expect(announcements.textContent).toBe('')
+    view.unmount()
+    f.query.clear()
+  })
+
   it('browses cached earlier messages before fetching, restores navigation focus and can show all', async () => {
     const f = fixture()
     const view = render(f.draw('first'))

@@ -26,6 +26,18 @@ describe('configuration diagnostics', () => {
     const html = renderToStaticMarkup(<ModelBudgetFacts option={{ context_window_tokens: 128000 } as ConfigOptionModel} />)
     expect(html.match(/Not provided by Core/gu)).toHaveLength(3)
     expect(html).not.toContain('117,760')
+    expect(html).not.toContain('Active Lens cache settings')
+    expect(html).toContain('has not reported its active cache settings')
+  })
+
+  it('only describes cache settings as active when Core reports the mode and a null reason', () => {
+    for (const option of [undefined, { cache_disabled_reason: null }, { effective_cache_mode: 'implicit' }]) {
+      const html = renderToStaticMarkup(<ModelBudgetFacts option={option as ConfigOptionModel | undefined} />)
+      expect(html).not.toContain('Active Lens cache settings')
+      expect(html).toContain('has not reported its active cache settings')
+    }
+    const html = renderToStaticMarkup(<ModelBudgetFacts option={{ effective_cache_mode: 'implicit', cache_disabled_reason: null } as ConfigOptionModel} />)
+    expect(html).toContain('Active Lens cache settings')
   })
 
   it('shows the effective cache mode and explains that off does not rule out automatic caching', () => {

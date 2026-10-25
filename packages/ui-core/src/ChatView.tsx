@@ -18,7 +18,7 @@ import {
   type StepOutputSnapshot
 } from '@lens/contracts-types'
 import { connectionStore, queryKeys, settledStreamOutput, streamBufferStore, type StreamBufferSnapshot } from '@lens/domain'
-import { ActionIcon, Badge, Button, Code, Loader, Menu, Textarea, Tooltip, UnstyledButton } from '@mantine/core'
+import { ActionIcon, Badge, Button, Code, Loader, Menu, Textarea, Tooltip, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowUp, Ban, Check, ChevronDown, CircleAlert, RotateCcw, Wrench, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type UIEvent } from 'react'
@@ -306,6 +306,54 @@ export function ChatView({
   const waitingCalls = (waitingCallsQuery.data?.data.items ?? []).filter((call) => call.agent_id === agentId)
   const messagesPending = messageIds.length > 0 && (messagesQuery.isPending || messagesQuery.isPlaceholderData)
 
+  const replyCursor = useRef<{
+    readonly identity: string
+    readonly agentId: string
+    tailId: string | null
+    readonly seen: Set<string>
+    readonly pending: Set<string>
+  } | null>(null)
+  const [replyAnnouncement, setReplyAnnouncement] = useState<{ readonly identity: string; readonly agentId: string; readonly id: string; readonly text: string } | null>(null)
+  useEffect(() => {
+    if (!contextQuery.isSuccess) return
+    const tailId = messageItems.at(-1)?.context_item_id ?? null
+    const cursor = replyCursor.current
+    // Establish a baseline before message hydration: initial history and older
+    // pages must not become announcements when their bodies finish loading.
+    if (cursor?.identity !== identity || cursor.agentId !== agentId) {
+      replyCursor.current = { identity, agentId, tailId, seen: new Set(messageIds), pending: new Set() }
+      setReplyAnnouncement(null)
+      return
+    }
+    const previousTail = cursor.tailId === null ? -1 : messageItems.findIndex(item => item.context_item_id === cursor.tailId)
+    if (cursor.tailId !== null && previousTail < 0) {
+      // Compaction, editing or visibility changes can replace/reorder Context.
+      // Without the previous tail, rebuild the baseline instead of reading history.
+      replyCursor.current = { identity, agentId, tailId, seen: new Set(messageIds), pending: new Set() }
+      setReplyAnnouncement(null)
+      return
+    }
+    for (const item of messageItems.slice(previousTail + 1)) {
+      if (!cursor.seen.has(item.source_id)) cursor.pending.add(item.source_id)
+    }
+    for (const id of messageIds) cursor.seen.add(id)
+    cursor.tailId = tailId
+    if (messagesPending || !messagesQuery.isSuccess) return
+    const replies: MessageDocument[] = []
+    for (const id of cursor.pending) {
+      if (!messageIds.includes(id)) { cursor.pending.delete(id); continue }
+      const message = messageById.get(id)
+      if (message === undefined) continue
+      cursor.pending.delete(id)
+      if (message.role === 'assistant') replies.push(message)
+    }
+    const latest = replies.at(-1)
+    if (latest !== undefined) {
+      setReplyAnnouncement({ identity, agentId, id: latest.message_id,
+        text: `${replies.length === 1 ? 'New assistant reply.' : `${replies.length} new assistant replies. Latest reply:`} ${latest.body_text}` })
+    }
+  }, [identity, agentId, contextQuery.isSuccess, messageItems, messageIds, messageById, messagesPending, messagesQuery.isSuccess])
+
   const [text, setTextState] = useState(() => getDraft(agentId))
   const setText = (value: string): void => {
     setTextState(value)
@@ -500,6 +548,10 @@ export function ChatView({
   const disabled = !synced || send.isPending || text.trim().length === 0 || slashMenuBlocksSubmit(slash.isOpen, slash.items.length)
   return (
     <div className="chat-view">
+      <VisuallyHidden role="status" aria-live="polite" aria-atomic="true" aria-label="New assistant replies">
+        {replyAnnouncement?.identity === identity && replyAnnouncement.agentId === agentId
+          && <span key={replyAnnouncement.id}>{replyAnnouncement.text}</span>}
+      </VisuallyHidden>
       <RunStatusBar
         contextRevision={contextRevision}
         isPending={runAction.isPending}

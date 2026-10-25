@@ -17,6 +17,7 @@ export function ModelBudgetFacts({ option }: { readonly option: ConfigOptionMode
   const threshold = option?.automatic_compaction_threshold_tokens
   const limit = option?.input_limit_tokens
   const source = option?.compaction_threshold_source
+  const cacheMode = option?.effective_cache_mode
   const cacheReason = option?.cache_disabled_reason
   const cacheReasons = {
     global_disabled: 'Disabled in global cache settings.',
@@ -40,9 +41,10 @@ export function ModelBudgetFacts({ option }: { readonly option: ConfigOptionMode
     </div>
     <div>
       <span>Effective prompt cache mode</span>
-      <strong>{option?.effective_cache_mode ?? 'Not provided by Core'}</strong>
-      <small>{cacheReason == null ? 'Active Lens cache settings for this model.' : cacheReasons[cacheReason]}
-        {option?.effective_cache_mode === 'off' ? ' Provider-managed automatic caching may still apply.' : ''}</small>
+      <strong>{cacheMode ?? 'Not provided by Core'}</strong>
+      <small>{cacheMode === undefined || cacheReason === undefined ? 'The connected Core has not reported its active cache settings.'
+        : cacheReason === null ? 'Active Lens cache settings for this model.' : cacheReasons[cacheReason]}
+        {cacheMode === 'off' ? ' Provider-managed automatic caching may still apply.' : ''}</small>
     </div>
   </>
 }
