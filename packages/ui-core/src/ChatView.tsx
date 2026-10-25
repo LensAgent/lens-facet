@@ -25,6 +25,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { useStore } from 'zustand'
 import { batchMessageIds, CHAT_CONTEXT_PAGE_SIZE, orderContextPagesAscending } from './chat-history.js'
 import { isNearBottom } from './chat-scroll.js'
+import { captureMessageAnchor, CHAT_WINDOW_SHIFT, CHAT_WINDOW_SIZE, messageWindow, restoreMessageAnchor, type MessageScrollAnchor } from './chat-window.js'
 import { getDraft, setDraft } from './draft-store.js'
 import { usePreferences, shouldSubmitOnEnter } from './local-preferences.js'
 import { compactId } from './OperationsPrimitives.js'
@@ -245,6 +246,11 @@ export function ChatView({
       .filter((item) => item.kind === 'message' && item.visible),
     [contextQuery.data]
   )
+  const [historyWindow, setHistoryWindow] = useState<{ readonly agentId: string; readonly firstId: string | null; readonly showAll: boolean }>({ agentId, firstId: null, showAll: false })
+  const firstWindowId = historyWindow.agentId === agentId ? historyWindow.firstId : null
+  const showAllMessages = historyWindow.agentId === agentId && historyWindow.showAll
+  const visibleMessages = useMemo(() => messageWindow(messageItems, firstWindowId, showAllMessages), [messageItems, firstWindowId, showAllMessages])
+  const showingLatest = !visibleMessages.later
   const messageIdBatches = useMemo(() => batchMessageIds(messageItems.map((item) => item.source_id)), [messageItems])
   const messageIds = useMemo(() => messageIdBatches.flat(), [messageIdBatches])
 
@@ -262,7 +268,8 @@ export function ChatView({
       }
       return messages
     },
-    enabled: synced && messageIds.length > 0
+    enabled: synced && messageIds.length > 0,
+    placeholderData: previous => previous
   })
 
   const messageById = useMemo(() => {
@@ -297,7 +304,7 @@ export function ChatView({
   })
   const callAction = useCallAction(client)
   const waitingCalls = (waitingCallsQuery.data?.data.items ?? []).filter((call) => call.agent_id === agentId)
-  const messagesPending = messageIds.length > 0 && messagesQuery.isPending
+  const messagesPending = messageIds.length > 0 && (messagesQuery.isPending || messagesQuery.isPlaceholderData)
 
   const [text, setTextState] = useState(() => getDraft(agentId))
   const setText = (value: string): void => {
@@ -403,26 +410,63 @@ export function ChatView({
 
   const messagesRef = useRef<HTMLDivElement | null>(null)
   const stickToBottomRef = useRef(true)
-  const prependAnchorRef = useRef<{ readonly pageCount: number; readonly scrollHeight: number; readonly scrollTop: number } | null>(null)
+  const prependAnchorRef = useRef<{ readonly pageCount: number; readonly waitForPage: boolean; readonly anchor: MessageScrollAnchor | null; readonly direction: 'older' | 'newer' } | null>(null)
+
+  useLayoutEffect(() => {
+    setHistoryWindow({ agentId, firstId: null, showAll: false })
+    prependAnchorRef.current = null
+    stickToBottomRef.current = true
+  }, [agentId])
 
   const handleMessagesScroll = (event: UIEvent<HTMLDivElement>): void => {
     const element = event.currentTarget
-    stickToBottomRef.current = isNearBottom(element.scrollTop, element.clientHeight, element.scrollHeight)
+    const nearBottom = isNearBottom(element.scrollTop, element.clientHeight, element.scrollHeight)
+    stickToBottomRef.current = nearBottom && showingLatest
+    if (!showAllMessages) {
+      const firstId = stickToBottomRef.current ? null : visibleMessages.items[0]?.context_item_id ?? null
+      if (firstId !== firstWindowId) setHistoryWindow({ agentId, firstId, showAll: false })
+    }
+  }
+
+  const rememberWindowAnchor = (direction: 'older' | 'newer', waitForPage = false): void => {
+    stickToBottomRef.current = false
+    const element = messagesRef.current
+    prependAnchorRef.current = { pageCount: contextQuery.data?.pages?.length ?? 0, waitForPage,
+      anchor: element === null ? null : captureMessageAnchor(element), direction }
   }
 
   const loadEarlierMessages = (): void => {
-    const element = messagesRef.current
-    stickToBottomRef.current = false
-    if (element !== null) {
-      prependAnchorRef.current = {
-        pageCount: contextQuery.data?.pages?.length ?? 0,
-        scrollHeight: element.scrollHeight,
-        scrollTop: element.scrollTop
-      }
+    if (visibleMessages.earlier) {
+      rememberWindowAnchor('older')
+      const start = Math.max(0, visibleMessages.start - CHAT_WINDOW_SHIFT)
+      setHistoryWindow({ agentId, firstId: messageItems[start]?.context_item_id ?? null, showAll: false })
+      return
     }
+    if (!contextQuery.hasNextPage) return
+    rememberWindowAnchor('older', true)
+    const previousFirst = visibleMessages.items[0]?.context_item_id
     void contextQuery.fetchNextPage().then((result) => {
-      if (result.isError) prependAnchorRef.current = null
+      if (result.isError) { prependAnchorRef.current = null; return }
+      if (showAllMessages) return
+      const items = orderContextPagesAscending((result.data?.pages ?? []).map(page => page.data))
+        .filter(item => item.kind === 'message' && item.visible)
+      const oldStart = items.findIndex(item => item.context_item_id === previousFirst)
+      const firstId = items[Math.max(0, oldStart - CHAT_WINDOW_SHIFT)]?.context_item_id ?? null
+      setHistoryWindow(previous => previous.agentId === agentId ? { agentId, firstId, showAll: false } : previous)
     })
+  }
+
+  const loadNewerMessages = (): void => {
+    rememberWindowAnchor('newer')
+    const start = Math.min(visibleMessages.start + CHAT_WINDOW_SHIFT, Math.max(0, messageItems.length - CHAT_WINDOW_SIZE))
+    setHistoryWindow({ agentId, firstId: messageItems[start]?.context_item_id ?? null, showAll: false })
+  }
+
+  const showRecentMessages = (): void => {
+    prependAnchorRef.current = null
+    stickToBottomRef.current = true
+    setHistoryWindow({ agentId, firstId: null, showAll: false })
+    messagesRef.current?.focus({ preventScroll: true })
   }
 
   // Scroll management: a prepended older page keeps the reader's viewport anchor
@@ -435,14 +479,15 @@ export function ChatView({
     const anchor = prependAnchorRef.current
     if (anchor !== null) {
       const pageCount = contextQuery.data?.pages?.length ?? 0
-      if (pageCount > anchor.pageCount && !messagesPending) {
+      if ((!anchor.waitForPage || pageCount > anchor.pageCount) && !messagesPending) {
         prependAnchorRef.current = null
-        element.scrollTop = Math.max(0, element.scrollHeight - anchor.scrollHeight + anchor.scrollTop)
+        if (!restoreMessageAnchor(element, anchor.anchor)) element.scrollTop = anchor.direction === 'older' ? 0 : element.scrollHeight
+        element.focus({ preventScroll: true })
       }
       return
     }
     if (stickToBottomRef.current) element.scrollTop = element.scrollHeight
-  }, [messageItems, messageById, messagesPending, liveText, showStreamingIndicator, contextQuery.data])
+  }, [messageItems, visibleMessages, messageById, messagesPending, liveText, showStreamingIndicator, contextQuery.data])
 
   const loadError = firstError(
     agentQuery.error,
@@ -474,28 +519,37 @@ export function ChatView({
         }}
         run={trackedRun}
       />
-      <div ref={messagesRef} className="chat-view__messages" aria-live="polite" onScroll={handleMessagesScroll}>
+      <div ref={messagesRef} className="chat-view__messages" role="region" aria-label="Conversation messages" tabIndex={0} onScroll={handleMessagesScroll}>
         {contextQuery.isPending && <LoadingState>Loading messages…</LoadingState>}
-        {contextQuery.hasNextPage && (
-          <div className="chat-history-top">
+        {(contextQuery.hasNextPage || messageItems.length > CHAT_WINDOW_SIZE) && (
+          <nav className="chat-history-top" aria-label="Message history">
             <Button
               loading={contextQuery.isFetchingNextPage}
+              disabled={!visibleMessages.earlier && !contextQuery.hasNextPage}
               onClick={loadEarlierMessages}
               size="compact-xs"
               variant="subtle"
             >
-              Load earlier messages
+              {visibleMessages.earlier ? 'Earlier messages' : 'Load earlier messages'}
             </Button>
-          </div>
+            {messageItems.length > CHAT_WINDOW_SIZE && <Button size="compact-xs" variant="subtle" onClick={() => {
+              if (showAllMessages) { showRecentMessages(); return }
+              rememberWindowAnchor('older')
+              setHistoryWindow({ agentId, firstId: null, showAll: true })
+            }}>{showAllMessages ? 'Show recent messages' : 'Show all loaded messages'}</Button>}
+            <span role="status">Showing {visibleMessages.start + 1}–{visibleMessages.end} of {messageItems.length} loaded messages</span>
+          </nav>
         )}
         {!contextQuery.isPending && messageItems.length === 0 && !showStreamingIndicator && (
           <EmptyState>No messages yet.</EmptyState>
         )}
-        {messageItems.map((item) => {
+        {visibleMessages.items.map((item, index) => {
           const message = messageById.get(item.source_id)
           const body = message?.body_text ?? ''
           return (
-            <div key={item.context_item_id} className={`chat-message chat-message--${message?.role ?? 'unknown'}`}>
+            <div key={item.context_item_id} data-context-item-id={item.context_item_id} role="article"
+              aria-label={`${roleLabel(message?.role)}, message ${visibleMessages.start + index + 1} of ${messageItems.length}`}
+              className={`chat-message chat-message--${message?.role ?? 'unknown'}`}>
               <span className="chat-message__role">{roleLabel(message?.role)}</span>
               {/* Only the model writes Markdown. A reader's own text is shown as they typed it: rendering
                   it would eat the asterisks and underscores out of whatever they pasted. */}
@@ -505,8 +559,13 @@ export function ChatView({
             </div>
           )
         })}
+        {visibleMessages.later && <nav className="chat-history-top" aria-label="Newer message history">
+          <Button size="compact-xs" variant="subtle" onClick={loadNewerMessages}>Newer messages</Button>
+          <Button size="compact-xs" variant="subtle" onClick={showRecentMessages}>Latest messages</Button>
+          <span>{messageItems.length - visibleMessages.end} newer messages</span>
+        </nav>}
         {/* Before the streaming indicator: a waiting Call is the reason nothing is streaming. */}
-        {waitingCalls.map((call) => (
+        {showingLatest && waitingCalls.map((call) => (
           <CallTimelineItem
             actionPending={callAction.isPending}
             call={call}
@@ -515,8 +574,8 @@ export function ChatView({
           />
         ))}
         {callAction.error !== null && <ErrorDetail error={normalizeError(callAction.error)} />}
-        {showStreamingIndicator && waitingCalls.length === 0 && (
-          <div className="chat-message chat-message--assistant chat-message--streaming">
+        {showingLatest && showStreamingIndicator && waitingCalls.length === 0 && (
+          <div className="chat-message chat-message--assistant chat-message--streaming" aria-live="polite">
             <span className="chat-message__role"><Loader size="xs" /> Assistant</span>
             {/* Reasoning is shown while it is the only thing happening, and folded away the moment the
                 answer starts: it is how the reader knows the model is working rather than wedged, and it
@@ -540,7 +599,7 @@ export function ChatView({
         {/* Last in the conversation, so it sits under whatever the Agent is currently saying rather than
             above the history. The todo is a single current-state row -- `todo` replaces it outright --
             so there is no earlier version to place chronologically; the only honest position is the end. */}
-        <AgentPlanPanel agentId={agentId} client={client} enabled={synced} running={runIsActive} />
+        {showingLatest && <AgentPlanPanel agentId={agentId} client={client} enabled={synced} running={runIsActive} />}
       </div>
 
       {loadError !== null && <ErrorDetail error={loadError} />}

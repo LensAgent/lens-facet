@@ -4517,7 +4517,10 @@ body.is-resizing-panel-vertical * {
 
 .chat-history-top {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: center;
+  gap: var(--space-sm);
 }
 
 .trace-view,
