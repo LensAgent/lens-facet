@@ -66,6 +66,7 @@ async function reachable(): Promise<boolean> {
 
 describe('server response shapes', async () => {
   const up = await reachable()
+  if (process.env.LENS_CONTRACT_REQUIRED === '1' && !up) throw new Error('The required contract-test Core is unavailable.')
   it.runIf(up)('carries every declared field on every Route the UI reads', async () => {
     const missing: string[] = []
     for (const [path, fields] of HEALTH) {

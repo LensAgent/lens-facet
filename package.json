@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
+    "test:contract": "node scripts/test-contract.mjs",
     "build:host": "pnpm --filter @lensagent/facet build",
     "build:all": "pnpm --filter @lens/webui build && pnpm --filter @lensagent/facet build"
   },
