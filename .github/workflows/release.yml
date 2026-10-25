@@ -42,15 +42,26 @@ jobs:
         run: pnpm run typecheck
       - name: Lint
         run: pnpm run lint
-      - name: Build web assets
-        run: pnpm run build
-      - name: Build Facet host
-        run: pnpm run build:host
+      - name: Behavior tests
+        run: pnpm test
+      - name: Build web assets and Facet host
+        run: pnpm run build:all
+      - name: Collect package assets
+        run: pnpm --filter @lensagent/facet run collect
+      - name: Set up Go for BetterLeaks
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache: false
+      - name: Install BetterLeaks
+        run: go install github.com/betterleaks/betterleaks@v1.8.1
+      - name: Scan current worktree
+        run: node .github/scripts/betterleaks.mjs
       - name: Publish package
         if: github.event_name == 'push' || inputs.publish == true
-        run: pnpm --filter @lensagent/facet publish --access public --no-git-checks
+        run: pnpm --filter @lensagent/facet publish --ignore-scripts --access public --no-git-checks
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
       - name: Dry-run package publish
         if: github.event_name == 'workflow_dispatch' && inputs.publish != true
-        run: pnpm --filter @lensagent/facet publish --dry-run --access public --no-git-checks
+        run: pnpm --filter @lensagent/facet publish --dry-run --ignore-scripts --access public --no-git-checks
