@@ -1,0 +1,36 @@
+import type { ConfigOptionModel } from '@lens/contracts-types'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { ConfigWarnings, ModelBudgetFacts } from './config-diagnostics.js'
+
+describe('configuration diagnostics', () => {
+  it('shows server thresholds and their distinct boundary conditions', () => {
+    const option = {
+      automatic_compaction_threshold_tokens: 121600,
+      input_limit_tokens: 122880,
+      compaction_threshold_source: 'provider'
+    } as ConfigOptionModel
+    const html = renderToStaticMarkup(<ModelBudgetFacts option={option} />)
+    expect(html).toContain((121600).toLocaleString())
+    expect(html).toContain((122880).toLocaleString())
+    expect(html).toContain('at or above')
+    expect(html).toContain('exceeds this input limit')
+    expect(html).toContain('Source: provider')
+  })
+
+  it('does not invent a threshold from an old Core model window', () => {
+    const html = renderToStaticMarkup(<ModelBudgetFacts option={{ context_window_tokens: 128000 } as ConfigOptionModel} />)
+    expect(html.match(/Not provided by Core/gu)).toHaveLength(2)
+    expect(html).not.toContain('117,760')
+  })
+
+  it('renders nonblocking configuration warnings and tolerates older responses', () => {
+    expect(renderToStaticMarkup(<ConfigWarnings document={{}} />)).toBe('')
+    const html = renderToStaticMarkup(<ConfigWarnings document={{ validation_warnings: [{
+      path: '/contextProjection', code: 'CONFIG_NOT_IMPLEMENTED', message: 'Accepted but not applied.'
+    }] }} />)
+    expect(html).toContain('role="status"')
+    expect(html).toContain('/contextProjection')
+    expect(html).toContain('Accepted but not applied.')
+  })
+})

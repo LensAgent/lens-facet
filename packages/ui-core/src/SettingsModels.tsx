@@ -9,6 +9,7 @@ import { EmptyState, LoadingState } from './presentation.js'
 import { DEFAULT_CREDENTIAL_SOURCE, providerCredential, type CredentialSource } from './provider-credential.js'
 import { ResizableSplit } from './ResizableSplit.js'
 import { ErrorDetail } from './RouteRunner.js'
+import { ConfigWarnings, ModelBudgetFacts } from './config-diagnostics.js'
 
 const CONFIG_QUERY_KEY = ['lens-settings', 'config']
 const CONFIG_OPTIONS_QUERY_KEY = ['lens-settings', 'config-options']
@@ -84,6 +85,8 @@ export function SettingsModels({ client }: { readonly client: LensApiClient }) {
         </div>
         <Button type="button" leftSection={<Plus size={15} />} onClick={() => setAddingProvider((value) => !value)}>Add provider</Button>
       </header>
+
+      <ConfigWarnings document={document} />
 
       {addingProvider && (
         <ProviderEditor client={client} document={document} onSaved={(providerId) => {
@@ -295,9 +298,6 @@ function ModelEditor({ client, document, provider, model, options, onSaved }: { 
   const reference = `${provider.providerId}/${modelId.trim()}`
   const modelOption = options?.models?.find((entry) => entry.model_reference === reference)
   const profileOptions = options?.model_profiles ?? []
-  const contextValue = positiveNumber(contextWindowTokens)
-  const contextBudget = parseContextBudget(document.content)
-  const computedThreshold = modelOption?.automatic_compaction_threshold_tokens ?? (contextValue === null ? null : Math.max(1, contextValue - contextBudget.outputReserveTokens - contextBudget.safetyMarginTokens))
 
   const apply = useMutation({
     mutationFn: async (): Promise<ConfigDocument> => {
@@ -344,7 +344,7 @@ function ModelEditor({ client, document, provider, model, options, onSaved }: { 
         <label><span>Programmatic tool calling</span><NativeSelect value={ptcSupported} onChange={(event) => setPtcSupported(event.target.value as BooleanChoice)}><option value="default">Provider default</option><option value="true">Supported</option><option value="false">Unsupported</option></NativeSelect></label>
       </div>
       <div className="settings-model-facts">
-        <div><span>Automatic compaction threshold</span><strong>{computedThreshold === null ? 'Derived when context length is set' : `${computedThreshold.toLocaleString()} tokens`}</strong><small>Context length minus output reserve and safety margin.</small></div>
+        <ModelBudgetFacts option={modelOption} />
         <div><span>Allowed reasoning effort</span><strong>{(modelOption?.allowed_reasoning_efforts ?? []).join(' · ') || 'Not configured'}</strong><small>From Model or Provider reasoningEfforts.</small></div>
       </div>
       <div className="action-row"><Button type="button" leftSection={<Save size={15} />} disabled={apply.isPending} onClick={() => apply.mutate()}>{apply.isPending ? 'Saving…' : 'Save model'}</Button>{!isNew && <Button type="button" color="red" variant="subtle" leftSection={<Trash2 size={14} />} disabled={remove.isPending} onClick={() => remove.mutate()}>Remove</Button>}</div>
@@ -428,17 +428,6 @@ function numberOrNull(value: unknown): number | null { return typeof value === '
 function stringOrNull(value: unknown): string | null { return typeof value === 'string' && value.length > 0 ? value : null }
 function stringValue(value: unknown): string { return typeof value === 'string' ? value : '' }
 function positiveNumber(value: string): number | null { const parsed = Number.parseInt(value, 10); return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null }
-function parseContextBudget(content: string | null): { readonly outputReserveTokens: number; readonly safetyMarginTokens: number } {
-  if (content === null) return { outputReserveTokens: 16000, safetyMarginTokens: 4096 }
-  const errors: ParseError[] = []
-  const parsed: unknown = parseJsonc(content, errors, { allowTrailingComma: true })
-  const budget = isRecord(parsed) && isRecord(parsed.contextBudget) ? parsed.contextBudget : {}
-  return {
-    outputReserveTokens: positiveUnknown(budget.outputReserveTokens) ?? 16000,
-    safetyMarginTokens: positiveUnknown(budget.safetyMarginTokens) ?? 4096
-  }
-}
-function positiveUnknown(value: unknown): number | null { return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null }
 function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value) }
 function inputError(message: string): LensApiError { return new LensApiError({ message, code: 'CLIENT_INPUT_INVALID' }) }
 function requireRoute(id: string): RouteDefinition { const route = ROUTE_BY_ID.get(id); if (route === undefined) throw new Error(`Missing ${id} Route catalog entry.`); return route }

@@ -9,6 +9,7 @@ import { useCapabilityCatalog } from './capability-catalog.js'
 import { LoadingState } from './presentation.js'
 import { ResizeHandle, ResizableSplit, useResizableSize } from './ResizableSplit.js'
 import { ErrorDetail } from './RouteRunner.js'
+import { ConfigWarnings } from './config-diagnostics.js'
 
 const CONFIG_QUERY_KEY = ['lens-settings', 'config']
 const CONFIG_OPTIONS_QUERY_KEY = ['lens-settings', 'config-options']
@@ -97,6 +98,8 @@ export function SettingsPolicy({ client }: { readonly client: LensApiClient }) {
           <p className="settings-intro">Choose one policy level for each capability in the selected preset. Empty cells mean the capability is not provided to the LLM.</p>
         </div>
       </header>
+
+      <ConfigWarnings document={document} />
 
       <div className="settings-subheading-row">
         <div>

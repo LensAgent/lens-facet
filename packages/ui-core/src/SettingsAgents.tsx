@@ -7,6 +7,7 @@ import { Save } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { EmptyState, LoadingState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
+import { ConfigWarnings } from './config-diagnostics.js'
 
 const CONFIG_QUERY_KEY = ['lens-settings', 'config']
 const CONFIG_OPTIONS_QUERY_KEY = ['lens-settings', 'config-options']
@@ -54,6 +55,7 @@ export function SettingsAgents({ client }: { readonly client: LensApiClient }) {
           <p className="settings-intro">Defaults for new Root Agents, Subagents, compaction and policy auto-review. Existing Agents keep their persisted model and policy selections.</p>
         </div>
       </header>
+      <ConfigWarnings document={document} />
       <section className="settings-agent-defaults">
         <div className="settings-subheading-row"><div><span className="settings-kicker">Config roles</span><h3>Creation defaults</h3></div><span className="settings-note">Applied when a create request omits an optional model, effort or policy field.</span></div>
         {roles.map((role) => <RuntimeRoleEditor key={role.role} client={client} document={document} role={role} options={options} />)}

@@ -337,8 +337,10 @@ export interface StepOutputSnapshot extends WireRecord {
   readonly incomplete: boolean
   readonly stream_closed: boolean
   readonly last_persisted_stream_sequence: number | null
-  readonly attempt_revision: Revision
-  readonly step_revision: Revision
+  readonly attempt_revision: Revision | null
+  readonly step_revision: Revision | null
+  readonly attempt_state?: 'PREPARED' | 'RUNNING' | 'TERMINAL' | null
+  readonly attempt_outcome?: 'success' | 'failed' | 'cancelled' | 'interrupted' | null
   readonly source: 'assistant_message' | 'partial_attempt' | 'none'
 }
 
@@ -440,6 +442,7 @@ export interface ConfigDocument extends WireRecord {
   readonly active_config_digest: Digest
   readonly file_valid: boolean
   readonly validation_errors: readonly SchemaIssue[]
+  readonly validation_warnings?: readonly SchemaIssue[]
   readonly applied_hot: readonly string[]
   readonly pending_restart: readonly string[]
 }
@@ -466,6 +469,9 @@ export interface ConfigOptionModel extends WireRecord {
   readonly context_window_tokens: number | null
   readonly usage_reliable: boolean | null
   readonly cache_supported: boolean | null
+  readonly automatic_compaction_threshold_tokens?: number
+  readonly input_limit_tokens?: number
+  readonly compaction_threshold_source?: 'model' | 'provider' | 'default'
 }
 
 export interface ConfigOptionRole extends WireRecord {

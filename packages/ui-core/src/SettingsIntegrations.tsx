@@ -8,6 +8,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { deriveServerId, tokenHeaders } from './mcp-server-form.js'
 import { EmptyState, LoadingState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
+import { ConfigWarnings } from './config-diagnostics.js'
 
 const CONFIG_QUERY_KEY = ['lens-settings', 'config']
 const SERVER_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/
@@ -120,6 +121,8 @@ export function SettingsIntegrations({
           </p>
         </div>
       </header>
+
+      <ConfigWarnings document={document} />
 
       {section === 'mcp' && <>
         <AddMcpServerForm client={client} document={document} existingIds={mcpServers.map((s) => s.id)} />

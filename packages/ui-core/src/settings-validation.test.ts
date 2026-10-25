@@ -63,8 +63,8 @@ describe('providerCredential in pasted-key mode', () => {
 
   it('stores the key, trimmed', () => {
     // A pasted key routinely carries a trailing newline.
-    expect(providerCredential({ ...base, key: '  sk-proj-abc123\n' }))
-      .toEqual({ ok: true, keep: false, apiKey: 'sk-proj-abc123' })
+    expect(providerCredential({ ...base, key: '  fixture\n' }))
+      .toEqual({ ok: true, keep: false, apiKey: 'fixture' })
   })
 
   it('requires a key on a new provider, which has nothing to keep', () => {
