@@ -10,6 +10,7 @@ import { DEFAULT_CREDENTIAL_SOURCE, providerCredential, type CredentialSource } 
 import { ResizableSplit } from './ResizableSplit.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { ConfigWarnings, ModelBudgetFacts } from './config-diagnostics.js'
+import { WebSearchFacts } from './SettingsWeb.js'
 
 const CONFIG_QUERY_KEY = ['lens-settings', 'config']
 const CONFIG_OPTIONS_QUERY_KEY = ['lens-settings', 'config-options']
@@ -284,6 +285,7 @@ function ModelEditor({ client, document, provider, model, options, onSaved }: { 
   const [usageReliable, setUsageReliable] = useState(booleanChoice(model?.usageReliable))
   const [cacheSupported, setCacheSupported] = useState(booleanChoice(model?.cacheSupported))
   const [ptcSupported, setPtcSupported] = useState(booleanChoice(model?.programmaticToolCallingSupported))
+  const [nativeWebSearch, setNativeWebSearch] = useState(booleanChoice(booleanOrNull(model?.raw.nativeWebSearch)))
   const [reasoningEfforts, setReasoningEfforts] = useState(effortsText(model?.raw.reasoningEfforts) || (effortsText(provider.raw.reasoningEfforts) ? '' : 'none, low, medium, high'))
   useEffect(() => {
     setModelId(model?.modelId ?? '')
@@ -292,6 +294,7 @@ function ModelEditor({ client, document, provider, model, options, onSaved }: { 
     setUsageReliable(booleanChoice(model?.usageReliable))
     setCacheSupported(booleanChoice(model?.cacheSupported))
     setPtcSupported(booleanChoice(model?.programmaticToolCallingSupported))
+    setNativeWebSearch(booleanChoice(booleanOrNull(model?.raw.nativeWebSearch)))
     setReasoningEfforts(effortsText(model?.raw.reasoningEfforts) || (effortsText(provider.raw.reasoningEfforts) ? '' : 'none, low, medium, high'))
   }, [model, provider.raw.reasoningEfforts])
 
@@ -314,6 +317,7 @@ function ModelEditor({ client, document, provider, model, options, onSaved }: { 
       setOptionalBoolean(value, 'usageReliable', usageReliable)
       setOptionalBoolean(value, 'cacheSupported', cacheSupported)
       setOptionalBoolean(value, 'programmaticToolCallingSupported', ptcSupported)
+      setOptionalBoolean(value, 'nativeWebSearch', nativeWebSearch)
       setReasoningEffortsValue(value, reasoningEfforts)
       return writeConfigValue(client, document, ['providers', provider.providerId, 'models', id], value, model?.modelId)
     },
@@ -342,9 +346,11 @@ function ModelEditor({ client, document, provider, model, options, onSaved }: { 
         <label><span>Usage reporting</span><NativeSelect value={usageReliable} onChange={(event) => setUsageReliable(event.target.value as BooleanChoice)}><option value="default">Provider default</option><option value="true">Reliable</option><option value="false">Estimated</option></NativeSelect></label>
         <label><span>Prompt cache</span><NativeSelect value={cacheSupported} onChange={(event) => setCacheSupported(event.target.value as BooleanChoice)}><option value="default">Provider default</option><option value="true">Supported</option><option value="false">Unsupported</option></NativeSelect></label>
         <label><span>Programmatic tool calling</span><NativeSelect value={ptcSupported} onChange={(event) => setPtcSupported(event.target.value as BooleanChoice)}><option value="default">Provider default</option><option value="true">Supported</option><option value="false">Unsupported</option></NativeSelect></label>
+        <label><span>Native web search</span><NativeSelect aria-label={`Native web search for ${reference}`} value={nativeWebSearch} onChange={event => setNativeWebSearch(event.target.value as BooleanChoice)}><option value="default">Not declared</option><option value="true" disabled={provider.adapter === '@ai-sdk/openai-compatible'}>Supported by this endpoint and model</option><option value="false">Unsupported</option></NativeSelect><small>Enable only after verifying provider-native search support. This does not configure an independent search service.</small></label>
       </div>
       <div className="settings-model-facts">
         <ModelBudgetFacts option={modelOption} />
+        <WebSearchFacts value={modelOption?.web_search} />
         <div><span>Allowed reasoning effort</span><strong>{(modelOption?.allowed_reasoning_efforts ?? []).join(' · ') || 'Not configured'}</strong><small>From Model or Provider reasoningEfforts.</small></div>
       </div>
       <div className="action-row"><Button type="button" leftSection={<Save size={15} />} disabled={apply.isPending} onClick={() => apply.mutate()}>{apply.isPending ? 'Saving…' : 'Save model'}</Button>{!isNew && <Button type="button" color="red" variant="subtle" leftSection={<Trash2 size={14} />} disabled={remove.isPending} onClick={() => remove.mutate()}>Remove</Button>}</div>

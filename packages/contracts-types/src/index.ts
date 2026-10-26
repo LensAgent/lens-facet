@@ -323,6 +323,7 @@ export interface RunDetail extends WireRecord {
 
 /** `CORE-04` response. See `frontend-api-requirements.md` §9.1. */
 export interface StepOutputSnapshot extends WireRecord {
+  readonly web?: WebActivity
   readonly step_id: Id
   readonly attempt_id: Id | null
   readonly assistant_message_id: Id | null
@@ -363,6 +364,7 @@ export type MessageStructuredData = Readonly<Record<string, unknown>> | null
 
 /** `MSG-01` / `CORE-06` batch item shape. See `frontend-api-requirements.md` §3. */
 export interface MessageDocument extends WireRecord {
+  readonly web?: WebActivity
   readonly message_id: Id
   readonly agent_id: Id
   readonly role: 'system' | 'user' | 'assistant' | 'tool'
@@ -455,6 +457,7 @@ export interface CapabilityCatalogEntry extends WireRecord {
 }
 
 export interface ConfigOptionModel extends WireRecord {
+  readonly web_search?: WebSearchOptions
   readonly model_reference: string
   readonly allowed_reasoning_efforts: readonly string[]
   readonly default_reasoning_effort: string
@@ -470,6 +473,21 @@ export interface ConfigOptionModel extends WireRecord {
   readonly input_limit_estimate?: 'safe'
   readonly effective_cache_mode?: 'off' | 'implicit' | 'anthropic' | 'openai-explicit'
   readonly cache_disabled_reason?: 'global_disabled' | 'profile_disabled' | 'route_disabled' | 'not_declared' | null
+}
+
+export interface WebSearchOptions {
+  readonly mode: 'none' | 'native' | 'standalone' | 'both'
+  readonly native_supported: boolean
+  readonly native_enabled: boolean
+  readonly standalone_enabled: boolean
+  readonly standalone_backend: string
+  readonly fetch_enabled: boolean
+  readonly unavailable_reason: string | null
+}
+
+export interface WebActivity {
+  readonly searches: readonly { readonly call_id: string; readonly mode: 'native'; readonly query: string | null; readonly status: string }[]
+  readonly sources: readonly { readonly source_id: string; readonly url: string; readonly title: string }[]
 }
 
 export interface ConfigOptionRole extends WireRecord {
@@ -533,6 +551,12 @@ export type RuntimeEventPublication =
       readonly delta_type: 'text' | 'thinking' | 'tool' | 'progress'
       readonly text?: string
       readonly provider_call_id?: string
+      readonly provider_executed?: boolean
+      readonly capability_id?: string
+      readonly phase?: string
+      readonly source_id?: string
+      readonly url?: string
+      readonly title?: string
       readonly occurred_at: Rfc3339Utc
     }
   | {

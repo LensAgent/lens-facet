@@ -10,6 +10,20 @@ beforeEach(() => {
 afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.unstubAllGlobals() })
 
 describe('StreamBufferStore', () => {
+  it('tracks provider search progress and sources separately from answer text', () => {
+    const store = new StreamBufferStore()
+    const base = { ...streamEvent('', 1), delta_type: 'tool' as const, provider_executed: true, capability_id: 'native_web_search', provider_call_id: 's' }
+    store.append({ ...base, phase: 'start' })
+    expect(store.getSnapshot('step-1:attempt-1').web.searches[0]?.status).toBe('running')
+    store.append({ ...base, stream_sequence: 2, phase: 'result' })
+    store.append({ ...base, stream_sequence: 3, phase: 'source', source_id: 'source-1', url: 'https://example.com', title: 'Fixture' })
+    store.append({ ...base, stream_sequence: 4, phase: 'source', source_id: 'source-2', url: 'https://example.com', title: 'Fixture' })
+    const value = store.getSnapshot('step-1:attempt-1')
+    expect(value.text).toBe('')
+    expect(value.web.searches).toHaveLength(1)
+    expect(value.web.searches[0]?.status).toBe('completed')
+    expect(value.web.sources).toHaveLength(1)
+  })
   it('partitions stream text and bounds retained characters', () => {
     const store = new StreamBufferStore(5)
     store.append(streamEvent('abcdef', 1))

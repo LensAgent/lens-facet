@@ -5,6 +5,7 @@ import { useCapabilityCatalog } from './capability-catalog.js'
 import { setPreferences, usePreferences } from './local-preferences.js'
 import { EmptyState, LoadingState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
+import { SettingsWeb } from './SettingsWeb.js'
 
 type ToolsTab = 'overview' | 'list'
 
@@ -34,6 +35,7 @@ export function SettingsTools({ client }: { readonly client: LensApiClient }) {
         </div>
         <Badge variant="light">{items.length} tools</Badge>
       </header>
+      <SettingsWeb client={client} />
       <p className="settings-note">Load mode is saved as a browser preference until the runtime configuration contract exposes a server-side override.</p>
 
       <Tabs value={tab} onChange={(value) => value !== null && setTab(value as ToolsTab)}>

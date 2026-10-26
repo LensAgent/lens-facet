@@ -36,6 +36,7 @@ import { slashMenuBlocksSubmit, useSlashCommand, type SlashCategoryConfig, type 
 import { SlashMenu } from './SlashMenu.js'
 import { sessionTitleOnFirstMessage } from './session-title.js'
 import { useTaskList } from './task-list.js'
+import { WebActivityView } from './WebActivity.js'
 
 export type CallActionRoute = 'CALL-04' | 'CALL-05' | 'CALL-06' | 'CALL-07'
 
@@ -222,6 +223,7 @@ export function ChatView({
   const committedOutput = stepOutput?.source === 'assistant_message'
   const liveText = committedOutput ? stepOutput.text : liveBuffer !== null && liveBuffer.version > 0 ? liveBuffer.text : (stepOutput?.text ?? '')
   const liveThinking = liveBuffer?.thinking ?? stepOutput?.thinking ?? ''
+  const liveWeb = committedOutput ? stepOutput.web : liveBuffer?.web ?? stepOutput?.web
 
   const contextQuery = useInfiniteQuery({
     queryKey: queryKeys.route(identity, 'CTX-01', { agent_id: agentId }, { limit: CHAT_CONTEXT_PAGE_SIZE, direction: 'backward' }),
@@ -280,7 +282,7 @@ export function ChatView({
   const canonicalOutputVisible = stepOutput?.assistant_message_id != null && messageById.has(stepOutput.assistant_message_id)
     && messageItems.some((item) => item.source_id === stepOutput.assistant_message_id)
   const failedOutput = stepOutput?.attempt_state === 'TERMINAL' && stepOutput.attempt_outcome != null && stepOutput.attempt_outcome !== 'success'
-  const showStreamingIndicator = !canonicalOutputVisible && !failedOutput && (runIsActive || liveText.length > 0 || liveThinking.length > 0)
+  const showStreamingIndicator = !canonicalOutputVisible && !failedOutput && (runIsActive || liveText.length > 0 || liveThinking.length > 0 || (liveWeb?.searches.length ?? 0) > 0)
   useEffect(() => {
     if (stepOutput === null || bufferKey === null || !settledStreamOutput(stepOutput)) return
     streamBufferStore.acknowledge(stepOutput)
@@ -608,6 +610,7 @@ export function ChatView({
               {message?.role === 'assistant' && body.length > 0
                 ? <Markdown source={body} />
                 : <p className="chat-message__text">{body.length > 0 ? body : '…'}</p>}
+              <WebActivityView activity={message?.web} />
             </div>
           )
         })}
@@ -646,6 +649,7 @@ export function ChatView({
             )}
             {liveText.length === 0 && liveThinking.length === 0 && <p className="chat-message__pending">Thinking…</p>}
             {liveText.length > 0 && <Markdown source={liveText} />}
+            <WebActivityView activity={liveWeb} />
           </div>
         )}
         {/* Last in the conversation, so it sits under whatever the Agent is currently saying rather than

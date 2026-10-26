@@ -1,6 +1,7 @@
-import type { ChangedEntityRef, RuntimeEvent, StepOutputSnapshot } from '@lens/contracts-types'
+import type { ChangedEntityRef, RuntimeEvent, StepOutputSnapshot, WebActivity } from '@lens/contracts-types'
 
 export interface StreamBufferSnapshot {
+  readonly web: WebActivity
   readonly key: string
   readonly version: number
   readonly text: string
@@ -10,6 +11,7 @@ export interface StreamBufferSnapshot {
 }
 
 interface MutableStreamBuffer {
+  web: WebActivity
   stepId: string
   attemptId: string
   agentId: string
@@ -23,6 +25,7 @@ interface MutableStreamBuffer {
 }
 
 const EMPTY_SNAPSHOT: StreamBufferSnapshot = Object.freeze({
+  web: { searches: [], sources: [] },
   key: '',
   version: 0,
   text: '',
@@ -42,6 +45,22 @@ export class StreamBufferStore {
   append(event: Extract<RuntimeEvent, { readonly kind: 'stream.delta' }>): void {
     const key = `${event.step_id}:${event.attempt_id}`
     const existing = this.#buffers.get(key) ?? createBuffer(key, event)
+    if (event.provider_executed === true && event.delta_type === 'tool') {
+      if (event.phase === 'source' && event.source_id !== undefined && event.url !== undefined) {
+        const sources = existing.web.sources
+        if (!sources.some(source => source.url === event.url)) {
+          if (sources.length < 100) existing.web = { ...existing.web, sources: [...sources, { source_id: event.source_id, url: event.url, title: event.title ?? event.url }] }
+          else existing.truncated = true
+        }
+      } else if (event.capability_id === 'native_web_search' && event.provider_call_id !== undefined) {
+        const search = { call_id: event.provider_call_id, mode: 'native' as const, query: null,
+          status: event.phase === 'result' ? 'completed' : event.phase === 'failed' ? 'failed' : 'running' }
+        const searches = existing.web.searches
+        if (searches.some(value => value.call_id === search.call_id)) existing.web = { ...existing.web, searches: searches.map(value => value.call_id === search.call_id ? search : value) }
+        else if (searches.length < 100) existing.web = { ...existing.web, searches: [...searches, search] }
+        else existing.truncated = true
+      }
+    }
     const field = event.delta_type === 'thinking' ? 'thinking' : 'text'
     const addition = event.text ?? ''
     const combined = `${existing[field]}${addition}`
@@ -148,6 +167,7 @@ export function settledStreamOutput(output: StepOutputSnapshot): boolean {
 
 function createBuffer(key: string, event: Extract<RuntimeEvent, { readonly kind: 'stream.delta' }>): MutableStreamBuffer {
   const value: MutableStreamBuffer = {
+    web: { searches: [], sources: [] },
     stepId: event.step_id,
     attemptId: event.attempt_id,
     agentId: event.agent_id,
@@ -165,6 +185,7 @@ function createBuffer(key: string, event: Extract<RuntimeEvent, { readonly kind:
 
 function freezeSnapshot(key: string, value: MutableStreamBuffer): StreamBufferSnapshot {
   return Object.freeze({
+    web: value.web,
     key,
     version: value.version,
     text: value.text,
