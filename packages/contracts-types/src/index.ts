@@ -82,12 +82,7 @@ export interface TaskSummary extends WireRecord {
   readonly task_id: Id
   readonly project_id: Id
   readonly title: string
-  /**
-   * The Workspaces this Task touches, ascending. A Task has no Workspace of its own -- the binding
-   * is on its Agents -- and a Task may hold several Root Agents, so this is a set: empty until the
-   * Task has an Agent, and longer than one when its Agents span Workspaces. Supplied for the whole
-   * page in one request; do not resolve it per Task.
-   */
+  /** Workspaces inherited from the Project, with its default first. */
   readonly workspace_ids: readonly Id[]
   readonly revision: Revision
   readonly archived_at: Rfc3339Utc | null
@@ -103,7 +98,6 @@ export interface AgentSummary extends WireRecord {
   readonly task_id: Id
   readonly session_id: Id
   readonly aggregate_session_id: Id
-  readonly workspace_id: Id | null
   readonly parent_agent_id: Id | null
   readonly is_subagent: boolean
   readonly subagent_list: readonly Id[]

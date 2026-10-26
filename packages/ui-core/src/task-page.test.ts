@@ -28,13 +28,9 @@ describe('task page', () => {
     expect(app).toContain('useTaskSessions(client, sessionId === null ? taskId : null)')
   })
 
-  it('browses the Workspace the Task runs in', () => {
-    // "Project files" called `onOpenProject()` with no argument, which fell through to the
-    // Workspace the Project row happened to have active -- a different folder from the Task's
-    // whenever the Task was started somewhere other than the default, which is exactly the case the
-    // rail marks with a branch icon. The Workspace ids arrive on the Task, so this costs no request.
+  it('browses the Project default Workspace', () => {
     expect(app, 'no unscoped open').not.toMatch(/onOpenProject\(\)/u)
-    expect(app, 'resolved from the Task payload').toContain('task.workspace_ids.includes(')
+    expect(app, 'resolved from the Project').toContain('workspaces.find((workspace) => workspace.is_default)')
     expect(app, 'opens that Workspace').toContain('onOpenProject(taskWorkspace?.workspace_id)')
   })
 })

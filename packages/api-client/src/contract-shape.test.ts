@@ -139,9 +139,8 @@ describe('server response shapes', async () => {
   })
 
   it.runIf(up)('supplies the per-Task Workspace set and Project counts', async () => {
-    // Both exist so the sidebar can show a Workspace marker per Task and a Task count per Project
-    // without a request per row. `workspace_ids` is a set because a Task may hold several Root
-    // Agents; it is empty, not absent, before the Task has an Agent.
+    // Workspace inheritance and Project counts are supplied with the collection
+    // without a request per row. Every Task inherits the Project Workspace set.
     const tasks = await (await fetch(`${BASE}/api/v1/tasks?limit=20`, { headers })).json() as { data: { items: { task_id: string, project_id: string, workspace_ids?: unknown }[] } }
     const wrong: string[] = []
     for (const task of tasks.data.items) {

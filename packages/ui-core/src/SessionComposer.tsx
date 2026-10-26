@@ -35,12 +35,7 @@ class PartialSessionError extends Error {
  * composer must not substitute a Policy value such as `project_write` for a
  * preset name.
  *
- * Project and Workspace are NOT chosen here (2026-08-27) — the active Project
- * and its default Workspace are resolved automatically by `App.tsx` (see its
- * `useEffect` auto-selection) and passed in as plain `projectId`/`workspaceId`.
- * Manual Project/Workspace switching and file browsing live in the sidebar's
- * Project switcher (`SidebarProjectInfo`) instead of being duplicated on this
- * landing screen.
+ * The selected Project is supplied by App. Agents inherit its Workspaces.
  *
  * Draft persistence (2026-08-21): `message` is seeded from and written through to
  * `draft-store.ts`'s in-memory Map (fixed key `NEW_SESSION_DRAFT_KEY`, since only
@@ -64,13 +59,11 @@ class PartialSessionError extends Error {
 export function SessionComposer({
   client,
   projectId,
-  workspaceId,
   onSessionSelected,
   onTaskSelected
 }: {
   readonly client: LensApiClient
   readonly projectId: string | null
-  readonly workspaceId: string | null
   readonly onSessionSelected: (projectId: string, taskId: string, sessionId: string) => void
   readonly onTaskSelected: (projectId: string, taskId: string) => void
 }) {
@@ -170,7 +163,6 @@ export function SessionComposer({
   const create = useMutation({
     mutationFn: async (prompt: string): Promise<{ readonly projectId: string; readonly taskId: string; readonly sessionId: string }> => {
       if (projectId === null) throw new Error('Select a Project before starting a Task.')
-      if (workspaceId === null) throw new Error('Select a Workspace before starting a Task.')
       const taskResponse = await client.request<TaskSummary>({
         route: requireRoute('PRJ-08'),
         path: { project_id: projectId },
@@ -186,8 +178,7 @@ export function SessionComposer({
             title: deriveTitleFromPrompt(prompt, 'New task'),
             ...(selectedModel === null ? {} : { model_reference: selectedModel }),
             ...(selectedEffort === null ? {} : { model_reasoning_effort: selectedEffort }),
-            ...(policyPreset === null ? {} : { policy_preset: policyPreset }),
-            workspace_id: workspaceId
+            ...(policyPreset === null ? {} : { policy_preset: policyPreset })
           },
           idempotencyKey: crypto.randomUUID()
         })
@@ -231,7 +222,7 @@ export function SessionComposer({
       : create.error !== null
         ? new LensApiError({ message: create.error.message })
         : null
-  const disabled = phase !== 'synced' || projectId === null || workspaceId === null
+  const disabled = phase !== 'synced' || projectId === null
     || create.isPending || trimmed.length === 0 || slashMenuBlocksSubmit(slash.isOpen, slash.items.length)
 
   const submit = (): void => {

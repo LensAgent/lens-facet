@@ -1,7 +1,7 @@
 import type { ConfigOptions, SessionSummary, TaskSummary, ProjectSummary, WorkspaceSummary } from '@lens/contracts-types'
 import { normalizeError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
 import { ActionIcon, Button, HoverCard, Menu, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
-import { ChevronDown, ChevronRight, ChevronUp, Folder, Plus, FolderPlus, GitBranch, MessageCircle, MessageSquare, MoreHorizontal, Pencil, Pin, Settings, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, ChevronUp, Folder, Plus, FolderPlus, MessageCircle, MessageSquare, MoreHorizontal, Pencil, Pin, Settings, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query'
 import { connectionStore, queryKeys } from '@lens/domain'
@@ -200,7 +200,6 @@ function ProjectTreeNode({
   const matchingTasks = tasks.filter((task) => needle.length === 0 || task.title.toLowerCase().includes(needle))
   const selected = project.project_id === selectedProjectId
   const rowState = railRowState(selected, selectedTaskId)
-  const defaultWorkspace = workspaces.find((workspace) => workspace.is_default) ?? null
   // Tasks are listed flat under the Project. They used to be bucketed under a Workspace
   // row, which made the rail four levels deep — session-hierarchy-requirements.md keeps it
   // at three (Project, Task, Session) and treats the Workspace as an execution-environment
@@ -539,16 +538,13 @@ function ProjectTreeNode({
             )}
             {(showAllTasks ? matchingTasks : matchingTasks.slice(0, VISIBLE_TASKS)).map((task) => (
               <TaskTreeTask
-                activeWorkspaceId={(selected ? selectedWorkspaceId : null) ?? defaultWorkspace?.workspace_id ?? null}
                 client={client}
-                defaultWorkspaceId={defaultWorkspace?.workspace_id ?? null}
                 key={task.task_id}
                 selectedSessionId={selectedSessionId}
                 selectedTaskId={selectedTaskId}
                 selectedProjectId={selectedProjectId}
                 task={task}
                 projectId={project.project_id}
-                workspaces={workspaces}
                 onSelect={onSelect}
                 onSelectProject={onSelectProject}
               />
@@ -566,27 +562,21 @@ function ProjectTreeNode({
 }
 
 function TaskTreeTask({
-  activeWorkspaceId,
   client,
-  defaultWorkspaceId,
   selectedProjectId,
   selectedTaskId,
   selectedSessionId,
   task,
   projectId,
-  workspaces,
   onSelect,
   onSelectProject
 }: {
-  readonly activeWorkspaceId: string | null
   readonly client: LensApiClient
-  readonly defaultWorkspaceId: string | null
   readonly selectedProjectId: string | null
   readonly selectedTaskId: string | null
   readonly selectedSessionId: string | null
   readonly task: TaskSummary
   readonly projectId: string
-  readonly workspaces: readonly WorkspaceSummary[]
   readonly onSelect: TaskTreeSelection
   readonly onSelectProject: (projectId: string) => void
 }) {
@@ -597,15 +587,6 @@ function TaskTreeTask({
   const [expanded, setExpanded] = useState(selected)
   const sessionsQuery = useTaskSessions(client, projectIsActive && (expanded || selected) ? task.task_id : null)
   const sessions = sessionsQuery.data?.data.items ?? []
-  // `TaskSummary.workspace_ids` arrives with the Task, so the marker costs no request. Only a
-  // Workspace other than the Project default is worth marking: that is the case where the Task
-  // runs somewhere the Project row does not already imply.
-  const offDefault = task.workspace_ids.filter((id) => id !== defaultWorkspaceId)
-  const markerLabel = offDefault
-    .map((id) => workspaces.find((workspace) => workspace.workspace_id === id))
-    .map((workspace, index) => workspace?.paths.join(', ') ?? offDefault[index] ?? '')
-    .join('\n')
-
   useEffect(() => {
     if (selected) setExpanded(true)
   }, [selected])
@@ -638,7 +619,6 @@ function TaskTreeTask({
         path: { task_id: task.task_id },
         body: {
           title: dedupeName(NEW_SESSION_TITLE, sessions.map((session) => session.title)),
-          ...(activeWorkspaceId === null ? {} : { workspace_id: activeWorkspaceId }),
           ...(resolved.modelReference === null ? {} : { model_reference: resolved.modelReference }),
           ...(resolved.modelReasoningEffort === null ? {} : { model_reasoning_effort: resolved.modelReasoningEffort })
         },
@@ -744,13 +724,6 @@ function TaskTreeTask({
             <span className="task-tree__task-copy">
               <strong>{task.title}</strong>
             </span>
-            {offDefault.length > 0 && (
-              <Tooltip label={markerLabel} multiline>
-                <span aria-label={`Runs in ${offDefault.length === 1 ? 'another Workspace' : `${offDefault.length} other Workspaces`}`} className="task-tree__task-marker">
-                  <GitBranch size={13} />
-                </span>
-              </Tooltip>
-            )}
           </UnstyledButton>
         )}
         {!renaming && (

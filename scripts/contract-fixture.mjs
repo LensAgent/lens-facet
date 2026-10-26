@@ -36,11 +36,10 @@ try {
   events = new EventBus('contract-fixture', { maxBufferedEvents: 100, maxBufferedBytes: 1_000_000 }, () => 0)
   store = new Store(openDatabase(directory, 'fixture.db'), events)
   const project = store.createProject('Contract fixture', [directory])
-  const workspace = store.listWorkspaces(project.id)[0]
   const task = store.createTask(project.id, 'Contract fixture')
   const session = store.createSession(project.id, task.id, 'Contract fixture')
   const model = Object.entries(source.providers).flatMap(([provider, value]) => Object.keys(value.models).map(name => `${provider}/${name}`))[0]
-  const agent = store.createAgent(project.id, { taskId: task.id, sessionId: session.id, workspaceId: workspace.id,
+  const agent = store.createAgent(project.id, { taskId: task.id, sessionId: session.id,
     name: 'Fixture', model, modelReasoningEffort: 'none', policyPreset: 'Read', capabilities: {}, loadedCapabilities: [] })
   store.enqueueMessage(project.id, agent.id, 'Fixture request')
   const claimed = store.claimRun(project.id, agent.id)

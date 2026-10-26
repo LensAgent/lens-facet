@@ -74,8 +74,8 @@ describe('rail hierarchy', () => {
     // assertions below name that distinction instead.
     expect(tree).not.toContain('useTaskWorkspaceMap')
 
-    // The per-Task Workspace marker must read the Task payload, never a request.
-    expect(tree).toContain('task.workspace_ids')
+    // Workspaces belong to the Project, so Tasks do not carry separate execution markers.
+    expect(tree).not.toContain('task.workspace_ids')
 
     const fanOuts = [...tree.matchAll(/useQueries\(\{([\s\S]*?)\n {2}\}\)/gu)].map((match) => match[1] ?? '')
     for (const fanOut of fanOuts) {

@@ -480,7 +480,6 @@ function AppContent({
             <SessionComposer
               client={client}
               projectId={activeProjectId}
-              workspaceId={selectedWorkspaceId}
               onSessionSelected={openTask}
               onTaskSelected={openTask}
             />
@@ -581,12 +580,8 @@ function SessionOverview({
     if (taskQuery.error || taskQuery.data === undefined) return <div className="session-landing"><p>Could not load this task.</p></div>
     const task = taskQuery.data.data.task
     const sessions = taskSessionsQuery.data?.data.items ?? []
-    // A Task's files are the files of the Workspace that Task runs in -- not whichever Workspace the
-    // Project row happens to have active, which is what this opened before and is a different folder
-    // whenever the Task was started somewhere other than the default. `TaskSummary.workspace_ids`
-    // arrives with the Task, so resolving it costs no request. A Task with no Agent yet has no
-    // Workspace of its own; that case falls through to the Project's active one.
-    const taskWorkspace = workspaces.find((workspace) => task.workspace_ids.includes(workspace.workspace_id))
+    // Tasks inherit their Project Workspaces; the default is the initial browse target.
+    const taskWorkspace = workspaces.find((workspace) => workspace.is_default)
     return (
       <section className="task-empty-view">
         <div className="session-breadcrumb" aria-label="Current location">
@@ -656,9 +651,6 @@ function SessionOverview({
   const requestedAgent = selectedAgentId === null ? null : agents.find((agent) => agent.agent_id === selectedAgentId) ?? null
   const activeAgent = requestedAgent ?? rootAgent
   const activeAgentId = activeAgent?.agent_id ?? null
-  const agentWorkspace = activeAgent.workspace_id === null
-    ? workspaces.find((workspace) => workspace.is_default) ?? null
-    : workspaces.find((workspace) => workspace.workspace_id === activeAgent.workspace_id) ?? null
 
   return (
     <section className="session-overview">
@@ -705,7 +697,7 @@ function SessionOverview({
           <div className="session-overview__facts">
             <span>{agents.length} Agent{agents.length === 1 ? '' : 's'}</span>
             <span>{detail.session.active_run_count} active Run{detail.session.active_run_count === 1 ? '' : 's'}</span>
-            <span title={agentWorkspace?.paths.join('\n')}>Workspace: {agentWorkspace?.name ?? 'Unavailable'}</span>
+            <span title={workspaces.flatMap((workspace) => workspace.paths).join('\n')}>Project workspaces: {workspaces.map((workspace) => workspace.name).join(', ')}</span>
           </div>
         )}
       </header>
