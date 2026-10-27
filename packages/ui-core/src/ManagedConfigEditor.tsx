@@ -1,4 +1,4 @@
-import { ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
+import { normalizeError, pairingGuidance, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
 import { Alert, Button, Select, Stack, Textarea } from '@mantine/core'
 import { useQuery } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
@@ -11,7 +11,17 @@ function route(id: string) {
 
 export function StrongTrustOnly({ client, children }: { readonly client: LensApiClient; readonly children: ReactNode }) {
   const access = useQuery({ queryKey: ['client-access'], queryFn: async () => (await client.request<{ strong_trust: boolean }>({ route: route('ACCESS-01') })).data })
-  return access.data?.strong_trust === true ? children : <Alert>Configuration access requires a strongly trusted client.</Alert>
+  if (access.isPending) return <Alert>Checking configuration access…</Alert>
+  if (access.error) return <AccessError error={access.error} />
+  return access.data?.strong_trust === true ? children : <AccessError />
+}
+
+function AccessError({ error }: { readonly error?: unknown }) {
+  const failure = error === undefined ? null : normalizeError(error)
+  const guidance = pairingGuidance(failure?.code ?? 'STRONG_TRUST_REQUIRED')
+  return <Alert color="yellow" title={guidance?.title ?? 'Could not check configuration access'}>
+    {guidance?.detail ?? failure?.message}
+  </Alert>
 }
 
 export function ManagedConfigEditor({ client }: { readonly client: LensApiClient }) {
@@ -47,7 +57,9 @@ export function ManagedConfigEditor({ client }: { readonly client: LensApiClient
     } catch { setStatus('Save failed. Verify permissions and reload if the file changed.') }
     finally { setBusy(false) }
   }
-  if (access.data?.strong_trust !== true) return <Alert>Configuration editing requires a strongly trusted client.</Alert>
+  if (access.isPending) return <Alert>Checking configuration access…</Alert>
+  if (access.error) return <AccessError error={access.error} />
+  if (access.data?.strong_trust !== true) return <AccessError />
   return <Stack>
     <Select label="Configuration file" data={(files.data ?? []).map(entry => entry.id)} value={file} disabled={busy} onChange={value => { setFile(value); setSource(''); setDigest('') }} />
     <Button disabled={!file || busy} onClick={() => { void load() }}>Load complete source</Button>

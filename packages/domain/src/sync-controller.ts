@@ -1,4 +1,4 @@
-import { LensApiError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
+import { LensApiError, pairingGuidance, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
 import type { ChangedEntityRef, RuntimeEvent, RuntimeSnapshot, StepOutputSnapshot, WireRecord } from '@lens/contracts-types'
 import type { StoreApi } from 'zustand/vanilla'
 import { connectionStore, type ConnectionState } from './store.js'
@@ -113,10 +113,11 @@ export class SyncController {
         const apiError = error instanceof LensApiError
           ? error
           : new LensApiError({ message: error instanceof Error ? error.message : 'Synchronization failed.' })
-        if ((apiError.code === 'CLIENT_UNVERIFIED' || apiError.code === 'CLIENT_CREDENTIAL_INVALID')) {
+        const guidance = pairingGuidance(apiError.code)
+        if (guidance !== null) {
           this.#store.getState().setConnection({
             phase: 'pair-gate',
-            detail: 'This browser is waiting for device whitelist approval.',
+            detail: guidance.detail,
             lastError: errorSnapshot(apiError)
           })
         } else {

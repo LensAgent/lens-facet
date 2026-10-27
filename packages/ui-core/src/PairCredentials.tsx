@@ -1,4 +1,4 @@
-import { ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
+import { normalizeError, pairingGuidance, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
 import { Alert, Button, PasswordInput, Stack, Text } from '@mantine/core'
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -19,9 +19,10 @@ export function PairCredentials({ client, reconnect }: { readonly client: LensAp
       const result = await client.request<{ strong_trust: boolean }>({ route })
       setStatus(result.data.strong_trust ? 'Strongly trusted client' : 'Read-only client')
       reconnect()
-    } catch {
+    } catch (error) {
       client.setPairCredential('')
-      setStatus('Credential not accepted. Ask the local administrator to approve this client and issue a credential.')
+      const failure = normalizeError(error)
+      setStatus(pairingGuidance(failure.code)?.detail ?? failure.message)
     } finally { setBusy(false) }
   }
   return <Stack className="pair-credentials" gap="xs">

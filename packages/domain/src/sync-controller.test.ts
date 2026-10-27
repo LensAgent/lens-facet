@@ -33,6 +33,23 @@ afterEach(() => {
 })
 
 describe('SyncController PairGate retries', () => {
+  it.each([
+    ['CLIENT_UNVERIFIED', 'approve this browser'],
+    ['CLIENT_CREDENTIAL_INVALID', 'missing or no longer valid'],
+    ['STRONG_TRUST_REQUIRED', 'credential with configuration access']
+  ])('preserves the actionable reason for %s', async (code, instruction) => {
+    const controller = controllerWith(async () => {
+      throw new LensApiError({ code, message: 'Access denied.' })
+    })
+    controller.start()
+    await flushMicrotasks()
+    expect(connectionStore.getState().phase).toBe('pair-gate')
+    expect(connectionStore.getState().lastError?.code).toBe(code)
+    expect(connectionStore.getState().detail).toContain(instruction)
+    controller.stop()
+    await flushMicrotasks()
+  })
+
   it('keeps PairGate visible until an authenticated subscription is ready', async () => {
     const approvedSubscription = deferred<SseHandlers>()
     let eventCalls = 0

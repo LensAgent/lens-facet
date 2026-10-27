@@ -1,6 +1,6 @@
 import { PairCredentials } from './PairCredentials.js'
 import { ManagedConfigEditor, StrongTrustOnly } from './ManagedConfigEditor.js'
-import { normalizeError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
+import { normalizeError, pairingGuidance, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
 import { connectionStore, queryKeys, type SyncController } from '@lens/domain'
 import type { SessionDetail, TaskDetail, WorkspaceSummary } from '@lens/contracts-types'
 import { ActionIcon, Alert, AppShell, Badge, Burger, Button, Code, Group, Menu, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
@@ -845,12 +845,13 @@ function ConnectionBanner({ sync }: { readonly sync: SyncController }) {
   const phase = useStore(connectionStore, (state) => state.phase)
   const detail = useStore(connectionStore, (state) => state.detail)
   const retry = useStore(connectionStore, (state) => state.nextRetryAt)
+  const errorCode = useStore(connectionStore, (state) => state.lastError?.code)
   if (phase === 'synced') return null
   if (phase === 'pair-gate') {
     return (
-      <Alert color="yellow" icon={<ShieldCheck size={20} />} title="Device approval required">
+      <Alert color="yellow" icon={<ShieldCheck size={20} />} title={pairingGuidance(typeof errorCode === 'string' ? errorCode : '')?.title ?? 'Pairing required'}>
         <Group align="flex-end" justify="space-between" wrap="wrap">
-          <p>Set this browser&apos;s <Code>isVerified</Code> value in <Code>config/pair.json</Code>. Approval is detected automatically.</p>
+          <p>{detail}</p>
           <Group gap="xs">
             <Button leftSection={<RefreshCw size={15} />} onClick={() => sync.reconnect()} variant="light">Retry</Button>
           </Group>
