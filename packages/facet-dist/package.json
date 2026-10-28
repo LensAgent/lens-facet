@@ -1,6 +1,6 @@
 {
   "name": "@lensagent/facet",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Lens Facet: the web UI and the minimal host that serves it alongside the Lens Core API.",
   "license": "MIT",
   "repository": {
