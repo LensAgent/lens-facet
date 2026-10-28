@@ -34,9 +34,9 @@ afterEach(() => {
 
 describe('SyncController PairGate retries', () => {
   it.each([
-    ['CLIENT_UNVERIFIED', 'approve this browser'],
-    ['CLIENT_CREDENTIAL_INVALID', 'missing or no longer valid'],
-    ['STRONG_TRUST_REQUIRED', 'credential with configuration access']
+    ['CLIENT_UNVERIFIED', 'automatically approves eligible local requests'],
+    ['CLIENT_CREDENTIAL_INVALID', 'Restore this device'],
+    ['STRONG_TRUST_REQUIRED', 'adjust its permissions']
   ])('preserves the actionable reason for %s', async (code, instruction) => {
     const controller = controllerWith(async () => {
       throw new LensApiError({ code, message: 'Access denied.' })
@@ -372,7 +372,7 @@ function controllerWith(
     if (input.route.id === 'CORE-04' && streamOptions !== undefined) return streamOptions.output().then(response)
     return Promise.reject(new Error(`Unexpected Route ${input.route.id}`))
   })
-  const client = { request, events } as unknown as LensApiClient
+  const client = { request, events, ensurePaired: async () => ({ status: 'active' }) } as unknown as LensApiClient
   return new SyncController(client, { invalidate, ...(streamOptions === undefined ? {} : { streams: streamOptions.streams }) })
 }
 

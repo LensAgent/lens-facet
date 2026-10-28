@@ -2,9 +2,7 @@ import { ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
 import type {
   Page,
   RuntimeDiagnostics,
-  RuntimeOperations,
   RuntimeRecordWindow,
-  RuntimeStorageStats,
   RuntimeEvent,
   TraceRecord,
   WireRecord,
@@ -32,8 +30,8 @@ export function OperationsRuntime({ client }: { readonly client: LensApiClient }
   const attention = useStore(connectionStore, (state) => state.attention)
 
   const diagnostics = useOperationQuery<RuntimeDiagnostics>(client, 'CORE-19')
-  const operations = useOperationQuery<RuntimeOperations>(client, 'CORE-20')
-  const storage = useOperationQuery<RuntimeStorageStats>(client, 'CORE-21')
+  const operations = useOperationQuery<WireRecord>(client, 'CORE-20')
+  const storage = useOperationQuery<WireRecord>(client, 'CORE-21')
   const logs = useOperationQuery<Page<WireRecord>>(client, 'CORE-22', {}, { limit: 100 })
   const agentOps = useOperationQuery<Page<WireRecord>>(client, 'CORE-23', {}, { limit: 100 })
   const openApi = useOperationQuery<OpenApiDocument>(client, 'CORE-33')
@@ -112,47 +110,35 @@ export function OperationsRuntime({ client }: { readonly client: LensApiClient }
         </ul>
       </section>
 
-      <QueryCard query={diagnostics} subtitle="Readiness blockers, revisions and access contract" title="Runtime diagnostics">
+      <QueryCard query={diagnostics} subtitle="Core authorization state and Executor revocation confirmations" title="Runtime diagnostics">
         {(value) => (
           <>
             <dl className="fact-grid">
-              <Fact label="Readiness" value={`${value.readiness.status}${value.readiness.blocker_code === null ? '' : ` · ${value.readiness.blocker_code}`}`} />
-              <Fact label="State revision" value={value.state_revision} />
-              <Fact label="Metadata revision" value={value.metadata_revision} />
-              <Fact label="Pending restart" value={String(value.pending_restart.length)} />
-              <Fact label="Runtime contract" value={compactId(value.runtime_contract_digest, 28)} title={value.runtime_contract_digest} />
+              <Fact label="Readiness" value={value.readiness.mode} />
+              <Fact label="Blockers" value={value.readiness.blockers.join(', ') || 'None'} />
+              <Fact label="State revision" value={String(value.state_revision)} />
+              <Fact label="Core applied authorization revision" value={value.authorization === null ? 'Unavailable' : String(value.authorization.applied_revision)} />
             </dl>
-            <Disclosure label="Access contract"><pre className="operation-data">{JSON.stringify(value.access_contract, null, 2)}</pre></Disclosure>
+            {value.authorization === null ? <p className="settings-note">Authorization status is unavailable.</p> : <>
+              <p className="settings-note">Core changes are applied at the revision above. Executor confirmation is reported separately.</p>
+              <h4>Executor revocation confirmations</h4>
+              {Object.keys(value.authorization.revocations).length === 0 ? <EmptyState compact>No Executor revocations recorded.</EmptyState> : (
+                <ul aria-label="Executor revocation confirmations" className="event-list">
+                  {Object.entries(value.authorization.revocations).flatMap(([clientId, endpoints]) => Object.entries(endpoints).map(([endpoint, status]) => (
+                    <li key={`${clientId}:${endpoint}`}>
+                      <strong>{endpoint}</strong><code>{clientId}</code><span>Policy revision {status.epoch}</span>
+                      <StatusBadge tone={status.state === 'acknowledged' ? 'success' : 'warning'}>{status.state}</StatusBadge>
+                    </li>
+                  )))}
+                </ul>
+              )}
+            </>}
+            <Disclosure label="Complete diagnostics"><pre className="operation-data">{JSON.stringify(value, null, 2)}</pre></Disclosure>
           </>
         )}
       </QueryCard>
-      <QueryCard query={operations} subtitle="Active and unconfirmed Attempt/Call summaries" title="Runtime operations">
-        {(value) => (
-          <>
-            <dl className="fact-grid">
-              <Fact label="Active Attempts" value={String(value.active_attempt_ids.length)} />
-              <Fact label="Active Calls" value={String(value.active_call_ids.length)} />
-              <Fact label="Unconfirmed Attempts" value={String(value.unconfirmed_attempt_ids.length)} />
-              <Fact label="Unconfirmed Calls" value={String(value.unconfirmed_call_ids.length)} />
-            </dl>
-            <Disclosure label="Scheduler and recovery"><pre className="operation-data">{JSON.stringify({ scheduler: value.scheduler, recovery: value.recovery, maintenance: value.maintenance }, null, 2)}</pre></Disclosure>
-          </>
-        )}
-      </QueryCard>
-      <QueryCard query={storage} subtitle="Database, Artifact and retention statistics" title="Storage">
-        {(value) => (
-          <>
-            <dl className="fact-grid">
-              <Fact label="Database size" value={value.database.size_bytes} />
-              <Fact label="Artifact files" value={value.artifacts.file_count} />
-              <Fact label="Referenced Artifacts" value={value.artifacts.referenced_count} />
-              <Fact label="Artifact bytes" value={value.artifacts.bytes} />
-              <Fact label="Purge mode" value={value.retention.purge_mode} />
-            </dl>
-            <Disclosure label="Entity counts"><pre className="operation-data">{JSON.stringify(value.database.entity_counts, null, 2)}</pre></Disclosure>
-          </>
-        )}
-      </QueryCard>
+      <QueryCard query={operations} subtitle="Current active Call details" title="Runtime operations" />
+      <QueryCard query={storage} subtitle="Current storage statistics" title="Storage" />
       <QueryCard query={logs} subtitle="Newest structured log records" title="Server logs" />
       <QueryCard query={agentOps} subtitle="Agent lifecycle operation records" title="Agent operations" />
       <QueryCard query={traces} subtitle="Bounded redacted HTTP request traces" title="HTTP traces">

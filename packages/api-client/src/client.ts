@@ -1,4 +1,4 @@
-import type { SuccessEnvelope } from '@lens/contracts-types'
+import type { PairStatus, SuccessEnvelope } from '@lens/contracts-types'
 import { LensApiError, isErrorEnvelope, normalizeError } from './errors.js'
 import type { BrowserIdentity } from './identity.js'
 import { browserIdentityHeaders } from './identity.js'
@@ -18,6 +18,7 @@ export class LensApiClient {
   readonly #identity: BrowserIdentity
   readonly #listeners = new Set<RequestLogListener>()
   #pairCredential = ''
+  #pairing: Promise<PairStatus> | null = null
   readonly #credentialStorage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | undefined
   readonly #credentialStorageKey: string
   #projectId: string | null
@@ -35,21 +36,62 @@ export class LensApiClient {
     this.#credentialStorageKey = `lens-facet.pair-credential:${this.#baseUrl}:${input.identity.clientId}`
     const saved = this.#credentialStorage?.getItem(this.#credentialStorageKey)
     if (saved) {
-      try { this.setPairCredential(saved) }
+      try {
+        this.assertSecureEndpoint()
+        if (!/^[A-Za-z0-9_-]{43}$/u.test(saved)) throw new TypeError('Invalid legacy Pair credential.')
+        this.#pairCredential = saved
+      }
       catch { this.#credentialStorage?.removeItem(this.#credentialStorageKey) }
     }
   }
 
-  setPairCredential(value: string): void {
-    const token = value.trim()
-    if (token !== '' && !/^[A-Za-z0-9_-]{43}$/u.test(token)) throw new TypeError('Invalid Pair credential.')
-    if (token) {
-      const endpoint = new URL(this.#baseUrl || globalThis.location?.href || 'http://localhost')
-      if (endpoint.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname)) throw new TypeError('Remote Pair credentials require HTTPS.')
+  /** Only legacy migration reads browser storage; new credentials remain in HttpOnly cookies. */
+  async pairingStatus(signal?: AbortSignal): Promise<PairStatus> {
+    const status = (await this.request<PairStatus>({ route: requiredRoute('PAIR-03'), ...(signal === undefined ? {} : { signal }) })).data
+    if (status.status === 'active') this.clearLegacyCredential()
+    return status
+  }
+
+  ensurePaired(signal?: AbortSignal): Promise<PairStatus> {
+    if (this.#pairing !== null) return this.#pairing
+    const pending = this.pair(signal)
+    this.#pairing = pending
+    void pending.finally(() => { if (this.#pairing === pending) this.#pairing = null }).catch(() => undefined)
+    return pending
+  }
+
+  async forgetPairing(): Promise<void> {
+    await this.request({ route: requiredRoute('PAIR-04'), body: {} })
+    this.clearLegacyCredential()
+  }
+
+  private async pair(signal?: AbortSignal): Promise<PairStatus> {
+    const options = signal === undefined ? {} : { signal }
+    let status = await this.pairingStatus(signal)
+    if (status.status === 'unpaired') {
+      const started = await this.request<Pick<PairStatus, 'client_id' | 'request_id' | 'status' | 'expires_at'>>({ route: requiredRoute('PAIR-01'), body: {}, ...options })
+      status = { ...status, ...started.data }
     }
-    if (token) this.#credentialStorage?.setItem(this.#credentialStorageKey, token)
-    else this.#credentialStorage?.removeItem(this.#credentialStorageKey)
-    this.#pairCredential = token
+    if (status.status === 'confirm_required') {
+      if (typeof status.request_id !== 'string' || !status.request_id) throw new LensApiError({ code: 'CLIENT_RESPONSE_INVALID', message: 'The pairing request is missing its identifier.' })
+      status = (await this.request<PairStatus>({ route: requiredRoute('PAIR-02'), body: { request_id: status.request_id }, ...options })).data
+    }
+    if (status.status === 'active') {
+      this.clearLegacyCredential()
+      return status
+    }
+    const code = status.status === 'revoked' ? 'CLIENT_REVOKED' : status.status === 'recovery_required' ? 'CLIENT_PAIR_RECOVERY_REQUIRED' : 'CLIENT_UNVERIFIED'
+    throw new LensApiError({ code, message: code === 'CLIENT_UNVERIFIED' ? 'Waiting for device approval.' : 'Restore this browser pairing in Launcher.', retryable: code === 'CLIENT_UNVERIFIED' })
+  }
+
+  private clearLegacyCredential(): void {
+    this.#credentialStorage?.removeItem(this.#credentialStorageKey)
+    this.#pairCredential = ''
+  }
+
+  private assertSecureEndpoint(): void {
+    const endpoint = new URL(this.#baseUrl || globalThis.location?.href || 'http://localhost')
+    if (endpoint.protocol !== 'https:' && (endpoint.protocol !== 'http:' || !['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname))) throw new TypeError('Remote Lens connections require HTTPS.')
   }
 
   get identity(): BrowserIdentity {
@@ -85,6 +127,7 @@ export class LensApiClient {
   }
 
   async request<T = unknown>(input: RequestInput): Promise<ApiResponse<T>> {
+    this.assertSecureEndpoint()
     if (input.route.response === 'artifact' || input.route.response === 'sse') {
       throw new TypeError(`${input.route.id} is not a request/response Route.`)
     }
@@ -98,6 +141,7 @@ export class LensApiClient {
         headers: this.headers(input.route, input.idempotencyKey),
         ...(input.body === undefined ? {} : { body: JSON.stringify(input.body) }),
         cache: 'no-store',
+        credentials: 'include',
         signal: controller.signal
       })
       const durationMs = performance.now() - started
@@ -151,6 +195,7 @@ export class LensApiClient {
   }
 
   async artifact(input: RequestInput): Promise<ArtifactResponse> {
+    this.assertSecureEndpoint()
     if (input.route.response !== 'artifact') throw new TypeError(`${input.route.id} is not an Artifact Route.`)
     const url = this.url(input.route, input.path, input.query)
     const started = performance.now()
@@ -165,6 +210,7 @@ export class LensApiClient {
           ...(input.range === undefined ? {} : { Range: input.range })
         },
         cache: 'no-store',
+        credentials: 'include',
         signal: controller.signal
       })
       if (!response.ok) throw envelopeError(response.status, await parseJson(response))
@@ -209,6 +255,7 @@ export class LensApiClient {
   }
 
   async events(signal: AbortSignal, handlers: SseHandlers): Promise<void> {
+    this.assertSecureEndpoint()
     const route = ROUTE_BY_ID.get('RT-02')
     if (route === undefined) throw new Error('Missing RT-02 Route Catalog entry.')
     const projectQuery = this.#projectId === null
@@ -304,6 +351,12 @@ export class LensApiClient {
   private emit(entry: RequestLogEntry): void {
     for (const listener of this.#listeners) listener(entry)
   }
+}
+
+function requiredRoute(id: string): RouteDefinition {
+  const route = ROUTE_BY_ID.get(id)
+  if (route === undefined) throw new Error(`Missing Route Catalog entry: ${id}`)
+  return route
 }
 
 function createRequestController(parent: AbortSignal | undefined, timeoutMs: number): {

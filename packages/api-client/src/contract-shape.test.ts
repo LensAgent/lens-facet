@@ -23,6 +23,8 @@ const headers = { 'x-lens-client-kind': 'browser', 'x-lens-browser-fingerprint':
 
 // Route -> the interface in contracts-types whose required fields the response must carry.
 const EXPECTATIONS: readonly (readonly [string, string])[] = [
+  ['/api/v1/access', 'ClientAccess'],
+  ['/api/v1/runtime/diagnostics', 'RuntimeDiagnostics'],
   ['/api/v1/snapshot', 'RuntimeSnapshot'],
   ['/api/v1/config/options', 'ConfigOptions'],
   ['/api/v1/projects', 'Page'],

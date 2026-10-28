@@ -157,6 +157,8 @@ export class SyncController {
     const live = await this.#client.request<WireRecord>({ route: requiredRoute('H-01'), signal })
     if (!this.#isCurrent(generation, signal)) return
     const liveEpoch = stringField(live.data, 'instance_epoch')
+    await this.#client.ensurePaired(signal)
+    if (!this.#isCurrent(generation, signal)) return
     if (!preservePairGate) {
       this.#store.getState().setConnection({
         phase: 'ready',

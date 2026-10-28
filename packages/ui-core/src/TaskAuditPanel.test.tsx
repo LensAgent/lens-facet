@@ -12,7 +12,7 @@ vi.mock('./OperationsPrimitives.js', async importOriginal => ({
   ...await importOriginal<typeof OperationPrimitives>(),
   useOperationQuery: (_client: unknown, route: string, path = {}, query: Record<string, unknown> = {}) => {
     state.calls.push({ route, path, query })
-    if (route === 'ACCESS-01') return { data: { data: { strong_trust: state.trusted } }, error: null, isFetching: false }
+    if (route === 'ACCESS-01') return { data: { data: { permissions: state.trusted ? ['runtime.manage'] : [] } }, error: null, isFetching: false }
     return { data: state.error ? undefined : { data: { items: [], next_cursor: query.cursor ? null : 'page-two',
       coverage: { completeness: 'partial', incomplete_tail: true }, ordering: 'segment_filename_then_sequence', integrity: 'local_hash_chains_checked' } },
     error: state.error, isFetching: false, refetch: vi.fn() }
@@ -38,7 +38,7 @@ describe('Task audit', () => {
     state.trusted = false
     state.error = new Error('Remote audit unavailable')
     draw()
-    expect(screen.getByText(/Audit access requires a strongly trusted/)).not.toBeNull()
+    expect(screen.getByText(/Audit access requires runtime management/)).not.toBeNull()
     expect(screen.getByText(/Audit history is unavailable, not empty/)).not.toBeNull()
     expect(screen.queryByText(/No matching records returned/)).toBeNull()
   })

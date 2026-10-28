@@ -1,4 +1,5 @@
 import type { LensApiClient } from '@lens/api-client'
+import type { ClientAccess } from '@lens/contracts-types'
 import { Alert, Button, NativeSelect } from '@mantine/core'
 import { useState } from 'react'
 import { JsonView } from './JsonView.js'
@@ -36,10 +37,11 @@ export function TaskAuditPanel({ client, taskId }: { readonly client: LensApiCli
 function AuditSourcePage({ client, taskId, source, executorId }: { readonly client: LensApiClient; readonly taskId: string; readonly source: AuditSource; readonly executorId: string }) {
   const [cursors, setCursors] = useState<readonly (string | undefined)[]>([undefined])
   const cursor = cursors[cursors.length - 1]
-  const access = useOperationQuery<{ strong_trust: boolean }>(client, 'ACCESS-01')
+  const access = useOperationQuery<ClientAccess>(client, 'ACCESS-01')
+  const allowed = access.data?.data.permissions.includes('runtime.manage') === true
   const audit = useOperationQuery<AuditPage>(client, 'TASK-AUDIT-01', { task_id: taskId }, {
     source, ...(source === 'executor' ? { executor_id: executorId } : {}), limit: 50, ...(cursor === undefined ? {} : { cursor })
-  }, taskId.length > 0 && access.data?.data.strong_trust === true)
+  }, taskId.length > 0 && allowed)
   const data = audit.data?.data
   const refresh = (): void => {
     setCursors([undefined])
@@ -50,14 +52,14 @@ function AuditSourcePage({ client, taskId, source, executorId }: { readonly clie
       ? 'Executor-observed RPC events for the requesting declared Core client only. Search is not per-file read coverage.'
       : 'Core-reported model transport. Response headers do not prove stream completion or headquarters gateway receipt.'}</p>
     <div className="action-row">
-      <Button variant="default" onClick={refresh} disabled={audit.isFetching || access.data?.data.strong_trust !== true}>Refresh from first page</Button>
+      <Button variant="default" onClick={refresh} disabled={audit.isFetching || !allowed}>Refresh from first page</Button>
       <span>Page {cursors.length} · sources are paged independently</span>
     </div>
     {access.error !== null && <ErrorDetail error={normalizeError(access.error)} />}
-    {access.data?.data.strong_trust === false && <Alert color="yellow">Audit access requires a strongly trusted client credential.</Alert>}
+    {access.data !== undefined && !allowed && <Alert color="yellow">Audit access requires runtime management permission.</Alert>}
     {(access.isFetching || audit.isFetching) && <p role="status">Loading audit…</p>}
     {audit.error !== null && <><ErrorDetail error={normalizeError(audit.error)} /><p>Audit history is unavailable, not empty. For stale cursors, refresh from the first page. Older servers may not support this endpoint.</p></>}
-    {data !== undefined && audit.error === null && access.data?.data.strong_trust === true && <>
+    {data !== undefined && audit.error === null && allowed && <>
       <AuditCoverage page={data} />
       <ul className="record-list task-audit-events" aria-label="Audit events">
         {data.items.map((event, index) => <AuditEvent key={`${text(event.segment_id)}:${text(event.sequence)}:${index}`} event={event} />)}

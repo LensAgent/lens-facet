@@ -6,9 +6,9 @@ import { pathToFileURL } from 'node:url'
 
 const coreRoot = resolve(process.argv[2])
 const fromCore = relative => import(pathToFileURL(join(coreRoot, relative)).href)
-const [{ createServer }, { openDatabase }, { Store }, { EventBus }, { ConfigRuntime }, { Observability }] = await Promise.all([
+const [{ createServer }, { openDatabase }, { Store }, { EventBus }, { ConfigRuntime }, { Observability }, { ACCESS_PERMISSIONS }] = await Promise.all([
   fromCore('src/http/server.ts'), fromCore('src/store/database.ts'), fromCore('src/store/store.ts'),
-  fromCore('src/runtime/events.ts'), fromCore('src/config/runtime.ts'), fromCore('src/runtime/observability.ts')
+  fromCore('src/runtime/events.ts'), fromCore('src/config/runtime.ts'), fromCore('src/runtime/observability.ts'), fromCore('src/contracts/authorization.ts')
 ])
 const require = createRequire(join(coreRoot, 'package.json'))
 const { parse } = require('jsonc-parser')
@@ -49,7 +49,9 @@ try {
   observability = new Observability(directory, undefined)
   const runtime = { registry: { catalog: () => [], list: () => [] }, contractDigest: () => 'fixture', capabilitiesDigest: () => 'fixture', metadataRevision: 0 }
   app = createServer({ config, events, store, observability, defaultProjectId: project.id,
-    pair: { pairDigest: 'fixture', metadataRevision: 0, authorize: async () => ({ source: 'user', clientId: 'fixture', strongTrust: true, transport: 'http', correlationId: 'fixture' }) },
+    pair: { pairDigest: 'fixture', metadataRevision: 0, validateAuthority: authority => authority,
+      authorize: async () => ({ source: 'user', clientId: 'fixture', strongTrust: true, transport: 'http', correlationId: 'fixture',
+        authorization: { clientId: 'fixture', authEpoch: 1, policyRevision: 1, permissions: ACCESS_PERMISSIONS, projectIds: ['*'] } }) },
     runtime: () => runtime, ready: () => ({ mode: 'full', blockers: [] }) })
   await app.listen({ host: '127.0.0.1', port: 0 })
   process.send?.({ baseUrl: `http://127.0.0.1:${app.server.address().port}` })

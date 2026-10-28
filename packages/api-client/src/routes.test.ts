@@ -7,8 +7,8 @@ describe('Route Catalog', () => {
     expect(ROUTES).toHaveLength(CONTRACT_METADATA.total_route_count)
     expect(new Set(ROUTES.map((route) => route.id)).size).toBe(ROUTES.length)
     expect(new Set(ROUTES.map((route) => `${route.method} ${route.path}`)).size).toBe(ROUTES.length)
-    expect(ROUTES.filter((route) => route.availability === 'registered')).toHaveLength(123)
-    expect(CONTRACT_METADATA.explicit_route_count).toBe(123)
+    expect(ROUTES.filter((route) => route.availability === 'registered')).toHaveLength(127)
+    expect(CONTRACT_METADATA.explicit_route_count).toBe(127)
     expect(CONTRACT_METADATA.required_route_count).toBe(
       ROUTES.filter((route) => route.availability === 'required').length
     )
@@ -21,9 +21,11 @@ describe('Route Catalog', () => {
     ])
   })
 
-  it('does not expose derived HEAD, Pair management or removed broadcast Routes', () => {
+  it('exposes only self-service pairing and omits derived HEAD and removed broadcast Routes', () => {
     expect(ROUTES.some((route) => route.method === ('HEAD' as never))).toBe(false)
-    expect(ROUTES.some((route) => route.path.includes('/pair'))).toBe(false)
+    expect(ROUTES.filter((route) => route.path.includes('/pair')).map(route => route.path)).toEqual([
+      '/api/v1/pair/start', '/api/v1/pair/confirm', '/api/v1/pair/status', '/api/v1/pair/logout'
+    ])
     expect(ROUTES.some((route) => route.id === 'CORE-12' || route.path.endsWith('/subagent-broadcasts'))).toBe(false)
   })
 })

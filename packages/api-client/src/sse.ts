@@ -22,6 +22,7 @@ export async function consumeSse(
         Accept: 'text/event-stream'
       },
       cache: 'no-store',
+      credentials: 'include',
       signal: input.signal
     })
   } catch (error) {

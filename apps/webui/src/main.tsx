@@ -11,8 +11,10 @@ import './styles.css'
 const BUILD_MARKER = 'phaseB-c-2026-09-05'
 
 async function main(): Promise<void> {
-  const fingerprint = await createBrowserFingerprint()
+  const identityStorage = 'lens-facet.browser-fingerprint'
+  const fingerprint = window.localStorage.getItem(identityStorage) ?? await createBrowserFingerprint()
   const identity = await createBrowserIdentity(fingerprint)
+  window.localStorage.setItem(identityStorage, fingerprint)
   const client = new LensApiClient({ identity, credentialStorage: window.localStorage })
   const queryClient = new QueryClient({
     defaultOptions: {

@@ -21,7 +21,7 @@ function draw(editor: boolean, request: () => Promise<unknown>) {
 describe.each([false, true])('configuration access (editor=%s)', editor => {
   it.each([
     ['CLIENT_UNVERIFIED', 'Device approval required'],
-    ['CLIENT_CREDENTIAL_INVALID', 'Pair credential required'],
+    ['CLIENT_CREDENTIAL_INVALID', 'Browser pairing needs recovery'],
     ['STRONG_TRUST_REQUIRED', 'Configuration access required']
   ])('explains %s without presenting a different authorization state', async (code, title) => {
     draw(editor, async () => { throw new LensApiError({ code, message: 'Access denied.' }) })
@@ -36,9 +36,9 @@ describe.each([false, true])('configuration access (editor=%s)', editor => {
   })
 
   it('only requests configuration access after an authenticated response denies it', async () => {
-    draw(editor, async () => ({ data: { strong_trust: false } }))
+    draw(editor, async () => ({ data: { permissions: [] } }))
     expect(await screen.findByText('Configuration access required')).not.toBeNull()
-    expect(screen.getByText(/issue a new Core Pair credential with configuration access/)).not.toBeNull()
+    expect(screen.getByText(/adjust its permissions/)).not.toBeNull()
   })
 
   it('shows a pending check before access is known', () => {

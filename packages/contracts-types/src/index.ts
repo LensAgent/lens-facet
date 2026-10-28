@@ -3,13 +3,11 @@ export const CONTRACT_METADATA = Object.freeze({
   source_commit: '89899a63083700f84f5b6e3fba2dc1a496f09bc8',
   generated_at: '2026-08-25T11:26:00Z',
   contract_version: 'frontend-http-v1',
-  // Includes Agent plan, access, managed configuration and task audit routes added after source_commit.
-  explicit_route_count: 123,
+  // Includes Agent plan, pairing, access, managed configuration and task audit routes added after source_commit.
+  explicit_route_count: 127,
   required_route_count: 1,
-  total_route_count: 124,
-  // 109, not 107: the two Pair credential codes above, which are newer than `source_commit` just as the extra
-  // Routes counted above are.
-  error_code_count: 109
+  total_route_count: 128,
+  error_code_count: 113
 })
 
 export type Id = string
@@ -708,19 +706,21 @@ export interface TraceRecord extends WireRecord {
   readonly error_code: string | null
 }
 
+export interface AuthorizationStatus {
+  readonly applied_revision: number
+  readonly revocations: Readonly<Record<string, Readonly<Record<string, {
+    readonly state: 'pending' | 'acknowledged' | 'unconfirmed'
+    readonly epoch: number
+  }>>>>
+}
+
 export interface RuntimeDiagnostics extends WireRecord {
-  readonly instance_epoch: Id
-  readonly state_revision: string
-  readonly metadata_revision: string
-  readonly config_digest: Digest
-  readonly pair_digest: Digest
-  readonly runtime_contract_digest: Digest
-  readonly readiness: {
-    readonly status: 'ready' | 'blocked'
-    readonly blocker_code: string | null
-  }
-  readonly pending_restart: readonly string[]
-  readonly access_contract: Readonly<Record<string, unknown>>
+  readonly state_revision: number
+  readonly readiness: Readonly<{ mode: 'health_only' | 'full'; blockers: readonly string[] }>
+  readonly config: Readonly<Record<string, unknown>>
+  readonly storage: Readonly<Record<string, unknown>>
+  readonly observability: Readonly<Record<string, unknown>>
+  readonly authorization: AuthorizationStatus | null
 }
 
 export interface RuntimeOperations extends WireRecord {
@@ -753,6 +753,10 @@ export interface RuntimeStorageStats extends WireRecord {
 export type OpenApiDocument = Readonly<Record<string, unknown>>
 
 export const ERROR_CODES = [
+  'CLIENT_REVOKED',
+  'CLIENT_PAIR_RECOVERY_REQUIRED',
+  'PERMISSION_DENIED',
+  'REQUEST_ORIGIN_FORBIDDEN',
   // CLIENT_CREDENTIAL_INVALID and STRONG_TRUST_REQUIRED arrive with facet-core-api 5, where being a verified
   // client is no longer sufficient: every request carries a Pair credential, and complete configuration editing
   // additionally requires one issued with strong trust. `sync-controller` already compares against the first of
@@ -795,3 +799,22 @@ export const ERROR_CODES = [
 ] as const
 
 export type ErrorCode = (typeof ERROR_CODES)[number]
+export interface ClientAccess {
+  readonly client_id: string
+  readonly strong_trust: boolean
+  readonly permissions: readonly string[]
+  readonly project_ids: readonly string[]
+  readonly auth_epoch: number
+  readonly policy_revision: number
+}
+
+export interface PairStatus {
+  readonly client_id: string
+  readonly status: 'unpaired' | 'confirm_required' | 'pending' | 'active' | 'revoked' | 'recovery_required'
+  readonly request_id: string | null
+  readonly expires_at: string | null
+  readonly auth_epoch: number
+  readonly policy_revision: number
+  readonly permissions: readonly string[]
+  readonly project_ids: readonly string[]
+}
