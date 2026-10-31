@@ -27,6 +27,16 @@ async function close() {
 try {
   const source = parse(await readFile(join(coreRoot, 'config/lens.example.jsonc'), 'utf8'))
   for (const provider of Object.values(source.providers)) provider.options = {}
+  source.providers['contract-fixture'] = {
+    adapter: '@ai-sdk/openai',
+    options: {},
+    reasoningEfforts: ['none'],
+    compactionThresholdTokens: 90_000,
+    models: {
+      'model-override': { contextWindowTokens: 128_000, compactionThresholdTokens: 48_000 },
+      'provider-inherited': { contextWindowTokens: 128_000 }
+    }
+  }
   source.tls.enabled = false
   source.listen.host = '127.0.0.1'
   delete source.observability

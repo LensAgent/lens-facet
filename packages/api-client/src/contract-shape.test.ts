@@ -111,6 +111,23 @@ describe('server response shapes', async () => {
     expect(wrong).toEqual([])
   })
 
+  it.runIf(up && process.env.LENS_CONTRACT_FIXTURE === '1')('returns configured model compaction thresholds and their sources over HTTP', async () => {
+    const response = await fetch(`${BASE}/api/v1/config/options`, { headers })
+    expect(response.status).toBe(200)
+    const body = await response.json() as { data: { models: Record<string, unknown>[] } }
+    expect(body.data.models).toBeInstanceOf(Array)
+    for (const [reference, threshold, source] of [
+      ['contract-fixture/model-override', 48_000, 'model'],
+      ['contract-fixture/provider-inherited', 90_000, 'provider']
+    ] as const) {
+      const model = body.data.models.find((entry) => entry.model_reference === reference)
+      expect(model, `fixture model ${reference}`).toBeDefined()
+      expect(model?.automatic_compaction_threshold_tokens, `${reference}: threshold type`).toBeTypeOf('number')
+      expect(model?.automatic_compaction_threshold_tokens, `${reference}: threshold value`).toBe(threshold)
+      expect(model?.compaction_threshold_source, `${reference}: threshold source`).toBe(source)
+    }
+  })
+
   it.runIf(up)('reports revisions as decimal strings, not numbers', async () => {
     // Clients compare these with BigInt; a JSON number both breaks the contract and caps
     // precision at 2^53.
