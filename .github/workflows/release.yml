@@ -7,6 +7,11 @@ on:
         description: Publish package to npm
         type: boolean
         default: false
+      core_revision:
+        description: Full paired Core commit SHA
+        type: string
+        required: true
+        default: 1af4dd283a95daf940fabffb968c14a50a3dae07
 
 
 permissions:
@@ -17,8 +22,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  contract:
+    uses: ./.github/workflows/contract.yml
+    with:
+      core_revision: ${{ inputs.core_revision }}
   publish:
     name: Publish @lensagent/facet
+    needs: contract
     runs-on: ubuntu-latest
     timeout-minutes: 15
 

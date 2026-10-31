@@ -1,0 +1,72 @@
+name: Core contract
+
+on:
+  workflow_call:
+    inputs:
+      core_revision:
+        description: Full Core commit SHA to validate with this Facet revision
+        type: string
+        required: false
+        default: 1af4dd283a95daf940fabffb968c14a50a3dae07
+  workflow_dispatch:
+    inputs:
+      core_revision:
+        description: Full Core commit SHA to validate with this Facet revision
+        type: string
+        required: true
+        default: 1af4dd283a95daf940fabffb968c14a50a3dae07
+
+permissions:
+  contents: read
+
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CORE_REVISION: ${{ inputs.core_revision }}
+    steps:
+      - name: Require a fixed Core revision
+        shell: bash
+        run: |
+          if [[ ! "$CORE_REVISION" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "core_revision must be a full lowercase commit SHA." >&2
+            exit 1
+          fi
+      - name: Check out Facet candidate
+        uses: actions/checkout@v4
+        with:
+          path: facet
+      - name: Check out paired Core source
+        uses: actions/checkout@v4
+        with:
+          repository: LensAgent/lens-core
+          ref: ${{ env.CORE_REVISION }}
+          path: core
+      - name: Record paired revisions
+        shell: bash
+        run: |
+          git -C facet log -1 --format='Facet revision: %H'
+          git -C core log -1 --format='Core revision: %H'
+          test "$(git -C core rev-parse HEAD)" = "$CORE_REVISION"
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.16.0
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: |
+            facet/pnpm-lock.yaml
+            core/pnpm-lock.yaml
+      - name: Install Core dependencies
+        working-directory: core
+        run: pnpm install --frozen-lockfile
+      - name: Install Facet dependencies
+        working-directory: facet
+        run: pnpm install --frozen-lockfile
+      - name: Verify real HTTP and SSE contracts
+        working-directory: facet
+        run: pnpm test:contract ../core
