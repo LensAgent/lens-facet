@@ -1,5 +1,14 @@
 import type { ConfigDocument, ConfigOptionModel } from '@lens/contracts-types'
 
+export function ConfigApplyStatus({ document }: { readonly document: Pick<ConfigDocument, 'pending_restart' | 'applied_hot'> }) {
+  return <aside aria-label="Configuration application status" className="settings-note" role="status">
+    {document.pending_restart.length > 0
+      ? <><strong>Restart required</strong><p>Saved configuration has pending changes: {document.pending_restart.join(', ')}. Runtime facts show the configuration currently in use.</p></>
+      : <p>No configuration changes are pending a restart.</p>}
+    {document.applied_hot.length > 0 && <p>Applied without restart: {document.applied_hot.join(', ')}.</p>}
+  </aside>
+}
+
 export function ConfigWarnings({ document }: { readonly document: Pick<ConfigDocument, 'validation_warnings'> }) {
   const warnings = document.validation_warnings ?? []
   if (warnings.length === 0) return null

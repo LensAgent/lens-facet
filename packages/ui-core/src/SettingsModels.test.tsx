@@ -1,0 +1,160 @@
+// @vitest-environment happy-dom
+import { LensApiError, type LensApiClient, type RequestInput } from '@lens/api-client'
+import type { ConfigDocument } from '@lens/contracts-types'
+import { MantineProvider } from '@mantine/core'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { parse } from 'jsonc-parser'
+import { afterEach, expect, it, vi } from 'vitest'
+import { SettingsModels } from './SettingsModels.js'
+
+const queries: QueryClient[] = []
+afterEach(() => { cleanup(); for (const query of queries.splice(0)) query.clear() })
+
+const initialContent = `{
+  // Preserve the provider catalog comment.
+  "providers": {
+    "fixture": {
+      "adapter": "@ai-sdk/openai-compatible",
+      "reasoningEfforts": ["none"],
+      "options": {
+        // Preserve the endpoint comment.
+        "baseURL": "https://example.test/gateway/v1",
+        "apiKey": "[redacted]",
+        "maxRetries": 0
+      },
+      "models": {
+        "fixture-model": {
+          // Preserve the model budget comment.
+          "contextWindowTokens": 128000,
+          "programmaticToolCallingSupported": false,
+          "futureBudget": {"mode": "retain"}
+        }
+      }
+    }
+  },
+  "unrelated": 42
+}`
+
+const runtimeOptions = { models: [{ model_reference: 'fixture/fixture-model', context_window_tokens: 64000, allowed_reasoning_efforts: ['none'], automatic_compaction_threshold_tokens: 48000, compaction_threshold_source: 'provider' }], model_profiles: [] }
+
+function draw({ content = initialContent, pendingRestart = [] as string[], readOptions = async (): Promise<unknown> => runtimeOptions, writeError = undefined as LensApiError | undefined } = {}) {
+  let currentContent = content
+  const document = (): ConfigDocument => ({ content: currentContent, content_omitted: false, file_digest: 'revision-one', active_config_digest: 'active-one', file_size_bytes: String(currentContent.length), file_valid: true, validation_errors: [], applied_hot: ['providers'], pending_restart: pendingRestart })
+  const request = vi.fn(async (input: RequestInput) => {
+    if (input.route.id === 'CORE-15') return { data: await readOptions() }
+    if (input.route.id === 'CFG-03') {
+      if (writeError !== undefined) throw writeError
+      currentContent = (input.body as { content: string }).content
+    } else if (input.route.id !== 'CFG-01') throw new Error(`Unexpected route: ${input.route.id}`)
+    return { data: document() }
+  })
+  const query = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  queries.push(query)
+  const client = { request } as unknown as LensApiClient
+  render(<MantineProvider><QueryClientProvider client={query}><SettingsModels client={client} /></QueryClientProvider></MantineProvider>)
+  const writes = () => request.mock.calls.filter(([input]) => input.route.id === 'CFG-03')
+  const saved = () => writes()[0]![0].body as { content: string; expected_file_digest: string }
+  return { request, writes, saved }
+}
+
+it.each(['', ' ', '0', '-1', '1.5', String(Number.MAX_SAFE_INTEGER + 1)])('rejects invalid context length %j before writing config', async value => {
+  const fixture = draw()
+  const input = await screen.findByRole('spinbutton', { name: 'Context length' })
+  fireEvent.change(input, { target: { value } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save model' }))
+  await waitFor(() => expect(input.getAttribute('aria-invalid')).toBe('true'))
+  const error = document.getElementById(input.getAttribute('aria-describedby')!)
+  expect(error?.textContent).toMatch(/Context length (is required|must be a positive safe integer)/)
+  expect(fixture.writes()).toHaveLength(0)
+})
+
+it('requires context length when repairing a model with the field missing', async () => {
+  const fixture = draw({ content: initialContent.replace('"contextWindowTokens": 128000,', '') })
+  const input = await screen.findByRole('spinbutton', { name: 'Context length' })
+  fireEvent.blur(input)
+  expect(screen.getByText('Context length is required.')).not.toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Save model' }))
+  await screen.findByText('CLIENT_INPUT_INVALID')
+  expect(fixture.writes()).toHaveLength(0)
+})
+
+it.each([1, 400000, Number.MAX_SAFE_INTEGER])('saves positive safe-integer context length %s with the source digest', async value => {
+  const fixture = draw()
+  fireEvent.change(await screen.findByRole('spinbutton', { name: 'Context length' }), { target: { value: String(value) } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save model' }))
+  await waitFor(() => expect(fixture.writes()).toHaveLength(1))
+  expect(fixture.saved().expected_file_digest).toBe('revision-one')
+  expect(parse(fixture.saved().content).providers.fixture.models['fixture-model'].contextWindowTokens).toBe(value)
+})
+
+it('preserves JSONC comments, legacy PTC and unknown fields when editing a model', async () => {
+  const fixture = draw()
+  const input = await screen.findByRole('spinbutton', { name: 'Context length' })
+  expect(screen.queryByRole('combobox', { name: 'Programmatic tool calling' })).toBeNull()
+  expect(screen.getByText(/does not control local programmatic tool calling/)).not.toBeNull()
+  fireEvent.change(input, { target: { value: '256000' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save model' }))
+  await waitFor(() => expect(fixture.writes()).toHaveLength(1))
+  const expected = parse(initialContent)
+  expected.providers.fixture.models['fixture-model'].contextWindowTokens = 256000
+  expect(parse(fixture.saved().content)).toEqual(expected)
+  expect(fixture.saved().content).toContain('// Preserve the model budget comment.')
+  expect(fixture.saved().content).toContain('// Preserve the endpoint comment.')
+})
+
+it.each(['https://example.test/gateway/v1', 'https://example.test/custom-api'])('keeps the exact Base URL path %s while preserving model data', async baseUrl => {
+  const fixture = draw()
+  fireEvent.change(await screen.findByRole('textbox', { name: 'Base URL' }), { target: { value: baseUrl } })
+  fireEvent.change(screen.getByRole('textbox', { name: /Provider reasoning efforts/ }), { target: { value: 'none, high' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save provider' }))
+  await waitFor(() => expect(fixture.writes()).toHaveLength(1))
+  const expected = parse(initialContent)
+  expected.providers.fixture.options.baseURL = baseUrl
+  expected.providers.fixture.reasoningEfforts = ['none', 'high']
+  expect(parse(fixture.saved().content)).toEqual(expected)
+  expect(fixture.saved().content).toContain('// Preserve the model budget comment.')
+  expect(fixture.saved().content).toContain('// Preserve the endpoint comment.')
+  expect(fixture.request.mock.calls.every(([input]) => ['CFG-01', 'CFG-03', 'CORE-15'].includes(input.route.id))).toBe(true)
+})
+
+it('shows active values and inheritance separately from file values and pending restart', async () => {
+  draw({ pendingRestart: ['server'] })
+  const input = await screen.findByRole('spinbutton', { name: 'Context length' }) as HTMLInputElement
+  expect(input.value).toBe('128000')
+  expect(await screen.findByText(`${(64000).toLocaleString()} tokens`)).not.toBeNull()
+  expect(screen.getByText(/File source: inherited provider reasoningEfforts/)).not.toBeNull()
+  expect(screen.getByText(/Source: provider/)).not.toBeNull()
+  const status = screen.getByRole('status', { name: 'Configuration application status' })
+  expect(within(status).getByText('Restart required')).not.toBeNull()
+  expect(within(status).getByText(/pending changes: server/)).not.toBeNull()
+  expect(within(status).getByText(/Applied without restart: providers/)).not.toBeNull()
+})
+
+it('does not discard file edits when runtime facts arrive later', async () => {
+  let finish: (value: unknown) => void = () => undefined
+  const response = new Promise(resolve => { finish = resolve })
+  draw({ readOptions: () => response })
+  const input = await screen.findByRole('spinbutton', { name: 'Context length' }) as HTMLInputElement
+  fireEvent.change(input, { target: { value: '256000' } })
+  await act(async () => { finish(runtimeOptions) })
+  await screen.findByText(`${(64000).toLocaleString()} tokens`)
+  expect(input.value).toBe('256000')
+})
+
+it('keeps a config conflict visible and requires refresh before resubmitting', async () => {
+  const fixture = draw({ writeError: new LensApiError({ code: 'CONFIG_CONFLICT', message: 'The configuration file changed.', httpStatus: 409 }) })
+  fireEvent.click(await screen.findByRole('button', { name: 'Save model' }))
+  expect(await screen.findByText('CONFIG_CONFLICT')).not.toBeNull()
+  expect(screen.getByText('Refresh the source object, review the new revision, and confirm before resubmitting.')).not.toBeNull()
+  expect(fixture.writes()).toHaveLength(1)
+  expect(fixture.saved().expected_file_digest).toBe('revision-one')
+  expect(screen.getByRole('button', { name: 'Refresh' })).not.toBeNull()
+})
+
+it.each(['ADAPTER_INCOMPATIBLE', 'MODEL_CREDENTIAL_MISSING', 'MODEL_NOT_FOUND'])('preserves distinct Core error %s when runtime options fail', async code => {
+  draw({ readOptions: async () => { throw new LensApiError({ code, message: `Reported ${code}.` }) } })
+  expect(await screen.findByText(code)).not.toBeNull()
+  expect(screen.getByText(`Reported ${code}.`)).not.toBeNull()
+  expect(screen.getByRole('spinbutton', { name: 'Context length' })).not.toBeNull()
+})

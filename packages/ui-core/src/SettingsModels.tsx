@@ -1,15 +1,15 @@
 import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
 import type { ConfigDocument, ConfigOptions } from '@lens/contracts-types'
-import { Badge, Button, Input, NativeSelect } from '@mantine/core'
+import { Badge, Button, Input, NativeSelect, TextInput } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { Plus, RefreshCw, Save, Server, Trash2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { EmptyState, LoadingState } from './presentation.js'
 import { DEFAULT_CREDENTIAL_SOURCE, providerCredential, type CredentialSource } from './provider-credential.js'
 import { ResizableSplit } from './ResizableSplit.js'
 import { ErrorDetail } from './RouteRunner.js'
-import { ConfigWarnings, ModelBudgetFacts } from './config-diagnostics.js'
+import { ConfigApplyStatus, ConfigWarnings, ModelBudgetFacts } from './config-diagnostics.js'
 import { WebSearchFacts } from './SettingsWeb.js'
 
 const CONFIG_QUERY_KEY = ['lens-settings', 'config']
@@ -24,7 +24,6 @@ interface ParsedModel {
   readonly harnessProfile: string | null
   readonly usageReliable: boolean | null
   readonly cacheSupported: boolean | null
-  readonly programmaticToolCallingSupported: boolean | null
 }
 
 interface ParsedProvider {
@@ -56,9 +55,10 @@ export function SettingsModels({ client }: { readonly client: LensApiClient }) {
   const [selectedProviderId, setSelectedProviderId] = useState<string | null>(null)
   const [addingProvider, setAddingProvider] = useState(false)
   const document = configQuery.data?.data
-  const providers = document?.content_omitted || document?.content === null || document === undefined
+  const content = document?.content
+  const providers = useMemo(() => content === null || content === undefined
     ? []
-    : parseProviders(document.content)
+    : parseProviders(content), [content])
   const selectedId = providers.some((item) => item.providerId === selectedProviderId)
     ? selectedProviderId
     : providers[0]?.providerId ?? null
@@ -88,6 +88,9 @@ export function SettingsModels({ client }: { readonly client: LensApiClient }) {
       </header>
 
       <ConfigWarnings document={document} />
+      <ConfigApplyStatus document={document} />
+      <p className="settings-note">Fields below edit the configuration file. Runtime facts show the values currently reported by Core. Saving validates configuration without contacting the provider; send a message separately to verify a model response.</p>
+      {configOptionsQuery.error !== null && <ErrorDetail error={normalizeError(configOptionsQuery.error)} />}
 
       {addingProvider && (
         <ProviderEditor client={client} document={document} onSaved={(providerId) => {
@@ -182,7 +185,7 @@ function ProviderEditor({
       else delete options.baseURL
       const value = { ...current, adapter, options, models: provider === undefined ? {} : current.models }
       setReasoningEffortsValue(value, reasoningEfforts)
-      return writeConfigValue(client, document, ['providers', id], value, provider?.providerId)
+      return writeConfigValue(client, document, ['providers', id], value, provider?.providerId, provider?.raw)
     },
     onSuccess: (result) => {
       setApiKey('')
@@ -239,7 +242,7 @@ function ProviderEditor({
             <small>The variable name the server reads the key from, not the key.</small>
           </label>
         )}
-        <label><span>Base URL <small>(optional)</small></span><Input value={baseUrl} placeholder="https://api.example.com/v1" onChange={(event) => setBaseUrl(event.target.value)} /></label>
+        <label><span>Base URL <small>(optional)</small></span><Input aria-label="Base URL" value={baseUrl} placeholder="https://api.example.com/v1" onChange={(event) => setBaseUrl(event.target.value)} /><small>Use the full base path required by your endpoint. Saving keeps that path, including any /v1 suffix.</small></label>
         <label><span>Provider reasoning efforts</span><Input value={reasoningEfforts} placeholder="e.g. none, low, medium, high" onChange={(event) => setReasoningEfforts(event.target.value)} /><small>Comma-separated values supported by this Provider. Models inherit these unless overridden.</small></label>
       </div>
       <div className="action-row"><Button type="button" leftSection={<Save size={15} />} disabled={apply.isPending} onClick={() => apply.mutate()}>{apply.isPending ? 'Saving…' : isNew ? 'Add provider' : 'Save provider'}</Button></div>
@@ -281,19 +284,19 @@ function ModelEditor({ client, document, provider, model, options, onSaved }: { 
   const isNew = model === undefined
   const [modelId, setModelId] = useState(model?.modelId ?? '')
   const [contextWindowTokens, setContextWindowTokens] = useState(model?.contextWindowTokens === null || model === undefined ? '' : String(model.contextWindowTokens))
+  const [contextTouched, setContextTouched] = useState(false)
   const [harnessProfile, setHarnessProfile] = useState(model?.harnessProfile ?? '')
   const [usageReliable, setUsageReliable] = useState(booleanChoice(model?.usageReliable))
   const [cacheSupported, setCacheSupported] = useState(booleanChoice(model?.cacheSupported))
-  const [ptcSupported, setPtcSupported] = useState(booleanChoice(model?.programmaticToolCallingSupported))
   const [nativeWebSearch, setNativeWebSearch] = useState(booleanChoice(booleanOrNull(model?.raw.nativeWebSearch)))
   const [reasoningEfforts, setReasoningEfforts] = useState(effortsText(model?.raw.reasoningEfforts) || (effortsText(provider.raw.reasoningEfforts) ? '' : 'none, low, medium, high'))
   useEffect(() => {
     setModelId(model?.modelId ?? '')
     setContextWindowTokens(model?.contextWindowTokens === null || model === undefined ? '' : String(model.contextWindowTokens))
+    setContextTouched(false)
     setHarnessProfile(model?.harnessProfile ?? '')
     setUsageReliable(booleanChoice(model?.usageReliable))
     setCacheSupported(booleanChoice(model?.cacheSupported))
-    setPtcSupported(booleanChoice(model?.programmaticToolCallingSupported))
     setNativeWebSearch(booleanChoice(booleanOrNull(model?.raw.nativeWebSearch)))
     setReasoningEfforts(effortsText(model?.raw.reasoningEfforts) || (effortsText(provider.raw.reasoningEfforts) ? '' : 'none, low, medium, high'))
   }, [model, provider.raw.reasoningEfforts])
@@ -301,25 +304,25 @@ function ModelEditor({ client, document, provider, model, options, onSaved }: { 
   const reference = `${provider.providerId}/${modelId.trim()}`
   const modelOption = options?.models?.find((entry) => entry.model_reference === reference)
   const profileOptions = options?.model_profiles ?? []
+  const contextError = contextWindowTokens.trim().length === 0 ? 'Context length is required.'
+    : positiveNumber(contextWindowTokens) === null ? 'Context length must be a positive safe integer.' : null
 
   const apply = useMutation({
     mutationFn: async (): Promise<ConfigDocument> => {
       const id = modelId.trim()
       if (id.length === 0 || /\s/u.test(id)) throw inputError('Model name must be non-empty and must not contain whitespace.')
       const context = positiveNumber(contextWindowTokens)
-      if (contextWindowTokens.trim().length > 0 && context === null) throw inputError('Context length must be a positive integer.')
+      if (context === null) throw inputError(contextError ?? 'Context length must be a positive safe integer.')
       if (isNew && provider.models.some((entry) => entry.modelId === id)) throw inputError(`Model "${id}" already exists.`)
       const value: Record<string, unknown> = { ...(model?.raw ?? {}) }
-      if (context === null) delete value.contextWindowTokens
-      else value.contextWindowTokens = context
+      value.contextWindowTokens = context
       if (harnessProfile.trim().length === 0) delete value.harnessProfile
       else value.harnessProfile = harnessProfile.trim()
       setOptionalBoolean(value, 'usageReliable', usageReliable)
       setOptionalBoolean(value, 'cacheSupported', cacheSupported)
-      setOptionalBoolean(value, 'programmaticToolCallingSupported', ptcSupported)
       setOptionalBoolean(value, 'nativeWebSearch', nativeWebSearch)
       setReasoningEffortsValue(value, reasoningEfforts)
-      return writeConfigValue(client, document, ['providers', provider.providerId, 'models', id], value, model?.modelId)
+      return writeConfigValue(client, document, ['providers', provider.providerId, 'models', id], value, model?.modelId, model?.raw)
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: CONFIG_QUERY_KEY })
@@ -340,23 +343,24 @@ function ModelEditor({ client, document, provider, model, options, onSaved }: { 
       <header><div><span className="settings-kicker">{isNew ? 'New model' : 'Model'}</span><strong>{isNew ? 'Add model' : model?.modelId}</strong></div><code>{reference}</code></header>
       <div className="settings-form-grid settings-form-grid--model">
         <label><span>Model name</span><Input disabled={!isNew} value={modelId} placeholder="gpt-4o" onChange={(event) => setModelId(event.target.value)} /></label>
-        <label><span>Context length</span><Input type="number" min={1} value={contextWindowTokens} placeholder="400000" onChange={(event) => setContextWindowTokens(event.target.value)} /></label>
+        <TextInput label="Context length" aria-label="Context length" type="number" required min={1} max={Number.MAX_SAFE_INTEGER} step={1} value={contextWindowTokens} placeholder="400000" error={contextTouched ? contextError : null} errorProps={{ role: 'alert' }} onBlur={() => setContextTouched(true)} onChange={(event) => setContextWindowTokens(event.target.value)} />
         <label><span>Model reasoning efforts</span><Input value={reasoningEfforts} placeholder={effortsText(provider.raw.reasoningEfforts) || 'e.g. none, low, medium, high'} onChange={(event) => setReasoningEfforts(event.target.value)} /><small>Comma-separated upstream values. Leave blank to inherit Provider reasoningEfforts; at least one level must be configured.</small></label>
         <label><span>Harness profile</span><NativeSelect value={harnessProfile} onChange={(event) => setHarnessProfile(event.target.value)}><option value="">generic</option>{profileOptions.map((entry) => <option key={`${entry.id}:${entry.version}`} value={entry.id}>{entry.id} v{entry.version}</option>)}</NativeSelect></label>
         <label><span>Usage reporting</span><NativeSelect value={usageReliable} onChange={(event) => setUsageReliable(event.target.value as BooleanChoice)}><option value="default">Provider default</option><option value="true">Reliable</option><option value="false">Estimated</option></NativeSelect></label>
         <label><span>Prompt cache</span><NativeSelect value={cacheSupported} onChange={(event) => setCacheSupported(event.target.value as BooleanChoice)}><option value="default">Provider default</option><option value="true">Supported</option><option value="false">Unsupported</option></NativeSelect></label>
-        <label><span>Programmatic tool calling</span><NativeSelect value={ptcSupported} onChange={(event) => setPtcSupported(event.target.value as BooleanChoice)}><option value="default">Provider default</option><option value="true">Supported</option><option value="false">Unsupported</option></NativeSelect></label>
         <label><span>Native web search</span><NativeSelect aria-label={`Native web search for ${reference}`} value={nativeWebSearch} onChange={event => setNativeWebSearch(event.target.value as BooleanChoice)}><option value="default">Not declared</option><option value="true" disabled={provider.adapter === '@ai-sdk/openai-compatible'}>Supported by this endpoint and model</option><option value="false">Unsupported</option></NativeSelect><small>Enable only after verifying provider-native search support. This does not configure an independent search service.</small></label>
       </div>
+      {Object.hasOwn(model?.raw ?? {}, 'programmaticToolCallingSupported') && <p className="settings-note">Legacy programmaticToolCallingSupported is preserved in the configuration file. It does not control local programmatic tool calling.</p>}
       <div className="settings-model-facts">
+        <div><span>Runtime context length</span><strong>{modelOption?.context_window_tokens == null ? 'Not provided by Core' : `${modelOption.context_window_tokens.toLocaleString()} tokens`}</strong><small>Effective model configuration reported by Core.</small></div>
         <ModelBudgetFacts option={modelOption} />
         <WebSearchFacts value={modelOption?.web_search} />
-        <div><span>Allowed reasoning effort</span><strong>{(modelOption?.allowed_reasoning_efforts ?? []).join(' · ') || 'Not configured'}</strong><small>From Model or Provider reasoningEfforts.</small></div>
+        <div><span>Runtime reasoning efforts</span><strong>{(modelOption?.allowed_reasoning_efforts ?? []).join(' · ') || 'Not provided by Core'}</strong><small>File source: {Array.isArray(model?.raw.reasoningEfforts) ? 'model reasoningEfforts' : 'inherited provider reasoningEfforts'}. Runtime values may differ until changes are applied.</small></div>
       </div>
-      <div className="action-row"><Button type="button" leftSection={<Save size={15} />} disabled={apply.isPending} onClick={() => apply.mutate()}>{apply.isPending ? 'Saving…' : 'Save model'}</Button>{!isNew && <Button type="button" color="red" variant="subtle" leftSection={<Trash2 size={14} />} disabled={remove.isPending} onClick={() => remove.mutate()}>Remove</Button>}</div>
+      <div className="action-row"><Button type="button" leftSection={<Save size={15} />} disabled={apply.isPending} onClick={() => { setContextTouched(true); apply.mutate() }}>{apply.isPending ? 'Saving…' : 'Save model'}</Button>{!isNew && <Button type="button" color="red" variant="subtle" leftSection={<Trash2 size={14} />} disabled={remove.isPending} onClick={() => remove.mutate()}>Remove</Button>}</div>
       {apply.error !== null && <ErrorDetail error={normalizeError(apply.error)} />}
       {remove.error !== null && <ErrorDetail error={normalizeError(remove.error)} />}
-      {apply.isSuccess && <p className="settings-note">Saved. The model catalog is available to Runtime Roles and new Agent requests.</p>}
+      {apply.isSuccess && <p className="settings-note">Saved. {apply.data.pending_restart.length > 0 ? 'A restart is required for pending changes; runtime facts still show the active configuration.' : 'The model catalog is available to Runtime Roles and new Agent requests.'}</p>}
     </article>
   )
 }
@@ -390,22 +394,29 @@ function parseProviders(content: string): readonly ParsedProvider[] {
           contextWindowTokens: numberOrNull(model.contextWindowTokens),
           harnessProfile: stringOrNull(model.harnessProfile),
           usageReliable: booleanOrNull(model.usageReliable),
-          cacheSupported: booleanOrNull(model.cacheSupported),
-          programmaticToolCallingSupported: booleanOrNull(model.programmaticToolCallingSupported)
+          cacheSupported: booleanOrNull(model.cacheSupported)
         }
       })
     }
   })
 }
 
-async function writeConfigValue(client: LensApiClient, document: ConfigDocument, path: (string | number)[], value: unknown, removeKey?: string): Promise<ConfigDocument> {
+async function writeConfigValue(client: LensApiClient, document: ConfigDocument, path: (string | number)[], value: unknown, removeKey?: string, previous?: Record<string, unknown>): Promise<ConfigDocument> {
   const content = document.content
   if (content === null) throw new Error('Config content is unavailable.')
   let nextContent = content
   if (removeKey !== undefined && removeKey !== path[path.length - 1]) {
     nextContent = applyEdits(nextContent, modify(nextContent, [...path.slice(0, -1), removeKey], undefined, FORMATTING))
   }
-  nextContent = applyEdits(nextContent, modify(nextContent, path, value, FORMATTING))
+  // Update only changed fields so comments and unknown settings survive edits to an existing entry.
+  const writeChanged = (fieldPath: (string | number)[], before: unknown, after: unknown): void => {
+    if (isRecord(before) && isRecord(after)) {
+      for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) writeChanged([...fieldPath, key], before[key], after[key])
+    } else if (JSON.stringify(before) !== JSON.stringify(after)) {
+      nextContent = applyEdits(nextContent, modify(nextContent, fieldPath, after, FORMATTING))
+    }
+  }
+  writeChanged(path, removeKey !== undefined && removeKey !== path[path.length - 1] ? undefined : previous, value)
   return validateAndWrite(client, document, nextContent)
 }
 
@@ -433,7 +444,7 @@ function booleanOrNull(value: unknown): boolean | null { return typeof value ===
 function numberOrNull(value: unknown): number | null { return typeof value === 'number' && Number.isFinite(value) ? value : null }
 function stringOrNull(value: unknown): string | null { return typeof value === 'string' && value.length > 0 ? value : null }
 function stringValue(value: unknown): string { return typeof value === 'string' ? value : '' }
-function positiveNumber(value: string): number | null { const parsed = Number.parseInt(value, 10); return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null }
+function positiveNumber(value: string): number | null { const parsed = Number(value); return value.trim().length > 0 && Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null }
 function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value) }
 function inputError(message: string): LensApiError { return new LensApiError({ message, code: 'CLIENT_INPUT_INVALID' }) }
 function requireRoute(id: string): RouteDefinition { const route = ROUTE_BY_ID.get(id); if (route === undefined) throw new Error(`Missing ${id} Route catalog entry.`); return route }
