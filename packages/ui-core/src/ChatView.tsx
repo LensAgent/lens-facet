@@ -9,11 +9,11 @@ import {
   type MessageDocument,
   type RunSummary
 } from '@lens/contracts-types'
-import { connectionStore, settledStreamOutput, streamBufferStore, type StreamBufferSnapshot } from '@lens/domain'
+import { connectionStore } from '@lens/domain'
 import { ActionIcon, Badge, Button, Code, Loader, Menu, Textarea, Tooltip, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ArrowUp, Ban, Check, ChevronDown, CircleAlert, RotateCcw, Wrench, X } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type UIEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type UIEvent } from 'react'
 import { useStore } from 'zustand'
 import { orderContextPagesAscending } from './chat-history.js'
 import { isNearBottom } from './chat-scroll.js'
@@ -33,6 +33,7 @@ import { sessionTitleOnFirstMessage } from './session-title.js'
 import { useTaskList } from './task-list.js'
 import { WebActivityView } from './WebActivity.js'
 import { useChatData } from './use-chat-data.js'
+import { useChatStream } from './use-chat-stream.js'
 
 export type CallActionRoute = 'CALL-04' | 'CALL-05' | 'CALL-06' | 'CALL-07'
 
@@ -133,29 +134,21 @@ export function ChatView({
     onSuccess: () => { void queryClient.invalidateQueries() }
   })
 
-  const bufferKey = stepOutput?.attempt_id === null || stepOutput?.attempt_id === undefined
-    ? null
-    : `${stepOutput.step_id}:${stepOutput.attempt_id}`
-  const liveBuffer = useStreamBuffer(bufferKey)
-  const committedOutput = stepOutput?.source === 'assistant_message'
-  const liveText = committedOutput ? stepOutput.text : liveBuffer !== null && liveBuffer.version > 0 ? liveBuffer.text : (stepOutput?.text ?? '')
-  const liveThinking = liveBuffer?.thinking ?? stepOutput?.thinking ?? ''
-  const liveWeb = committedOutput ? stepOutput.web : liveBuffer?.web ?? stepOutput?.web
+  const { liveText, liveThinking, liveWeb, showStreamingIndicator } = useChatStream({
+    stepOutput,
+    stepOutputConfirmed: stepOutputQuery.isSuccess && !stepOutputQuery.isError,
+    contextConfirmed: contextQuery.isSuccess && !contextQuery.isError,
+    messagesConfirmed: messagesQuery.isSuccess && !messagesQuery.isError && !messagesQuery.isPlaceholderData,
+    messageItems,
+    messageById,
+    runIsActive
+  })
 
   const [historyWindow, setHistoryWindow] = useState<{ readonly agentId: string; readonly firstId: string | null; readonly showAll: boolean }>({ agentId, firstId: null, showAll: false })
   const firstWindowId = historyWindow.agentId === agentId ? historyWindow.firstId : null
   const showAllMessages = historyWindow.agentId === agentId && historyWindow.showAll
   const visibleMessages = useMemo(() => messageWindow(messageItems, firstWindowId, showAllMessages), [messageItems, firstWindowId, showAllMessages])
   const showingLatest = !visibleMessages.later
-  const canonicalOutputVisible = stepOutput?.assistant_message_id != null && messageById.has(stepOutput.assistant_message_id)
-    && messageItems.some((item) => item.source_id === stepOutput.assistant_message_id)
-  const failedOutput = stepOutput?.attempt_state === 'TERMINAL' && stepOutput.attempt_outcome != null && stepOutput.attempt_outcome !== 'success'
-  const showStreamingIndicator = !canonicalOutputVisible && !failedOutput && (runIsActive || liveText.length > 0 || liveThinking.length > 0 || (liveWeb?.searches.length ?? 0) > 0)
-  useEffect(() => {
-    if (stepOutput === null || bufferKey === null || !settledStreamOutput(stepOutput)) return
-    streamBufferStore.acknowledge(stepOutput)
-    if (canonicalOutputVisible || failedOutput) streamBufferStore.release(bufferKey)
-  }, [stepOutput, bufferKey, canonicalOutputVisible, failedOutput])
 
   const callAction = useCallAction(client)
 
@@ -802,15 +795,6 @@ function parseStructuredAnswer(value: string): Readonly<Record<string, unknown>>
   } catch {
     return null
   }
-}
-
-function useStreamBuffer(key: string | null): StreamBufferSnapshot | null {
-  const subscribe = useCallback((listener: () => void) => {
-    if (key === null) return () => {}
-    return streamBufferStore.subscribe(key, listener)
-  }, [key])
-  const getSnapshot = useCallback(() => (key === null ? null : streamBufferStore.getSnapshot(key)), [key])
-  return useSyncExternalStore(subscribe, getSnapshot)
 }
 
 function requireRoute(id: string) {
