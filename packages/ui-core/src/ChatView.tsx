@@ -2,28 +2,20 @@ import { LensApiError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
 import { AgentPlanPanel } from './AgentPlanPanel.js'
 import {
   ACTIVE_RUN_STATUSES,
-  type AgentDetail,
-  type SessionDetail,
   type AgentSummary,
-  type BatchReadResponse,
   type CallSummary,
   type CompactionResponse,
-  type ConfigOptions,
-  type ContextItemSummary,
   type EnqueueMessageResponse,
   type MessageDocument,
-  type Page,
-  type RunDetail,
-  type RunSummary,
-  type StepOutputSnapshot
+  type RunSummary
 } from '@lens/contracts-types'
-import { connectionStore, queryKeys, settledStreamOutput, streamBufferStore, type StreamBufferSnapshot } from '@lens/domain'
+import { connectionStore, settledStreamOutput, streamBufferStore, type StreamBufferSnapshot } from '@lens/domain'
 import { ActionIcon, Badge, Button, Code, Loader, Menu, Textarea, Tooltip, UnstyledButton, VisuallyHidden } from '@mantine/core'
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ArrowUp, Ban, Check, ChevronDown, CircleAlert, RotateCcw, Wrench, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type UIEvent } from 'react'
 import { useStore } from 'zustand'
-import { batchMessageIds, CHAT_CONTEXT_PAGE_SIZE, orderContextPagesAscending } from './chat-history.js'
+import { orderContextPagesAscending } from './chat-history.js'
 import { isNearBottom } from './chat-scroll.js'
 import { captureMessageAnchor, CHAT_WINDOW_SHIFT, CHAT_WINDOW_SIZE, messageWindow, restoreMessageAnchor, type MessageScrollAnchor } from './chat-window.js'
 import { getDraft, setDraft } from './draft-store.js'
@@ -40,11 +32,9 @@ import { SlashMenu } from './SlashMenu.js'
 import { sessionTitleOnFirstMessage } from './session-title.js'
 import { useTaskList } from './task-list.js'
 import { WebActivityView } from './WebActivity.js'
+import { useChatData } from './use-chat-data.js'
 
 export type CallActionRoute = 'CALL-04' | 'CALL-05' | 'CALL-06' | 'CALL-07'
-
-/** Every Call the reader has to act on. Filtered to the open Agent client-side; CALL-01 is Project-scoped. */
-const WAITING_CALL_QUERY = { state: 'WAITING', limit: 50 } as const
 
 /**
  * Approve, reject, cancel or answer a Call. Lives beside `CallTimelineItem` because the Chat view and
@@ -125,38 +115,9 @@ export function ChatView({
   const synced = phase === 'synced'
   const identity = client.scopeKey
 
-  const agentQuery = useQuery({
-    queryKey: queryKeys.route(identity, 'AG-01', { agent_id: agentId }, {}),
-    queryFn: async ({ signal }) => client.request<AgentDetail>({ route: requireRoute('AG-01'), path: { agent_id: agentId }, signal }),
-    enabled: synced,
-    meta: { readRoute: `/api/v1/agents/${agentId}` }
-  })
-
-  const agentDetail = agentQuery.data?.data ?? null
-
-  // A Session created from the rail is called "New session", because at that point there is nothing to
-  // name it after. The first message is what gives it a subject, so it is read here to rename the Session
-  // once -- see `sessionTitleOnFirstMessage` for why the rule reads the current title rather than counting
-  // messages.
-  const sessionId = agentDetail?.agent.aggregate_session_id ?? null
-  const sessionQuery = useQuery({
-    queryKey: queryKeys.route(identity, 'SES-03', { session_id: sessionId ?? '' }, {}),
-    queryFn: async ({ signal }) => {
-      if (sessionId === null) throw new Error('No Session is selected.')
-      return client.request<SessionDetail>({ route: requireRoute('SES-03'), path: { session_id: sessionId }, signal })
-    },
-    enabled: synced && sessionId !== null,
-    meta: sessionId === null ? {} : { readRoute: `/api/v1/sessions/${sessionId}` }
-  })
-  const session = sessionQuery.data?.data.session ?? null
-
-  const configOptionsQuery = useQuery({
-    queryKey: queryKeys.route(identity, 'CORE-15', {}, {}),
-    queryFn: async ({ signal }) => client.request<ConfigOptions>({ route: requireRoute('CORE-15'), signal }),
-    enabled: synced,
-    meta: { readRoute: '/api/v1/config/options' }
-  })
-  const models = configOptionsQuery.data?.data.models ?? []
+  const { agentQuery, agentDetail, session, models, activeRun, recentRunsQuery, trackedRun, runIsActive, runDetailQuery,
+    activeStepId, stepOutputQuery, stepOutput, contextQuery, messageItems, messageIds, messagesQuery, messageById,
+    waitingCalls, messagesPending } = useChatData(client, agentId, identity, synced)
   const agentModel = agentDetail?.agent.model_reference ?? null
   const agentEffort = agentDetail?.agent.model_reasoning_effort ?? null
   const efforts = models.find((option) => option.model_reference === agentModel)?.allowed_reasoning_efforts ?? []
@@ -172,53 +133,6 @@ export function ChatView({
     onSuccess: () => { void queryClient.invalidateQueries() }
   })
 
-  const activeRun = agentQuery.data?.data.active_run ?? null
-  const recentRunsQuery = useQuery({
-    queryKey: queryKeys.route(identity, 'HIST-01', { agent_id: agentId }, { limit: 10 }),
-    queryFn: async ({ signal }) => client.request<Page<RunSummary>>({
-      route: requireRoute('HIST-01'),
-      path: { agent_id: agentId },
-      query: { limit: 10 },
-      signal
-    }),
-    enabled: synced,
-    meta: { readRoute: `/api/v1/agents/${agentId}/runs` }
-  })
-  const recentRuns = recentRunsQuery.data?.data.items ?? []
-  const trackedRun = activeRun ?? recentRuns[0] ?? null
-  const trackedRunId = trackedRun?.run_id ?? null
-  const runIsActive = activeRun !== null && ACTIVE_RUN_STATUSES.includes(activeRun.status)
-
-  const runDetailQuery = useQuery({
-    queryKey: queryKeys.route(identity, 'CORE-02', { run_id: trackedRunId ?? '' }, {}),
-    queryFn: async ({ signal }) => {
-      if (trackedRunId === null) throw new Error('No tracked Run.')
-      return client.request<RunDetail>({ route: requireRoute('CORE-02'), path: { run_id: trackedRunId }, signal })
-    },
-    enabled: synced && trackedRunId !== null,
-    meta: trackedRunId === null ? {} : { readRoute: `/api/v1/runs/${trackedRunId}` }
-  })
-
-  const activeStepId = trackedRunId === null ? null : (runDetailQuery.data?.data.active_step_id ?? null)
-  const [lastStep, setLastStep] = useState<{ readonly agentId: string; readonly stepId: string } | null>(null)
-  useEffect(() => {
-    if (activeStepId !== null) setLastStep({ agentId, stepId: activeStepId })
-  }, [agentId, activeStepId])
-  // Keep observing the last Step until the final message has arrived, even when Run
-  // completion removes active_step_id before Context/message queries have refreshed.
-  const outputStepId = activeStepId ?? (lastStep?.agentId === agentId ? lastStep.stepId : null)
-
-  const stepOutputQuery = useQuery({
-    queryKey: queryKeys.route(identity, 'CORE-04', { step_id: outputStepId ?? '' }, {}),
-    queryFn: async ({ signal }) => {
-      if (outputStepId === null) throw new Error('No tracked Step.')
-      return client.request<StepOutputSnapshot>({ route: requireRoute('CORE-04'), path: { step_id: outputStepId }, signal })
-    },
-    enabled: synced && outputStepId !== null,
-    meta: outputStepId === null ? {} : { readRoute: `/api/v1/steps/${outputStepId}/output` }
-  })
-
-  const stepOutput = outputStepId === null ? null : (stepOutputQuery.data?.data ?? null)
   const bufferKey = stepOutput?.attempt_id === null || stepOutput?.attempt_id === undefined
     ? null
     : `${stepOutput.step_id}:${stepOutput.attempt_id}`
@@ -228,60 +142,11 @@ export function ChatView({
   const liveThinking = liveBuffer?.thinking ?? stepOutput?.thinking ?? ''
   const liveWeb = committedOutput ? stepOutput.web : liveBuffer?.web ?? stepOutput?.web
 
-  const contextQuery = useInfiniteQuery({
-    queryKey: queryKeys.route(identity, 'CTX-01', { agent_id: agentId }, { limit: CHAT_CONTEXT_PAGE_SIZE, direction: 'backward' }),
-    queryFn: async ({ pageParam, signal }) => client.request<Page<ContextItemSummary>>({
-      route: requireRoute('CTX-01'),
-      path: { agent_id: agentId },
-      query: {
-        limit: CHAT_CONTEXT_PAGE_SIZE,
-        direction: 'backward',
-        ...(pageParam === undefined ? {} : { cursor: pageParam })
-      },
-      signal
-    }),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (lastPage) => lastPage.data.next_cursor ?? undefined,
-    enabled: synced,
-    meta: { readRoute: `/api/v1/agents/${agentId}/context` }
-  })
-
-  const messageItems = useMemo(
-    () => orderContextPagesAscending((contextQuery.data?.pages ?? []).map((page) => page.data))
-      .filter((item) => item.kind === 'message' && item.visible),
-    [contextQuery.data]
-  )
   const [historyWindow, setHistoryWindow] = useState<{ readonly agentId: string; readonly firstId: string | null; readonly showAll: boolean }>({ agentId, firstId: null, showAll: false })
   const firstWindowId = historyWindow.agentId === agentId ? historyWindow.firstId : null
   const showAllMessages = historyWindow.agentId === agentId && historyWindow.showAll
   const visibleMessages = useMemo(() => messageWindow(messageItems, firstWindowId, showAllMessages), [messageItems, firstWindowId, showAllMessages])
   const showingLatest = !visibleMessages.later
-  const messageIdBatches = useMemo(() => batchMessageIds(messageItems.map((item) => item.source_id)), [messageItems])
-  const messageIds = useMemo(() => messageIdBatches.flat(), [messageIdBatches])
-
-  const messagesQuery = useQuery({
-    queryKey: queryKeys.route(identity, 'CORE-06', {}, { message_ids: messageIds }),
-    queryFn: async ({ signal }) => {
-      const messages: MessageDocument[] = []
-      for (const batch of messageIdBatches) {
-        const response = await client.request<BatchReadResponse<MessageDocument>>({
-          route: requireRoute('CORE-06'),
-          body: { message_ids: batch },
-          signal
-        })
-        messages.push(...response.data.items)
-      }
-      return messages
-    },
-    enabled: synced && messageIds.length > 0,
-    placeholderData: previous => previous
-  })
-
-  const messageById = useMemo(() => {
-    const map = new Map<string, MessageDocument>()
-    for (const message of messagesQuery.data ?? []) map.set(message.message_id, message)
-    return map
-  }, [messagesQuery.data])
   const canonicalOutputVisible = stepOutput?.assistant_message_id != null && messageById.has(stepOutput.assistant_message_id)
     && messageItems.some((item) => item.source_id === stepOutput.assistant_message_id)
   const failedOutput = stepOutput?.attempt_state === 'TERMINAL' && stepOutput.attempt_outcome != null && stepOutput.attempt_outcome !== 'success'
@@ -292,24 +157,7 @@ export function ChatView({
     if (canonicalOutputVisible || failedOutput) streamBufferStore.release(bufferKey)
   }, [stepOutput, bufferKey, canonicalOutputVisible, failedOutput])
 
-  // A Call that cannot proceed without the reader belongs in the conversation, because the conversation
-  // is where they are looking. Policy-gated Capabilities -- `ask_user` among them, under any preset that
-  // does not grant it outright -- park a Call in WAITING until it is approved, and the Chat rendered a
-  // "Thinking..." spinner over the top of it. The prompt existed and was answerable, just three tabs
-  // away in Calls, so a Run that was waiting on one click looked indistinguishable from a hung model.
-  const waitingCallsQuery = useQuery({
-    queryKey: queryKeys.route(identity, 'CALL-01', {}, WAITING_CALL_QUERY),
-    queryFn: async ({ signal }) => client.request<Page<CallSummary>>({
-      route: requireRoute('CALL-01'),
-      query: WAITING_CALL_QUERY,
-      signal
-    }),
-    enabled: synced,
-    meta: { readRoute: '/api/v1/calls' }
-  })
   const callAction = useCallAction(client)
-  const waitingCalls = (waitingCallsQuery.data?.data.items ?? []).filter((call) => call.agent_id === agentId)
-  const messagesPending = messageIds.length > 0 && (messagesQuery.isPending || messagesQuery.isPlaceholderData)
 
   const replyCursor = useRef<{
     readonly identity: string
