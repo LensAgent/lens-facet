@@ -73,6 +73,7 @@ export const ROUTES = [
   route('CFG-04', 'GET', '/api/v1/config/files', 'config', 'Configuration files', 'Managed configuration files.'),
   route('CFG-05', 'GET', '/api/v1/config/files/:file_id', 'config', 'Configuration source', 'Complete configuration source for strongly trusted clients.'),
   route('CFG-06', 'PUT', '/api/v1/config/files/:file_id', 'config', 'Save configuration source', 'Save complete source with a version check.'),
+  route('CFG-07', 'POST', '/api/v1/config/mcp-servers/:server_id/refresh', 'config', 'Refresh MCP discovery', 'Reconnect or refresh the running MCP tool catalog.'),
   route('H-01', 'GET', '/health/live', 'runtime', 'Liveness', 'Process liveness and instance epoch.'),
   route('H-02', 'GET', '/health/ready', 'runtime', 'Readiness', 'Runtime revisions, digests, restart state and access contract.'),
   route('RT-01', 'GET', '/api/v1/snapshot', 'runtime', 'Snapshot', 'Committed runtime state used after the SSE subscription is ready.'),

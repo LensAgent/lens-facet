@@ -3,7 +3,7 @@ import type { ConfigDocument } from '@lens/contracts-types'
 import { Button, Input, NativeSelect, SegmentedControl, Textarea } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
-import { Plus, Trash2 } from 'lucide-react'
+import { Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { deriveServerId, tokenHeaders } from './mcp-server-form.js'
 import { EmptyState, LoadingState } from './presentation.js'
@@ -169,12 +169,9 @@ function StdioMcpServerCard({ client, document, server }: {
     mutationFn: () => removeEntry(client, document, ['mcpServers', server.id]),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: CONFIG_QUERY_KEY })
   })
-  const discovery = document.mcp_discovery?.[server.id]
   return <div className="settings-provider">
     <header><strong>{server.id}</strong></header>
-    <p className="settings-note">{discovery === undefined ? 'Startup discovery status unavailable or pending restart.'
-      : discovery.state === 'succeeded' ? `Startup discovery succeeded${discovery.tool_count === null ? '.' : `: ${discovery.tool_count} tools.`}`
-        : `Startup discovery failed${discovery.error_code === undefined ? '.' : `: ${discovery.error_code}.`}`}</p>
+    <McpDiscovery client={client} document={document} serverId={server.id} />
     <label><span>Command</span><Input value={command} onChange={event => setCommand(event.currentTarget.value)} /></label>
     <label><span>Arguments (one per line)</span><Textarea value={args} onChange={event => setArgs(event.currentTarget.value)} /></label>
     <ProtocolSelect value={protocol} onChange={setProtocol} />
@@ -231,17 +228,13 @@ function McpServerCard({
 
   const changed = endpoint !== server.endpoint || token.trim().length > 0
   const invalid = endpoint.trim().length === 0
-  const discovery = document.mcp_discovery?.[server.id]
 
   return (
     <div className="settings-provider">
       <header>
         <strong>{server.id}</strong>
       </header>
-      <p className="settings-note">{discovery === undefined ? 'Startup discovery status unavailable or pending restart.'
-        : discovery.state === 'succeeded'
-          ? `Startup discovery succeeded${discovery.tool_count === null ? '.' : `: ${discovery.tool_count} tools.`}`
-          : `Startup discovery failed${discovery.error_code === undefined ? '.' : `: ${discovery.error_code}.`}`}</p>
+      <McpDiscovery client={client} document={document} serverId={server.id} />
       <label>
         <span>Endpoint</span>
         <Input value={endpoint} placeholder="https://mcp.example.com/mcp" onChange={(event) => setEndpoint(event.target.value)} />
@@ -277,6 +270,23 @@ function McpServerCard({
       {applySuccessNote(apply)}
     </div>
   )
+}
+
+function McpDiscovery({ client, document, serverId }: { readonly client: LensApiClient; readonly document: ConfigDocument; readonly serverId: string }) {
+  const queryClient = useQueryClient()
+  const discovery = document.mcp_discovery?.[serverId]
+  const refresh = useMutation({
+    mutationFn: () => client.request({ route: requireRoute('CFG-07'), path: { server_id: serverId }, body: {} }),
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: CONFIG_QUERY_KEY })
+  })
+  return <>
+    <p className="settings-note">{discovery === undefined ? 'Discovery status unavailable or pending restart.'
+      : discovery.state === 'succeeded' ? `Latest discovery succeeded${discovery.tool_count === null ? '.' : `: ${discovery.tool_count} tools.`}`
+        : `Latest discovery failed${discovery.error_code === undefined ? '.' : `: ${discovery.error_code}.`} Previously discovered tools may remain available.`}</p>
+    <Button size="compact-sm" variant="default" leftSection={<RefreshCw size={14} />} loading={refresh.isPending}
+      disabled={discovery === undefined} onClick={() => refresh.mutate()}>Refresh discovery</Button>
+    {refresh.error !== null && <ErrorDetail error={normalizeError(refresh.error)} />}
+  </>
 }
 
 /** Names the settings this card keeps but does not show, so their presence is not a surprise. */
