@@ -68,6 +68,7 @@ import { TaskTree } from './TaskTree.js'
 import { CreateRemoteProject } from './CreateRemoteProject.js'
 import { ProjectModal } from './ProjectModal.js'
 import { useProjectList, useProjectWorkspaces } from './project-list.js'
+import { useProjectSwitch } from './use-project-switch.js'
 import { ErrorBoundary } from './ErrorBoundary.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { FacetThemeProvider } from './theme.js'
@@ -198,99 +199,17 @@ function AppContent({
 
   const navigate = (surface: Surface): void => navigation().go(surface)
 
-  /**
-   * Everything a Project switch implies outside the navigation store: point the client
-   * at the new scope, drop the previous scope's cache, persist the preference and
-   * resubscribe SSE. The store reports whether the Project actually changed, so this no
-   * longer has to re-derive it from a possibly stale closure — which is what the two
-   * previous near-duplicate switch functions disagreed about.
-   */
-  const applyProjectSwitch = (projectId: string): void => {
-    const previousScope = client.scopeKey
-    client.setProjectId(projectId)
-    void queryClient.cancelQueries({ queryKey: ['lens', previousScope] }).finally(() => {
-      queryClient.removeQueries({ queryKey: ['lens', previousScope] })
-    })
-    setPreferences({ activeProjectId: projectId })
-    sync.reconnect()
-  }
-
-  const activateProject = (projectId: string, resetNavigation: boolean): void => {
-    if (projectId === selectedProjectId && client.projectId === projectId) return
-    const changed = navigation().selectProject(projectId, { resetSurface: resetNavigation })
-    if (changed || client.projectId !== projectId) applyProjectSwitch(projectId)
-  }
-
-  const rememberWorkspace = (projectId: string, workspaceId: string): void => {
-    setPreferences({
-      activeWorkspaceByProject: { ...preferences.activeWorkspaceByProject, [projectId]: workspaceId }
-    })
-  }
-
-  const activateWorkspace = (workspaceId: string): void => {
-    if (activeProjectId === null) return
-    navigation().selectWorkspace(activeProjectId, workspaceId)
-    rememberWorkspace(activeProjectId, workspaceId)
-  }
-
-  const selectWorkspace = (projectId: string, workspaceId: string): void => {
-    if (navigation().selectWorkspace(projectId, workspaceId)) applyProjectSwitch(projectId)
-    rememberWorkspace(projectId, workspaceId)
-  }
-
-  const openProject = (workspaceToOpen: string | null = selectedWorkspaceId): void => {
-    if (workspaceToOpen !== null) activateWorkspace(workspaceToOpen)
-    navigation().setProjectModalOpen(true)
-  }
-
   const phase = useStore(connectionStore, (state) => state.phase)
 
   const [createProjectOpen, setCreateProjectOpen] = useState(false)
-
-  const openTask = (projectId: string, taskId: string, sessionId: string | null = null): void => {
-    if (navigation().openTask(projectId, taskId, sessionId)) applyProjectSwitch(projectId)
-  }
 
   useEffect(() => {
     sync.start()
     return () => sync.stop()
   }, [sync])
-
-  useEffect(() => {
-    if (projects.length === 0) return
-    // A scope the server does not know 404s every Project-scoped request, including the SSE
-    // subscription, so the connection retries forever and the workbench never renders. That
-    // happens whenever a stored or previously adopted Project no longer exists: a rebuilt
-    // database, a deleted Project, or an id read from a response field the server did not send.
-    // Recover by dropping the scope so the selection below can adopt a Project that does exist,
-    // rather than leaving the client wedged against a phantom.
-    if (client.projectId !== null && !projects.some((project) => project.project_id === client.projectId)) {
-      client.setProjectId(null)
-      sync.reconnect()
-      return
-    }
-    const desired = projects.find((project) => project.project_id === selectedProjectId)
-      ?? projects.find((project) => project.project_id === preferences.activeProjectId)
-      ?? projects[0]
-    if (desired === undefined) return
-    if (selectedProjectId !== desired.project_id || client.projectId !== desired.project_id) {
-      activateProject(desired.project_id, false)
-    }
-  }, [client, preferences.activeProjectId, projects, selectedProjectId, sync])
-
-  useEffect(() => {
-    if (activeProjectId === null || workspaces.length === 0) {
-      if (selectedWorkspaceId !== null) navigation().hydrate({ workspaceId: null })
-      return
-    }
-    if (selectedWorkspaceId !== null
-      && workspaces.some((workspace) => workspace.workspace_id === selectedWorkspaceId)) return
-    const preferred = preferences.activeWorkspaceByProject[activeProjectId]
-    const next = workspaces.find((workspace) => workspace.workspace_id === preferred)
-      ?? workspaces.find((workspace) => workspace.is_default)
-      ?? workspaces[0]
-    if (next !== undefined) activateWorkspace(next.workspace_id)
-  }, [activeProjectId, preferences.activeWorkspaceByProject, selectedWorkspaceId, workspaces])
+  const { activateProject, activateWorkspace, selectWorkspace, openProject, openTask } = useProjectSwitch({
+    client, queryClient, sync, projects, workspaces, selectedProjectId, activeProjectId, selectedWorkspaceId, preferences
+  })
 
   return (
     <AppShell
