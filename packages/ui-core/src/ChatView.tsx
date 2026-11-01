@@ -7,7 +7,8 @@ import {
   type CompactionResponse,
   type EnqueueMessageResponse,
   type MessageDocument,
-  type RunSummary
+  type RunSummary,
+  type SideQuestion
 } from '@lens/contracts-types'
 import { connectionStore } from '@lens/domain'
 import { ActionIcon, Badge, Button, Code, Loader, Menu, Textarea, Tooltip, UnstyledButton, VisuallyHidden } from '@mantine/core'
@@ -34,6 +35,7 @@ import { useTaskList } from './task-list.js'
 import { WebActivityView } from './WebActivity.js'
 import { useChatData } from './use-chat-data.js'
 import { useChatStream } from './use-chat-stream.js'
+import { SideQuestions } from './SideQuestions.js'
 
 export type CallActionRoute = 'CALL-04' | 'CALL-05' | 'CALL-06' | 'CALL-07'
 
@@ -116,7 +118,7 @@ export function ChatView({
   const synced = phase === 'synced'
   const identity = client.scopeKey
 
-  const { agentQuery, agentDetail, session, models, activeRun, recentRunsQuery, trackedRun, runIsActive, runDetailQuery,
+  const { agentQuery, agentDetail, session, models, sideQuestionsSupported, activeRun, recentRunsQuery, trackedRun, runIsActive, runDetailQuery,
     activeStepId, stepOutputQuery, stepOutput, contextQuery, messageItems, messageIds, messagesQuery, messageById,
     waitingCalls, messagesPending } = useChatData(client, agentId, identity, synced)
   const agentModel = agentDetail?.agent.model_reference ?? null
@@ -206,8 +208,13 @@ export function ChatView({
     setDraft(agentId, value)
   }
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID())
+  const [sideMode, setSideMode] = useState(false)
   const { enterBehavior } = usePreferences()
-  useEffect(() => setIdempotencyKey(crypto.randomUUID()), [text])
+  useEffect(() => setIdempotencyKey(crypto.randomUUID()), [text, sideMode])
+  const sidePrefix = /^\/btw(?:\s|$)/u.test(text)
+  const sendingSideQuestion = sideMode || sidePrefix
+  const sideUnavailable = sendingSideQuestion && !sideQuestionsSupported
+  const sideText = (sideMode ? text : text.replace(/^\/btw(?:\s+|$)/u, '')).trim()
 
   const taskListQuery = useTaskList(client)
 
@@ -243,8 +250,9 @@ export function ChatView({
   const topCommands = useMemo<readonly SlashTopCommandConfig[]>(() => [
     { id: 'agent', label: '/agent', description: 'Switch which Agent/Subagent you are talking to' },
     { id: 'task', label: '/task', description: 'Switch to a different task' },
-    { id: 'compact', label: '/compact', description: 'Summarize older messages to free up context', action: () => compact.mutate() }
-  ], [compact])
+    { id: 'compact', label: '/compact', description: 'Summarize older messages to free up context', action: () => compact.mutate() },
+    ...(sideQuestionsSupported ? [{ id: 'btw', label: '/btw', description: 'Ask a side question', action: () => setSideMode(true) }] : [])
+  ], [compact, sideQuestionsSupported])
 
   const categories = useMemo<readonly SlashCategoryConfig[]>(() => [
     {
@@ -269,9 +277,15 @@ export function ChatView({
   const slash = useSlashCommand({ message: text, setMessage: setText, topCommands, categories })
 
   const send = useMutation({
-    mutationFn: async (): Promise<EnqueueMessageResponse> => {
+    mutationFn: async (): Promise<EnqueueMessageResponse | SideQuestion> => {
       const trimmed = text.trim()
       if (trimmed.length === 0) throw new Error('The message is empty.')
+      if (sendingSideQuestion) {
+        if (sideUnavailable) throw new Error('Side questions are unavailable on this Core.')
+        if (sideText.length === 0) throw new Error('The side question is empty.')
+        const response = await client.request<SideQuestion>({ route: requireRoute('SIDE-02'), path: { agent_id: agentId }, body: { text: sideText }, idempotencyKey })
+        return response.data
+      }
       const response = await client.request<EnqueueMessageResponse>({
         route: requireRoute('AG-02'),
         path: { agent_id: agentId },
@@ -297,6 +311,7 @@ export function ChatView({
     },
     onSuccess: () => {
       setText('')
+      setSideMode(false)
       setIdempotencyKey(crypto.randomUUID())
       void queryClient.invalidateQueries()
     }
@@ -391,7 +406,7 @@ export function ChatView({
     contextQuery.error,
     messagesQuery.error
   )
-  const disabled = !synced || send.isPending || text.trim().length === 0 || slashMenuBlocksSubmit(slash.isOpen, slash.items.length)
+  const disabled = !synced || send.isPending || sideUnavailable || (sendingSideQuestion ? sideText.length === 0 : text.trim().length === 0) || slashMenuBlocksSubmit(slash.isOpen, slash.items.length)
   return (
     <div className="chat-view">
       <VisuallyHidden role="status" aria-live="polite" aria-atomic="true" aria-label="New assistant replies">
@@ -502,6 +517,7 @@ export function ChatView({
         {/* Last in the conversation, so it sits under whatever the Agent is currently saying rather than
             above the history. The todo is a single current-state row -- `todo` replaces it outright --
             so there is no earlier version to place chronologically; the only honest position is the end. */}
+        {showingLatest && <SideQuestions key={`${identity}:${agentId}`} agentId={agentId} client={client} enabled={synced && sideQuestionsSupported} />}
         {showingLatest && <AgentPlanPanel agentId={agentId} client={client} enabled={synced} running={runIsActive} />}
       </div>
 
@@ -516,6 +532,7 @@ export function ChatView({
           </div>
         )}
       {send.error !== null && <ErrorDetail error={normalizeError(send.error)} />}
+      {sideUnavailable && <p className="settings-note">Side questions are unavailable on this Core.</p>}
       {compact.error !== null && <ErrorDetail error={normalizeError(compact.error)} />}
       {runAction.error !== null && <ErrorDetail error={normalizeError(runAction.error)} />}
       {compact.isPending && <LoadingState>Compacting context…</LoadingState>}
@@ -539,7 +556,7 @@ export function ChatView({
           <Textarea
             className="composer__field"
             minRows={2}
-            placeholder={synced ? 'Message Lens' : 'Waiting for connection…'}
+            placeholder={synced ? (sideMode ? 'Ask a side question' : 'Message Lens') : 'Waiting for connection…'}
             value={text}
             disabled={!synced || send.isPending}
             onChange={(event) => setText(event.target.value)}
@@ -596,9 +613,10 @@ export function ChatView({
               </Menu.Dropdown>
             </Menu>
             <div className="composer__bar-end">
-              <Tooltip label="Send message">
+              {sideMode && <Button disabled={send.isPending} onClick={() => setSideMode(false)} size="compact-xs" variant="subtle">Side question <X size={13} /></Button>}
+              <Tooltip label={sendingSideQuestion ? 'Ask side question' : 'Send message'}>
                 <ActionIcon
-                  aria-label="Send message"
+                  aria-label={sendingSideQuestion ? 'Ask side question' : 'Send message'}
                   className="composer__send"
                   disabled={disabled}
                   loading={send.isPending}

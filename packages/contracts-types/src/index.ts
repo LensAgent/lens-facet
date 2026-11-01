@@ -4,9 +4,9 @@ export const CONTRACT_METADATA = Object.freeze({
   generated_at: '2026-08-25T11:26:00Z',
   contract_version: 'frontend-http-v1',
   // Includes Agent plan, pairing, access, managed configuration, task audit, revert preview and Project Skill routes added after source_commit.
-  explicit_route_count: 134,
+  explicit_route_count: 137,
   required_route_count: 1,
-  total_route_count: 135,
+  total_route_count: 138,
   error_code_count: 115
 })
 
@@ -61,6 +61,25 @@ export interface WorkspaceSummary extends WireRecord {
 
 export interface ShellCatalog extends WireRecord {
   readonly shells: readonly { readonly id: string; readonly kind: 'powershell' | 'windows-powershell' | 'bash' | 'sh'; readonly executable: string }[]
+  readonly truncated: boolean
+}
+
+export interface SideQuestion extends WireRecord {
+  readonly agent_id: string
+  readonly session_id: string
+  readonly run_id: string
+  readonly source_context_revision: number
+  readonly source_turn_group_id: string | null
+  readonly question: string
+  readonly answer: string | null
+  readonly state: 'READY' | 'RUNNING' | 'WAITING' | 'TERMINAL'
+  readonly outcome: 'success' | 'failed' | 'cancelled' | 'interrupted' | null
+  readonly error_code: string | null
+  readonly created_at: string
+}
+
+export interface SideQuestionList extends WireRecord {
+  readonly items: readonly SideQuestion[]
   readonly truncated: boolean
 }
 
@@ -577,6 +596,7 @@ export interface ConfigOptions extends WireRecord {
   readonly user_prompts_supported?: boolean
   readonly idle_compaction_supported?: boolean
   readonly shell_discovery_supported?: boolean
+  readonly side_questions_supported?: boolean
   readonly models: readonly ConfigOptionModel[]
   readonly model_profiles: readonly ConfigOptionModelProfile[]
   readonly roles: readonly ConfigOptionRole[]
