@@ -1,6 +1,6 @@
 import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
 import type { ConfigDocument } from '@lens/contracts-types'
-import { Button, Input, Textarea } from '@mantine/core'
+import { Button, Input, SegmentedControl, Textarea } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { Plus, Trash2 } from 'lucide-react'
@@ -16,7 +16,7 @@ const SERVER_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/
 interface ParsedMcpHeader {
   readonly name: string
   readonly envName: string
-  /** A literal credential held by the Server. Its value is never sent here, only the placeholder. */
+  /** A literal credential held in the Core configuration. */
   readonly secret?: boolean
 }
 
@@ -26,7 +26,10 @@ interface ParsedMcpServer {
   /** The header holding a literal credential, when one is configured. */
   readonly secretHeaderName: string | null
   readonly id: string
+  readonly transport: 'http' | 'stdio'
   readonly endpoint: string
+  readonly command: string
+  readonly args: string
   readonly timeoutMs: string
   readonly outputLimitBytes: string
   readonly headers: readonly ParsedMcpHeader[]
@@ -129,7 +132,9 @@ export function SettingsIntegrations({
         <h3 className="settings-subheading">MCP Servers</h3>
         {mcpServers.length === 0 && <EmptyState>No MCP servers are configured.</EmptyState>}
         {mcpServers.map((server) => (
-          <McpServerCard key={server.id} client={client} document={document} server={server} />
+          server.transport === 'stdio'
+            ? <StdioMcpServerCard key={server.id} client={client} document={document} server={server} />
+            : <McpServerCard key={server.id} client={client} document={document} server={server} />
         ))}
       </>}
 
@@ -143,6 +148,42 @@ export function SettingsIntegrations({
       </>}
     </div>
   )
+}
+
+function StdioMcpServerCard({ client, document, server }: {
+  readonly client: LensApiClient; readonly document: ConfigDocument; readonly server: ParsedMcpServer
+}) {
+  const queryClient = useQueryClient()
+  const [command, setCommand] = useState(server.command)
+  const [args, setArgs] = useState(server.args)
+  useEffect(() => { setCommand(server.command); setArgs(server.args) }, [server.command, server.args])
+  const apply = useMutation({
+    mutationFn: () => writeConfigValue(client, document, ['mcpServers', server.id], {
+      ...server.raw, transport: 'stdio', command: command.trim(), args: args === server.args ? server.raw.args ?? [] : argumentLines(args)
+    }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: CONFIG_QUERY_KEY })
+  })
+  const remove = useMutation({
+    mutationFn: () => removeEntry(client, document, ['mcpServers', server.id]),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: CONFIG_QUERY_KEY })
+  })
+  const discovery = document.mcp_discovery?.[server.id]
+  return <div className="settings-provider">
+    <header><strong>{server.id}</strong></header>
+    <p className="settings-note">{discovery === undefined ? 'Startup discovery status unavailable or pending restart.'
+      : discovery.state === 'succeeded' ? `Startup discovery succeeded${discovery.tool_count === null ? '.' : `: ${discovery.tool_count} tools.`}`
+        : `Startup discovery failed${discovery.error_code === undefined ? '.' : `: ${discovery.error_code}.`}`}</p>
+    <label><span>Command</span><Input value={command} onChange={event => setCommand(event.currentTarget.value)} /></label>
+    <label><span>Arguments (one per line)</span><Textarea value={args} onChange={event => setArgs(event.currentTarget.value)} /></label>
+    <p className="settings-note">Runs on the Core host. Environment settings remain in the configuration file.</p>
+    <div className="action-row">
+      <Button type="button" disabled={command.trim().length === 0 || apply.isPending || command === server.command && args === server.args} onClick={() => apply.mutate()}>Apply</Button>
+      <Button type="button" variant="default" disabled={remove.isPending} onClick={() => remove.mutate()}><Trash2 size={14} /> Remove server</Button>
+    </div>
+    {apply.error !== null && <ErrorDetail error={normalizeError(apply.error)} />}
+    {remove.error !== null && <ErrorDetail error={normalizeError(remove.error)} />}
+    {applySuccessNote(apply)}
+  </div>
 }
 
 function McpServerCard({
@@ -213,8 +254,8 @@ function McpServerCard({
         />
         <small>
           {holdsToken
-            ? `Held by the server as ${server.secretHeaderName}. Type a new one to replace it; leave blank to keep it.`
-            : 'Held by the server and never returned to this page.'}
+            ? `Stored in the Core configuration as ${server.secretHeaderName}. Type a new one to replace it; leave blank to keep it.`
+            : 'Stored in the Core configuration.'}
         </small>
       </label>
       {/* Anything set outside these two fields is preserved rather than shown, so editing an
@@ -260,12 +301,18 @@ function AddMcpServerForm({
   const [id, setId] = useState('')
   const [endpoint, setEndpoint] = useState('')
   const [token, setToken] = useState('')
+  const [transport, setTransport] = useState<'http' | 'stdio'>('http')
+  const [command, setCommand] = useState('')
+  const [args, setArgs] = useState('')
   // Left blank the id follows the endpoint, so the common case needs an endpoint and a token only.
-  const effectiveId = id.trim().length > 0 ? id.trim() : deriveServerId(endpoint, existingIds)
+  const effectiveId = id.trim().length > 0 ? id.trim() : transport === 'http' ? deriveServerId(endpoint, existingIds) : ''
 
   const create = useMutation({
     mutationFn: async (): Promise<ConfigDocument> => {
       validateServerId(effectiveId, existingIds)
+      if (transport === 'stdio') return writeConfigValue(client, document, ['mcpServers', effectiveId], {
+        transport: 'stdio', command: command.trim(), args: argumentLines(args)
+      })
       return writeMcpServer(client, document, effectiveId, {
         endpoint: endpoint.trim(),
         timeoutMs: '',
@@ -278,6 +325,8 @@ function AddMcpServerForm({
       setId('')
       setEndpoint('')
       setToken('')
+      setCommand('')
+      setArgs('')
       void queryClient.invalidateQueries({ queryKey: CONFIG_QUERY_KEY })
     }
   })
@@ -285,8 +334,10 @@ function AddMcpServerForm({
   return (
     <div className="settings-provider settings-provider--new">
       <header><strong>Add MCP server</strong></header>
+      <SegmentedControl aria-label="MCP transport" value={transport} onChange={value => setTransport(value as 'http' | 'stdio')}
+        data={[{ value: 'http', label: 'HTTP' }, { value: 'stdio', label: 'Local process' }]} />
       <label>
-        <span>Server ID <small>(optional)</small></span>
+        <span>Server ID {transport === 'http' && <small>(optional)</small>}</span>
         <Input
           onChange={(event) => setId(event.target.value)}
           placeholder={endpoint.trim().length > 0 && deriveServerId(endpoint, existingIds).length > 0
@@ -295,6 +346,7 @@ function AddMcpServerForm({
           value={id}
         />
       </label>
+      {transport === 'http' ? <>
       <label>
         <span>Endpoint</span>
         <Input value={endpoint} placeholder="https://mcp.example.com/mcp" onChange={(event) => setEndpoint(event.target.value)} />
@@ -308,13 +360,18 @@ function AddMcpServerForm({
           type="password"
           value={token}
         />
-        <small>Held by the server and shown as •••• afterwards. It is never returned to this page.</small>
+        <small>Stored in the Core configuration.</small>
       </label>
+      </> : <>
+        <label><span>Command</span><Input value={command} onChange={event => setCommand(event.currentTarget.value)} /></label>
+        <label><span>Arguments (one per line)</span><Textarea value={args} onChange={event => setArgs(event.currentTarget.value)} /></label>
+        <p className="settings-note">Runs on the Core host.</p>
+      </>}
       <div className="action-row">
         <Button
           type="button"
           variant="filled"
-          disabled={effectiveId.length === 0 || endpoint.trim().length === 0 || create.isPending}
+          disabled={effectiveId.length === 0 || (transport === 'http' ? endpoint.trim().length === 0 : command.trim().length === 0) || create.isPending}
           onClick={() => create.mutate()}
         >
           <Plus size={14} /> {create.isPending ? 'Adding…' : 'Add server'}
@@ -489,7 +546,7 @@ async function writeMcpServer(
     readonly timeoutMs: string
     readonly outputLimitBytes: string
     readonly headers: readonly ParsedMcpHeader[]
-    /** A newly typed credential. Stored by the Server; never read back into this page. */
+    /** A newly typed credential stored in the Core configuration. */
     readonly token?: string
     /** The header the token belongs to, when the server already authenticates through another name. */
     readonly tokenHeaderName?: string
@@ -509,11 +566,11 @@ async function writeMcpServer(
   else if (fields.outputLimitBytes.trim().length > 0) delete value.outputLimitBytes
   const validHeaders = fields.headers.filter((header) => header.name.trim().length > 0
     && (header.secret === true || header.envName.trim().length > 0))
+  const originalHeaders = typeof fields.base?.headers === 'object' && fields.base.headers !== null
+    ? fields.base.headers as Readonly<Record<string, unknown>> : {}
   const headers: Record<string, unknown> = Object.fromEntries(validHeaders.map((header) => [
     header.name.trim(),
-    // Writing the placeholder back asks the Server to keep the stored secret; it resolves it
-    // against the file it rendered, so the token is preserved without ever being sent here.
-    header.secret === true ? '[redacted]' : { env: header.envName.trim() }
+    header.secret === true ? originalHeaders[header.name] : { env: header.envName.trim() }
   ]))
   // A freshly typed token replaces whatever held that header before.
   Object.assign(headers, tokenHeaders(fields.token ?? '', fields.tokenHeaderName ?? 'Authorization'))
@@ -613,20 +670,25 @@ function parseMcpServers(content: string): readonly ParsedMcpServer[] {
   return Object.entries(servers as Record<string, unknown>).map(([id, value]) => {
     const record = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>
     const endpoint = typeof record.endpoint === 'string' ? record.endpoint : ''
+    const transport = record.transport === 'stdio' ? 'stdio' : 'http'
+    const command = typeof record.command === 'string' ? record.command : ''
+    const args = Array.isArray(record.args) ? record.args.filter((entry): entry is string => typeof entry === 'string').join('\n') : ''
     const timeoutMs = typeof record.timeoutMs === 'number' ? String(record.timeoutMs) : ''
     const outputLimitBytes = typeof record.outputLimitBytes === 'number' ? String(record.outputLimitBytes) : ''
     const headersRecord = (typeof record.headers === 'object' && record.headers !== null ? record.headers : {}) as Record<string, unknown>
     const headers = Object.entries(headersRecord).map(([name, secret]) => {
       const secretRecord = (typeof secret === 'object' && secret !== null ? secret : {}) as Record<string, unknown>
       const envName = typeof secretRecord.env === 'string' ? secretRecord.env : ''
-      // A literal is only ever seen as the redaction placeholder; keep it as a secret to preserve.
+      // Preserve literal values from the strong-trust configuration document without displaying them.
       const isSecret = typeof secret === 'string'
       return { name, envName, secret: isSecret }
     })
     const secretHeaderName = headers.find((header) => header.secret === true)?.name ?? null
-    return { raw: record, secretHeaderName, id, endpoint, timeoutMs, outputLimitBytes, headers }
+    return { raw: record, secretHeaderName, id, transport, endpoint, command, args, timeoutMs, outputLimitBytes, headers }
   })
 }
+
+function argumentLines(value: string): string[] { return value.split(/\r?\n/u).filter(line => line.length > 0) }
 
 function parseLspServers(content: string): readonly ParsedLspServer[] {
   const errors: ParseError[] = []
