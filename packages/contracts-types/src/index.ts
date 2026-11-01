@@ -4,9 +4,9 @@ export const CONTRACT_METADATA = Object.freeze({
   generated_at: '2026-08-25T11:26:00Z',
   contract_version: 'frontend-http-v1',
   // Includes Agent plan, pairing, access, managed configuration, task audit, revert preview and Project Skill routes added after source_commit.
-  explicit_route_count: 142,
+  explicit_route_count: 144,
   required_route_count: 1,
-  total_route_count: 143,
+  total_route_count: 145,
   error_code_count: 115
 })
 
@@ -87,6 +87,17 @@ export interface ProviderModelCatalog extends WireRecord {
   readonly configured_adapter: string
   readonly source: 'provider_api'
   readonly model_ids: readonly string[]
+  readonly fetched_at: Rfc3339Utc | null
+  readonly content_digest: Digest | null
+  readonly revision: Revision | null
+  readonly configuration_changed: boolean
+}
+
+export interface CommunityModelCatalog extends WireRecord {
+  readonly provider_id: string
+  readonly source: 'models.dev'
+  readonly source_provider_id: string | null
+  readonly models: readonly { readonly model_id: string; readonly context_window_tokens: number; readonly source_updated_at: string | null }[]
   readonly fetched_at: Rfc3339Utc | null
   readonly content_digest: Digest | null
   readonly revision: Revision | null
@@ -629,6 +640,7 @@ export interface ConfigOptions extends WireRecord {
   readonly catalog_revision: string
   readonly user_prompts_supported?: boolean
   readonly provider_model_catalog_supported?: boolean
+  readonly community_model_catalog_supported?: boolean
   readonly initial_prompt_defaults_supported?: boolean
   readonly initial_prompt_default_version?: number | null
   readonly idle_compaction_supported?: boolean

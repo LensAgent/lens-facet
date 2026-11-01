@@ -37,12 +37,18 @@ const initialContent = `{
 }`
 
 const runtimeOptions = { models: [{ model_reference: 'fixture/fixture-model', context_window_tokens: 64000, allowed_reasoning_efforts: ['none'], automatic_compaction_threshold_tokens: 48000, compaction_threshold_source: 'provider' }], model_profiles: [] }
+const communityCatalog = {
+  provider_id: 'fixture', source: 'models.dev', source_provider_id: 'fixture-source',
+  models: [{ model_id: 'fixture-model', context_window_tokens: 256000, source_updated_at: null }],
+  fetched_at: '2026-10-31T00:00:00.000Z', content_digest: 'a'.repeat(64), revision: '1', configuration_changed: false
+}
 
-function draw({ content = initialContent, pendingRestart = [] as string[], readOptions = async (): Promise<unknown> => runtimeOptions, writeError = undefined as LensApiError | undefined } = {}) {
+function draw({ content = initialContent, pendingRestart = [] as string[], readOptions = async (): Promise<unknown> => runtimeOptions, writeError = undefined as LensApiError | undefined, community = false } = {}) {
   let currentContent = content
   const document = (): ConfigDocument => ({ content: currentContent, content_omitted: false, file_digest: 'revision-one', active_config_digest: 'active-one', file_size_bytes: String(currentContent.length), file_valid: true, validation_errors: [], applied_hot: ['providers'], pending_restart: pendingRestart })
   const request = vi.fn(async (input: RequestInput) => {
     if (input.route.id === 'CORE-15') return { data: await readOptions() }
+    if (input.route.id === 'CAT-03' && community) return { data: communityCatalog }
     if (input.route.id === 'CFG-03') {
       if (writeError !== undefined) throw writeError
       currentContent = (input.body as { content: string }).content
@@ -86,6 +92,28 @@ it.each([1, 400000, Number.MAX_SAFE_INTEGER])('saves positive safe-integer conte
   await waitFor(() => expect(fixture.writes()).toHaveLength(1))
   expect(fixture.saved().expected_file_digest).toBe('revision-one')
   expect(parse(fixture.saved().content).providers.fixture.models['fixture-model'].contextWindowTokens).toBe(value)
+})
+
+it.each([false, true])('requires confirmation and retains manual precedence after selecting catalog metadata (manual=%s)', async manual => {
+  const fixture = draw({ community: true, readOptions: async () => ({ ...runtimeOptions, community_model_catalog_supported: true }) })
+  const input = await screen.findByRole('spinbutton', { name: 'Context length' }) as HTMLInputElement
+  const useValue = await screen.findByRole('button', { name: 'Use catalog value' })
+  expect(input.value).toBe('128000')
+  expect(fixture.writes()).toHaveLength(0)
+  fireEvent.click(useValue)
+  expect(input.value).toBe('256000')
+  expect(fixture.writes()).toHaveLength(0)
+  if (manual) fireEvent.change(input, { target: { value: '192000' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save model' }))
+  await waitFor(() => expect(fixture.writes()).toHaveLength(1))
+  expect(fixture.saved().expected_file_digest).toBe('revision-one')
+  const savedModel = parse(fixture.saved().content).providers.fixture.models['fixture-model']
+  expect(savedModel.contextWindowTokens).toBe(manual ? 192000 : 256000)
+  expect(savedModel.catalogMetadata).toEqual(manual ? undefined : {
+    source: 'models.dev', sourceProviderId: 'fixture-source', modelId: 'fixture-model',
+    fetchedAt: communityCatalog.fetched_at, contentDigest: communityCatalog.content_digest,
+    sourceUpdatedAt: null, contextWindowTokens: 256000
+  })
 })
 
 it('preserves JSONC comments, legacy PTC and unknown fields when editing a model', async () => {

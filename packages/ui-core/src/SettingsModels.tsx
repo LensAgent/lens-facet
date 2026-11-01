@@ -1,5 +1,5 @@
 import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
-import type { ConfigDocument, ConfigOptions } from '@lens/contracts-types'
+import type { CommunityModelCatalog, ConfigDocument, ConfigOptions } from '@lens/contracts-types'
 import { Badge, Button, Input, NativeSelect, TextInput } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
@@ -12,6 +12,7 @@ import { ErrorDetail } from './RouteRunner.js'
 import { ConfigApplyStatus, ConfigWarnings, ModelBudgetFacts } from './config-diagnostics.js'
 import { WebSearchFacts } from './SettingsWeb.js'
 import { ProviderModelDiscovery } from './ProviderModelDiscovery.js'
+import { CommunityModelDiscovery, useCommunityModelCatalog } from './CommunityModelDiscovery.js'
 
 const CONFIG_QUERY_KEY = ['lens-settings', 'config']
 const CONFIG_OPTIONS_QUERY_KEY = ['lens-settings', 'config-options']
@@ -40,6 +41,16 @@ interface ParsedProvider {
    */
   readonly storesKey: boolean
   readonly models: readonly ParsedModel[]
+}
+
+interface CatalogProvenance {
+  readonly source: 'models.dev'
+  readonly sourceProviderId: string
+  readonly modelId: string
+  readonly fetchedAt: string
+  readonly contentDigest: string
+  readonly sourceUpdatedAt: string | null
+  readonly contextWindowTokens: number
 }
 
 export function SettingsModels({ client }: { readonly client: LensApiClient }) {
@@ -263,6 +274,9 @@ function ModelCatalog({ client, document, provider, options }: { readonly client
   const [candidateModelId, setCandidateModelId] = useState('')
   const [refreshing, setRefreshing] = useState(false)
   const queryClient = useQueryClient()
+  const communityEnabled = options?.community_model_catalog_supported === true
+  const communityQuery = useCommunityModelCatalog(client, provider.providerId, communityEnabled)
+  const community = communityEnabled ? communityQuery.data?.data : undefined
   const refresh = async (): Promise<void> => {
     setRefreshing(true)
     await queryClient.invalidateQueries({ queryKey: CONFIG_QUERY_KEY })
@@ -278,19 +292,22 @@ function ModelCatalog({ client, document, provider, options }: { readonly client
       {options?.provider_model_catalog_supported === true && ['@ai-sdk/openai', '@ai-sdk/openai-compatible'].includes(provider.adapter) &&
         <ProviderModelDiscovery key={provider.providerId} client={client} providerId={provider.providerId}
           configuredIds={provider.models.map(model => model.modelId)} onSelect={id => { setCandidateModelId(id); setAdding(true) }} />}
+      {communityEnabled && <CommunityModelDiscovery client={client} providerId={provider.providerId} catalog={communityQuery}
+        configuredIds={provider.models.map(model => model.modelId)} onSelect={id => { setCandidateModelId(id); setAdding(true) }} />}
       {adding && <ModelEditor key={`${provider.providerId}:${candidateModelId}`} client={client} document={document} provider={provider} options={options}
-        initialModelId={candidateModelId} onSaved={() => { setAdding(false); setCandidateModelId('') }} />}
-      {provider.models.length === 0 && !adding ? <EmptyState>No models are configured for this provider.</EmptyState> : provider.models.map((model) => <ModelEditor key={model.modelId} client={client} document={document} provider={provider} model={model} options={options} onSaved={() => undefined} />)}
+        community={community} initialModelId={candidateModelId} onSaved={() => { setAdding(false); setCandidateModelId('') }} />}
+      {provider.models.length === 0 && !adding ? <EmptyState>No models are configured for this provider.</EmptyState> : provider.models.map((model) => <ModelEditor key={model.modelId} client={client} document={document} provider={provider} model={model} options={options} community={community} onSaved={() => undefined} />)}
     </div>
   )
 }
 
-function ModelEditor({ client, document, provider, model, options, onSaved, initialModelId = '' }: { readonly client: LensApiClient; readonly document: ConfigDocument; readonly provider: ParsedProvider; readonly model?: ParsedModel; readonly options: ConfigOptions | undefined; readonly onSaved: () => void; readonly initialModelId?: string }) {
+function ModelEditor({ client, document, provider, model, options, community, onSaved, initialModelId = '' }: { readonly client: LensApiClient; readonly document: ConfigDocument; readonly provider: ParsedProvider; readonly model?: ParsedModel; readonly options: ConfigOptions | undefined; readonly community: CommunityModelCatalog | undefined; readonly onSaved: () => void; readonly initialModelId?: string }) {
   const queryClient = useQueryClient()
   const isNew = model === undefined
   const [modelId, setModelId] = useState(model?.modelId ?? initialModelId)
   const [contextWindowTokens, setContextWindowTokens] = useState(model?.contextWindowTokens === null || model === undefined ? '' : String(model.contextWindowTokens))
   const [contextTouched, setContextTouched] = useState(false)
+  const [selectedCatalog, setSelectedCatalog] = useState<CatalogProvenance | null>(null)
   const [harnessProfile, setHarnessProfile] = useState(model?.harnessProfile ?? '')
   const [usageReliable, setUsageReliable] = useState(booleanChoice(model?.usageReliable))
   const [cacheSupported, setCacheSupported] = useState(booleanChoice(model?.cacheSupported))
@@ -300,6 +317,7 @@ function ModelEditor({ client, document, provider, model, options, onSaved, init
     setModelId(model?.modelId ?? initialModelId)
     setContextWindowTokens(model?.contextWindowTokens === null || model === undefined ? '' : String(model.contextWindowTokens))
     setContextTouched(false)
+    setSelectedCatalog(null)
     setHarnessProfile(model?.harnessProfile ?? '')
     setUsageReliable(booleanChoice(model?.usageReliable))
     setCacheSupported(booleanChoice(model?.cacheSupported))
@@ -310,6 +328,13 @@ function ModelEditor({ client, document, provider, model, options, onSaved, init
   const reference = `${provider.providerId}/${modelId.trim()}`
   const modelOption = options?.models?.find((entry) => entry.model_reference === reference)
   const profileOptions = options?.model_profiles ?? []
+  const match = community?.models.find(item => item.model_id === modelId.trim())
+  const suggestion: CatalogProvenance | null = match === undefined || community?.source_provider_id == null
+    || community.fetched_at === null || community.content_digest === null ? null : {
+      source: 'models.dev', sourceProviderId: community.source_provider_id, modelId: match.model_id, fetchedAt: community.fetched_at,
+      contentDigest: community.content_digest, sourceUpdatedAt: match.source_updated_at, contextWindowTokens: match.context_window_tokens
+    }
+  const recorded = isRecord(model?.raw.catalogMetadata) ? model.raw.catalogMetadata : null
   const contextError = contextWindowTokens.trim().length === 0 ? 'Context length is required.'
     : positiveNumber(contextWindowTokens) === null ? 'Context length must be a positive safe integer.' : null
 
@@ -322,6 +347,7 @@ function ModelEditor({ client, document, provider, model, options, onSaved, init
       if (isNew && provider.models.some((entry) => entry.modelId === id)) throw inputError(`Model "${id}" already exists.`)
       const value: Record<string, unknown> = { ...(model?.raw ?? {}) }
       value.contextWindowTokens = context
+      if (selectedCatalog !== null && selectedCatalog.modelId === id && selectedCatalog.contextWindowTokens === context) value.catalogMetadata = selectedCatalog
       if (harnessProfile.trim().length === 0) delete value.harnessProfile
       else value.harnessProfile = harnessProfile.trim()
       setOptionalBoolean(value, 'usageReliable', usageReliable)
@@ -348,14 +374,17 @@ function ModelEditor({ client, document, provider, model, options, onSaved, init
     <article className={isNew ? 'settings-provider settings-provider--new settings-model-editor' : 'settings-provider settings-model-editor'}>
       <header><div><span className="settings-kicker">{isNew ? 'New model' : 'Model'}</span><strong>{isNew ? 'Add model' : model?.modelId}</strong></div><code>{reference}</code></header>
       <div className="settings-form-grid settings-form-grid--model">
-        <label><span>Model name</span><Input disabled={!isNew} value={modelId} placeholder="gpt-4o" onChange={(event) => setModelId(event.target.value)} /></label>
-        <TextInput label="Context length" aria-label="Context length" type="number" required min={1} max={Number.MAX_SAFE_INTEGER} step={1} value={contextWindowTokens} placeholder="400000" error={contextTouched ? contextError : null} errorProps={{ role: 'alert' }} onBlur={() => setContextTouched(true)} onChange={(event) => setContextWindowTokens(event.target.value)} />
+        <label><span>Model name</span><Input disabled={!isNew} value={modelId} placeholder="gpt-4o" onChange={(event) => { setModelId(event.target.value); setSelectedCatalog(null) }} /></label>
+        <TextInput label="Context length" aria-label="Context length" type="number" required min={1} max={Number.MAX_SAFE_INTEGER} step={1} value={contextWindowTokens} placeholder="400000" error={contextTouched ? contextError : null} errorProps={{ role: 'alert' }} onBlur={() => setContextTouched(true)} onChange={(event) => { setContextWindowTokens(event.target.value); setSelectedCatalog(null) }} />
         <label><span>Model reasoning efforts</span><Input value={reasoningEfforts} placeholder={effortsText(provider.raw.reasoningEfforts) || 'e.g. none, low, medium, high'} onChange={(event) => setReasoningEfforts(event.target.value)} /><small>Comma-separated upstream values. Leave blank to inherit Provider reasoningEfforts; at least one level must be configured.</small></label>
         <label><span>Harness profile</span><NativeSelect value={harnessProfile} onChange={(event) => setHarnessProfile(event.target.value)}><option value="">generic</option>{profileOptions.map((entry) => <option key={`${entry.id}:${entry.version}`} value={entry.id}>{entry.id} v{entry.version}</option>)}</NativeSelect></label>
         <label><span>Usage reporting</span><NativeSelect value={usageReliable} onChange={(event) => setUsageReliable(event.target.value as BooleanChoice)}><option value="default">Provider default</option><option value="true">Reliable</option><option value="false">Estimated</option></NativeSelect></label>
         <label><span>Prompt cache</span><NativeSelect value={cacheSupported} onChange={(event) => setCacheSupported(event.target.value as BooleanChoice)}><option value="default">Provider default</option><option value="true">Supported</option><option value="false">Unsupported</option></NativeSelect></label>
         <label><span>Native web search</span><NativeSelect aria-label={`Native web search for ${reference}`} value={nativeWebSearch} onChange={event => setNativeWebSearch(event.target.value as BooleanChoice)}><option value="default">Not declared</option><option value="true" disabled={provider.adapter === '@ai-sdk/openai-compatible'}>Supported by this endpoint and model</option><option value="false">Unsupported</option></NativeSelect><small>Enable only after verifying provider-native search support. This does not configure an independent search service.</small></label>
       </div>
+      {recorded !== null && <p className="settings-note">Last catalog suggestion: {String(recorded.source)} / {String(recorded.sourceProviderId)} / {String(recorded.contextWindowTokens)} tokens. {model?.contextWindowTokens === recorded.contextWindowTokens ? 'Configured value matches.' : 'Configured value is a manual override.'}</p>}
+      {suggestion !== null && <div className="action-row"><span>Community suggestion: {contextWindowTokens || 'unknown'} → {suggestion.contextWindowTokens.toLocaleString()} tokens ({suggestion.sourceProviderId}, {suggestion.fetchedAt})</span>
+        <Button type="button" size="compact-sm" variant="default" onClick={() => { setContextWindowTokens(String(suggestion.contextWindowTokens)); setSelectedCatalog(suggestion) }}>Use catalog value</Button></div>}
       {Object.hasOwn(model?.raw ?? {}, 'programmaticToolCallingSupported') && <p className="settings-note">Legacy programmaticToolCallingSupported is preserved in the configuration file. It does not control local programmatic tool calling.</p>}
       <div className="settings-model-facts">
         <div><span>Runtime context length</span><strong>{modelOption?.context_window_tokens == null ? 'Not provided by Core' : `${modelOption.context_window_tokens.toLocaleString()} tokens`}</strong><small>Effective model configuration reported by Core.</small></div>
