@@ -64,7 +64,7 @@ it('previews selected Calls separately for each Workspace', async () => {
   ])
 })
 
-it.each(['content_changed', 'missing_record', 'no_history', 'outside_workspace'])('shows %s and does not allow a forced revert', async conflict => {
+it.each(['content_changed', 'missing_record', 'no_history', 'outside_workspace', 'path_changed'])('shows %s and does not allow a forced revert', async conflict => {
   const f = setup({ conflict })
   select('Alpha'); await preview('Alpha')
   expect(within(group('Alpha')).getByText(new RegExp(conflict))).not.toBeNull()
