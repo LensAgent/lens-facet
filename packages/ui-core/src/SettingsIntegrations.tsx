@@ -1,6 +1,6 @@
 import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
 import type { ConfigDocument } from '@lens/contracts-types'
-import { Button, Input, SegmentedControl, Textarea } from '@mantine/core'
+import { Button, Input, NativeSelect, SegmentedControl, Textarea } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { Plus, Trash2 } from 'lucide-react'
@@ -30,6 +30,7 @@ interface ParsedMcpServer {
   readonly endpoint: string
   readonly command: string
   readonly args: string
+  readonly protocol: 'auto' | 'legacy' | '2026-07-28'
   readonly timeoutMs: string
   readonly outputLimitBytes: string
   readonly headers: readonly ParsedMcpHeader[]
@@ -156,10 +157,11 @@ function StdioMcpServerCard({ client, document, server }: {
   const queryClient = useQueryClient()
   const [command, setCommand] = useState(server.command)
   const [args, setArgs] = useState(server.args)
-  useEffect(() => { setCommand(server.command); setArgs(server.args) }, [server.command, server.args])
+  const [protocol, setProtocol] = useState(server.protocol)
+  useEffect(() => { setCommand(server.command); setArgs(server.args); setProtocol(server.protocol) }, [server.command, server.args, server.protocol])
   const apply = useMutation({
     mutationFn: () => writeConfigValue(client, document, ['mcpServers', server.id], {
-      ...server.raw, transport: 'stdio', command: command.trim(), args: args === server.args ? server.raw.args ?? [] : argumentLines(args)
+      ...server.raw, transport: 'stdio', protocol, command: command.trim(), args: args === server.args ? server.raw.args ?? [] : argumentLines(args)
     }),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: CONFIG_QUERY_KEY })
   })
@@ -175,9 +177,10 @@ function StdioMcpServerCard({ client, document, server }: {
         : `Startup discovery failed${discovery.error_code === undefined ? '.' : `: ${discovery.error_code}.`}`}</p>
     <label><span>Command</span><Input value={command} onChange={event => setCommand(event.currentTarget.value)} /></label>
     <label><span>Arguments (one per line)</span><Textarea value={args} onChange={event => setArgs(event.currentTarget.value)} /></label>
+    <ProtocolSelect value={protocol} onChange={setProtocol} />
     <p className="settings-note">Runs on the Core host. Environment settings remain in the configuration file.</p>
     <div className="action-row">
-      <Button type="button" disabled={command.trim().length === 0 || apply.isPending || command === server.command && args === server.args} onClick={() => apply.mutate()}>Apply</Button>
+      <Button type="button" disabled={command.trim().length === 0 || apply.isPending || command === server.command && args === server.args && protocol === server.protocol} onClick={() => apply.mutate()}>Apply</Button>
       <Button type="button" variant="default" disabled={remove.isPending} onClick={() => remove.mutate()}><Trash2 size={14} /> Remove server</Button>
     </div>
     {apply.error !== null && <ErrorDetail error={normalizeError(apply.error)} />}
@@ -304,6 +307,7 @@ function AddMcpServerForm({
   const [transport, setTransport] = useState<'http' | 'stdio'>('http')
   const [command, setCommand] = useState('')
   const [args, setArgs] = useState('')
+  const [protocol, setProtocol] = useState<'auto' | 'legacy' | '2026-07-28'>('auto')
   // Left blank the id follows the endpoint, so the common case needs an endpoint and a token only.
   const effectiveId = id.trim().length > 0 ? id.trim() : transport === 'http' ? deriveServerId(endpoint, existingIds) : ''
 
@@ -311,7 +315,7 @@ function AddMcpServerForm({
     mutationFn: async (): Promise<ConfigDocument> => {
       validateServerId(effectiveId, existingIds)
       if (transport === 'stdio') return writeConfigValue(client, document, ['mcpServers', effectiveId], {
-        transport: 'stdio', command: command.trim(), args: argumentLines(args)
+        transport: 'stdio', protocol, command: command.trim(), args: argumentLines(args)
       })
       return writeMcpServer(client, document, effectiveId, {
         endpoint: endpoint.trim(),
@@ -365,6 +369,7 @@ function AddMcpServerForm({
       </> : <>
         <label><span>Command</span><Input value={command} onChange={event => setCommand(event.currentTarget.value)} /></label>
         <label><span>Arguments (one per line)</span><Textarea value={args} onChange={event => setArgs(event.currentTarget.value)} /></label>
+        <ProtocolSelect value={protocol} onChange={setProtocol} />
         <p className="settings-note">Runs on the Core host.</p>
       </>}
       <div className="action-row">
@@ -673,6 +678,7 @@ function parseMcpServers(content: string): readonly ParsedMcpServer[] {
     const transport = record.transport === 'stdio' ? 'stdio' : 'http'
     const command = typeof record.command === 'string' ? record.command : ''
     const args = Array.isArray(record.args) ? record.args.filter((entry): entry is string => typeof entry === 'string').join('\n') : ''
+    const protocol = record.protocol === 'legacy' || record.protocol === '2026-07-28' ? record.protocol : 'auto'
     const timeoutMs = typeof record.timeoutMs === 'number' ? String(record.timeoutMs) : ''
     const outputLimitBytes = typeof record.outputLimitBytes === 'number' ? String(record.outputLimitBytes) : ''
     const headersRecord = (typeof record.headers === 'object' && record.headers !== null ? record.headers : {}) as Record<string, unknown>
@@ -684,11 +690,17 @@ function parseMcpServers(content: string): readonly ParsedMcpServer[] {
       return { name, envName, secret: isSecret }
     })
     const secretHeaderName = headers.find((header) => header.secret === true)?.name ?? null
-    return { raw: record, secretHeaderName, id, transport, endpoint, command, args, timeoutMs, outputLimitBytes, headers }
+    return { raw: record, secretHeaderName, id, transport, endpoint, command, args, protocol, timeoutMs, outputLimitBytes, headers }
   })
 }
 
 function argumentLines(value: string): string[] { return value.split(/\r?\n/u).filter(line => line.length > 0) }
+
+function ProtocolSelect({ value, onChange }: { readonly value: 'auto' | 'legacy' | '2026-07-28'; readonly onChange: (value: 'auto' | 'legacy' | '2026-07-28') => void }) {
+  return <NativeSelect label="Protocol" value={value} onChange={event => onChange(event.currentTarget.value as 'auto' | 'legacy' | '2026-07-28')}
+    data={[{ value: 'auto', label: 'Automatic (starts a probe process)' }, { value: 'legacy', label: 'Legacy initialization' },
+      { value: '2026-07-28', label: '2026-07-28' }]} />
+}
 
 function parseLspServers(content: string): readonly ParsedLspServer[] {
   const errors: ParseError[] = []
