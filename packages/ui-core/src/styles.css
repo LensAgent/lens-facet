@@ -12,6 +12,23 @@ body {
   min-height: 100dvh;
 }
 
+.session-main--image {
+  position: relative;
+  isolation: isolate;
+}
+
+.session-main--image::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background-image: var(--facet-background-image);
+  background-position: center;
+  background-size: cover;
+  content: '';
+  opacity: var(--facet-background-opacity);
+  pointer-events: none;
+}
+
 .sidebar {
   z-index: 30;
   display: flex;

@@ -73,6 +73,7 @@ import { ErrorBoundary } from './ErrorBoundary.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { FacetThemeProvider } from './theme.js'
 import { message, useMessages, type MessageKey, type Messages } from './messages.js'
+import { useBackground } from './background.js'
 
 type NavItem = { readonly icon: typeof Activity; readonly id: Surface; readonly label: MessageKey }
 type NavGroup = { readonly id: string; readonly label: MessageKey; readonly items: readonly NavItem[] }
@@ -171,6 +172,14 @@ function AppContent({
   const queryClient = useQueryClient()
   const preferences = usePreferences()
   const t = useMessages()
+  const background = useBackground()
+  const [backgroundUrl, setBackgroundUrl] = useState<string | null>(null)
+  useEffect(() => {
+    if (background.image === null) { setBackgroundUrl(null); return }
+    const url = URL.createObjectURL(background.image)
+    setBackgroundUrl(url)
+    return () => URL.revokeObjectURL(url)
+  }, [background.image])
   useEffect(() => { document.documentElement.lang = preferences.language === 'zh-CN' ? 'zh-CN' : 'en' }, [preferences.language])
   const sidebarResize = useResizableSize({ direction: 'horizontal', initialSize: 288, minSize: 240, maxSize: 384, storageKey: 'app-sidebar' })
   const view = useNavigation((state) => state.surface)
@@ -358,7 +367,11 @@ function AppContent({
         <ResizeHandle className="sidebar__resize-handle" direction="horizontal" label={t.resizeNavigation} {...sidebarResize} />
       </AppShell.Navbar>
 
-      <AppShell.Main className="session-main">
+      <AppShell.Main className={backgroundUrl === null ? 'session-main' : 'session-main session-main--image'}
+        style={backgroundUrl === null ? undefined : {
+          '--facet-background-image': `url("${backgroundUrl}")`,
+          '--facet-background-opacity': String((Number.isFinite(preferences.backgroundOpacity) ? Math.min(10, Math.max(0, preferences.backgroundOpacity)) : 5) / 100)
+        } as CSSProperties}>
         <ConnectionBanner sync={sync} />
         {/* No `key` here on purpose. It used to be a composite of project/view/task/session,
             which remounted the whole main pane on every navigation and discarded scroll

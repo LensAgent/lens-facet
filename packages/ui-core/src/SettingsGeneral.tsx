@@ -1,5 +1,7 @@
-import { NativeSelect, SegmentedControl } from '@mantine/core'
-import { Monitor, Moon, Sun } from 'lucide-react'
+import { Button, FileButton, NativeSelect, SegmentedControl, Slider } from '@mantine/core'
+import { ImagePlus, Monitor, Moon, RotateCcw, Sun } from 'lucide-react'
+import { useRef } from 'react'
+import { chooseBackground, clearBackground, useBackground } from './background.js'
 import { useMessages } from './messages.js'
 import {
   setPreferences,
@@ -23,6 +25,13 @@ const LANGUAGE_OPTIONS: ReadonlyArray<{ readonly value: string; readonly label: 
 export function SettingsGeneral() {
   const preferences = usePreferences()
   const t = useMessages()
+  const background = useBackground()
+  const resetFile = useRef<() => void>(null)
+  const opacity = Number.isFinite(preferences.backgroundOpacity) ? Math.min(10, Math.max(0, preferences.backgroundOpacity)) : 5
+  const backgroundError = background.error === null ? null : {
+    invalid: t.backgroundInvalid, size: t.backgroundSize, dimensions: t.backgroundDimensions,
+    unsupported: t.backgroundUnsupported, storage: t.backgroundStorage
+  }[background.error]
 
   return (
     <div className="settings-section">
@@ -36,6 +45,25 @@ export function SettingsGeneral() {
           value={preferences.language}
           onChange={(event) => setPreferences({ language: event.target.value })}
         />
+      </div>
+
+      <div className="settings-row">
+        <div className="settings-row__label"><strong>{t.background}</strong></div>
+        <div>
+          <div className="action-row">
+            <FileButton accept="image/png" disabled={background.busy} resetRef={resetFile} onChange={file => {
+              if (file !== null) void chooseBackground(file)
+              resetFile.current?.()
+            }}>
+              {props => <Button {...props} type="button" leftSection={<ImagePlus size={15} />} disabled={background.busy}>{t.choosePng}</Button>}
+            </FileButton>
+            <Button type="button" variant="subtle" leftSection={<RotateCcw size={15} />}
+              disabled={background.busy || background.image === null} onClick={() => void clearBackground()}>{t.clearBackground}</Button>
+          </div>
+          <Slider aria-label={t.backgroundOpacity} min={0} max={10} step={1} value={opacity} disabled={background.image === null}
+            label={value => `${value}%`} onChange={value => setPreferences({ backgroundOpacity: value })} />
+          {backgroundError !== null && <p role="alert">{backgroundError}</p>}
+        </div>
       </div>
 
       <div className="settings-row">

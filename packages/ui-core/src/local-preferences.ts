@@ -7,6 +7,7 @@ export interface LocalPreferences {
   readonly appearance: Appearance
   readonly enterBehavior: EnterBehavior
   readonly language: string
+  readonly backgroundOpacity: number
   readonly activeProjectId: string | null
   readonly activeWorkspaceByProject: Readonly<Record<string, string>>
   readonly workspaceBrowsePaths: Readonly<Record<string, string>>
@@ -52,6 +53,7 @@ const DEFAULT_PREFERENCES: LocalPreferences = {
   appearance: 'system',
   enterBehavior: 'send',
   language: 'en',
+  backgroundOpacity: 5,
   activeProjectId: null,
   activeWorkspaceByProject: {},
   workspaceBrowsePaths: {},

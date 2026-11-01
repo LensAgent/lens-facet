@@ -23,7 +23,11 @@ const english = {
   waitingConnection: 'Waiting for connection…', chooseProjectToStart: 'Create or choose a project to start', promptPlaceholder: 'What should Lens do?',
   insertCommand: 'Insert a command', initialInstructions: 'Initial instructions', preview: 'Preview', noInitialInstructions: 'No initial instructions.',
   useDefault: 'Use default', policyPreset: 'Policy preset', noPolicyPreset: 'No policy preset', noPolicyPresets: 'No policy presets available',
-  model: 'Model', projectDefaultModel: 'Project default model', projectDefault: 'Project default', reasoningEffort: 'Reasoning effort', startTask: 'Start task'
+  model: 'Model', projectDefaultModel: 'Project default model', projectDefault: 'Project default', reasoningEffort: 'Reasoning effort', startTask: 'Start task',
+  background: 'Background image', choosePng: 'Choose PNG', clearBackground: 'Remove image', backgroundOpacity: 'Image opacity',
+  backgroundInvalid: 'The selected file is not a valid PNG image.', backgroundSize: 'The PNG file must be at most 8 MiB.',
+  backgroundDimensions: 'The image must be at most 4096 pixels per side and 8 megapixels.',
+  backgroundUnsupported: 'This browser cannot process background images.', backgroundStorage: 'The browser could not read or save the background image.'
 } as const
 
 type MessageKey = keyof typeof english
@@ -52,7 +56,11 @@ const chinese: Messages = {
   waitingConnection: '正在等待连接…', chooseProjectToStart: '创建或选择项目以开始', promptPlaceholder: '让 Lens 做什么？',
   insertCommand: '插入命令', initialInstructions: '初始化指令', preview: '预览', noInitialInstructions: '无初始化指令。',
   useDefault: '恢复默认', policyPreset: '策略预设', noPolicyPreset: '无策略预设', noPolicyPresets: '没有可用的策略预设',
-  model: '模型', projectDefaultModel: '项目默认模型', projectDefault: '项目默认', reasoningEffort: '推理强度', startTask: '开始任务'
+  model: '模型', projectDefaultModel: '项目默认模型', projectDefault: '项目默认', reasoningEffort: '推理强度', startTask: '开始任务',
+  background: '背景图片', choosePng: '选择 PNG', clearBackground: '移除图片', backgroundOpacity: '图片不透明度',
+  backgroundInvalid: '所选文件不是有效的 PNG 图片。', backgroundSize: 'PNG 文件不能超过 8 MiB。',
+  backgroundDimensions: '图片每边不能超过 4096 像素，总像素不能超过 800 万。',
+  backgroundUnsupported: '当前浏览器无法处理背景图片。', backgroundStorage: '浏览器无法读取或保存背景图片。'
 }
 
 export type { MessageKey, Messages }
