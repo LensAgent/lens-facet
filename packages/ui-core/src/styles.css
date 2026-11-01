@@ -1213,6 +1213,29 @@ pre {
   margin: 0;
 }
 
+.file-revert__diff {
+  width: min(100%, 70rem);
+  min-width: 0;
+}
+
+.file-revert__diff h5 {
+  margin: var(--space-xs) 0;
+  overflow-wrap: anywhere;
+}
+
+.file-revert__diff pre {
+  max-height: 24rem;
+  overflow: auto;
+  padding: var(--space-sm);
+  background: var(--color-surface-inset);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.file-revert__added { background: var(--color-accent-soft); }
+.file-revert__removed { background: var(--color-danger-soft); }
+.file-revert__excerpts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--space-sm); }
+
 .composer--chat {
   width: 100%;
   margin-top: var(--space-sm);

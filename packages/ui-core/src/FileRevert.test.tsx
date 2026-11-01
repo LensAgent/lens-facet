@@ -14,19 +14,25 @@ const call = (id: string, workspace: string) => ({ call_id: id, workspace_id: wo
 const calls = [call('call-one', 'workspace-one'), call('call-two', 'workspace-two')]
 const workspaces = [{ workspace_id: 'workspace-one', name: 'Alpha' }, { workspace_id: 'workspace-two', name: 'Beta' }] as WorkspaceSummary[]
 
-function setup(options: { readonly conflict?: string; readonly failPreview?: boolean; readonly denyExecute?: boolean; readonly lostResponse?: boolean; readonly status?: string } = {}) {
+function setup(options: { readonly conflict?: string; readonly failPreview?: boolean; readonly denyExecute?: boolean; readonly lostResponse?: boolean; readonly status?: string;
+  readonly filePreview?: 'unsupported' | 'binary' | 'truncated' | 'mismatch' | 'absent' | 'no-newline' } = {}) {
   const query = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   queries.push(query)
   let attempts = 0
   const request = vi.fn(async (input: RequestInput) => {
     if (input.route.id === 'CALL-08') {
       if (options.failPreview) throw new LensApiError({ code: 'PERMISSION_DENIED', message: 'Read permission revoked.' })
-      const ids = (input.body as { call_ids: string[] }).call_ids
+      const { call_ids: ids, preview_path: path } = input.body as { call_ids: string[]; preview_path?: string }
       const result = ids[0] === 'revert-created'
+      const file = { path: options.filePreview === 'mismatch' ? 'other.txt' : path, current_hash: 'current-hash',
+        target_hash: options.filePreview === 'absent' ? '' : 'target-hash', current_text: options.filePreview === 'binary' ? '' : 'current line\n',
+        target_text: options.filePreview === 'binary' || options.filePreview === 'absent' ? '' : 'restored line\n',
+        current_exists: true, target_exists: options.filePreview !== 'absent', binary: options.filePreview === 'binary', truncated: options.filePreview === 'truncated',
+        ...(options.filePreview === 'no-newline' ? { current_text: 'current line', target_text: 'restored line' } : {}) }
       return { data: { revertable: !options.conflict, calls: ids.map(id => ({ call_id: id, found: true,
         status: result ? options.status ?? 'COMMITTED' : 'COMMITTED', paths: ['sample.txt'] })),
       conflicts: options.conflict && !result ? [{ call_id: ids[0], path: 'sample.txt', reason: options.conflict }] : [],
-      files: [{ path: 'sample.txt', action: 'restored' }] } }
+      files: [{ path: 'sample.txt', action: 'restored' }], ...(path === undefined || options.filePreview === 'unsupported' ? {} : { preview: file }) } }
     }
     if (input.route.id === 'CALL-02') {
       attempts += 1
@@ -62,6 +68,37 @@ it('previews selected Calls separately for each Workspace', async () => {
   expect(f.request.mock.calls.filter(([input]) => input.route.id === 'CALL-08').map(([input]) => input.body)).toEqual([
     { call_ids: ['call-one'] }, { call_ids: ['call-two'] }
   ])
+})
+
+it('loads only the selected file and renders current-to-restored changes', async () => {
+  const f = setup()
+  select('Alpha'); await preview('Alpha')
+  fireEvent.click(within(group('Alpha')).getByRole('button', { name: 'View changes: sample.txt' }))
+  const diff = await screen.findByLabelText('File differences')
+  expect(diff.querySelector('.file-revert__removed')?.textContent).toBe('current line\n')
+  expect(diff.querySelector('.file-revert__added')?.textContent).toBe('restored line\n')
+  expect(f.request.mock.calls.filter(([input]) => input.route.id === 'CALL-08').at(-1)?.[0].body)
+    .toEqual({ call_ids: ['call-one'], preview_path: 'sample.txt' })
+})
+
+it('separates changed lines when a file has no trailing newline', async () => {
+  setup({ filePreview: 'no-newline' })
+  select('Alpha'); await preview('Alpha')
+  fireEvent.click(within(group('Alpha')).getByRole('button', { name: 'View changes: sample.txt' }))
+  expect((await screen.findByLabelText('File differences')).textContent).toBe('current line\nrestored line')
+})
+
+it.each([
+  ['unsupported', 'File preview is unavailable on this Executor.'],
+  ['binary', 'Binary content cannot be displayed.'],
+  ['truncated', 'Text preview is truncated; the full file is not shown.'],
+  ['absent', /Restored: absent/],
+  ['mismatch', 'The file-content preview is invalid.']
+] as const)('distinguishes %s file previews', async (filePreview, message) => {
+  setup({ filePreview })
+  select('Alpha'); await preview('Alpha')
+  fireEvent.click(within(group('Alpha')).getByRole('button', { name: 'View changes: sample.txt' }))
+  expect(await screen.findByText(message)).not.toBeNull()
 })
 
 it.each(['content_changed', 'missing_record', 'no_history', 'outside_workspace', 'path_changed'])('shows %s and does not allow a forced revert', async conflict => {

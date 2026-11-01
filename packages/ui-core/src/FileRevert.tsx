@@ -3,8 +3,9 @@ import type { CallDetail, CallSummary, WorkspaceSummary } from '@lens/contracts-
 import { queryKeys } from '@lens/domain'
 import { Button, Checkbox, Modal } from '@mantine/core'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { RotateCcw } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { diffLines } from 'diff'
+import { Eye, RotateCcw } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { compactId, normalizeError } from './OperationsPrimitives.js'
 import { ErrorDetail } from './RouteRunner.js'
 
@@ -13,6 +14,19 @@ interface HistoryPreview {
   readonly calls: readonly { readonly call_id: string; readonly found: boolean; readonly status: string; readonly paths: readonly string[] }[]
   readonly conflicts: readonly { readonly call_id: string; readonly path: string; readonly reason: string }[]
   readonly files: readonly { readonly path: string; readonly action: 'restored' | 'deleted' }[]
+  readonly preview?: FilePreview | null
+}
+
+interface FilePreview {
+  readonly path: string
+  readonly current_hash: string
+  readonly target_hash: string
+  readonly current_text: string
+  readonly target_text: string
+  readonly current_exists: boolean
+  readonly target_exists: boolean
+  readonly binary: boolean
+  readonly truncated: boolean
 }
 
 export function FileRevert({ client, calls, workspaces }: {
@@ -65,9 +79,11 @@ function RevertGroup({ client, workspaceId, name, callIds, setWorkspaceBusy }: {
 }) {
   const [confirmation, setConfirmation] = useState(false)
   const [created, setCreated] = useState<CallSummary | null>(null)
+  const [selectedPath, setSelectedPath] = useState<string | null>(null)
   const requestKey = useRef(crypto.randomUUID())
   const submitting = useRef(false)
   const preview = useMutation({ mutationFn: async () => readHistory(client, callIds) })
+  const filePreview = useMutation({ mutationFn: async (path: string) => readHistory(client, callIds, path) })
   const execute = useMutation({
     mutationFn: async () => {
       const response = await client.request<unknown>({ route: route('CALL-02'), idempotencyKey: requestKey.current,
@@ -108,12 +124,24 @@ function RevertGroup({ client, workspaceId, name, callIds, setWorkspaceBusy }: {
   return <div className="file-revert__group">
     <h4>{name} · {callIds.length} Call{callIds.length === 1 ? '' : 's'}</h4>
     {created === null && <Button size="compact-sm" variant="default" loading={preview.isPending}
-      onClick={() => preview.mutate()}>Preview</Button>}
+      onClick={() => { setSelectedPath(null); filePreview.reset(); preview.mutate() }}>Preview</Button>}
     {preview.error !== null && <ErrorDetail error={normalizeError(preview.error)} />}
     {preview.data !== undefined && created === null && <>
       <p>{preview.data.revertable ? 'Currently revertible' : 'Cannot revert with the current file state'}</p>
       {preview.data.calls.map(call => <p key={call.call_id}>{compactId(call.call_id)} · {call.found ? call.status || 'Status unknown' : 'History missing'}</p>)}
-      {preview.data.files.length > 0 && <ul>{preview.data.files.map(file => <li key={file.path}>{file.path} · {file.action}</li>)}</ul>}
+      {preview.data.files.length > 0 && <ul>{preview.data.files.map(file => <li key={file.path}>
+        <span>{file.path} · {file.action}</span>{' '}
+        <Button size="compact-xs" variant="subtle" leftSection={<Eye size={14} />} aria-label={`View changes: ${file.path}`}
+          onClick={() => { setSelectedPath(file.path); filePreview.mutate(file.path) }}>View changes</Button>
+      </li>)}</ul>}
+      {selectedPath !== null && <div className="file-revert__diff">
+        <h5>{selectedPath}</h5>
+        {filePreview.isPending && <p role="status">Loading file preview...</p>}
+        {filePreview.error !== null && <ErrorDetail error={normalizeError(filePreview.error)} />}
+        {filePreview.isSuccess && (filePreview.data.preview == null
+          ? <p>File preview is unavailable on this Executor.</p>
+          : <FileHistoryDiff preview={filePreview.data.preview} />)}
+      </div>}
       {preview.data.conflicts.length > 0 && <ul>{preview.data.conflicts.map((conflict, index) => <li key={`${conflict.call_id}:${conflict.path}:${index}`}>
         {conflict.path || compactId(conflict.call_id)} · {conflict.reason}
       </li>)}</ul>}
@@ -147,8 +175,27 @@ function RevertGroup({ client, workspaceId, name, callIds, setWorkspaceBusy }: {
   </div>
 }
 
-async function readHistory(client: LensApiClient, callIds: readonly string[]): Promise<HistoryPreview> {
-  const value = (await client.request<unknown>({ route: route('CALL-08'), body: { call_ids: callIds } })).data
+function FileHistoryDiff({ preview }: { readonly preview: FilePreview }) {
+  const changes = useMemo(() => preview.binary ? undefined : diffLines(preview.current_text, preview.target_text, { timeout: 100, maxEditLength: 2000 }), [preview])
+  return <>
+    <p>Current: {preview.current_exists ? preview.current_hash : 'absent'} | Restored: {preview.target_exists ? preview.target_hash : 'absent'}</p>
+    {preview.binary ? <p>Binary content cannot be displayed.</p> : <>
+      {preview.truncated && <p>Text preview is truncated; the full file is not shown.</p>}
+      {changes === undefined ? <><p>The difference is too large to calculate. Text excerpts follow.</p>
+        <div className="file-revert__excerpts"><div><h5>Current</h5><pre>{preview.current_text}</pre></div>
+          <div><h5>Restored</h5><pre>{preview.target_text}</pre></div></div></>
+        : changes.length === 0 ? <p>No text differences.</p>
+          : <><p><span className="file-revert__removed">Current, removed</span> | <span className="file-revert__added">Restored, added</span></p>
+            <pre aria-label="File differences">{changes.map((change, index) => <span key={index}
+              className={change.added ? 'file-revert__added' : change.removed ? 'file-revert__removed' : undefined}>
+              {change.value}{index < changes.length - 1 && !change.value.endsWith('\n') ? '\n' : ''}</span>)}</pre></>}
+    </>}
+  </>
+}
+
+async function readHistory(client: LensApiClient, callIds: readonly string[], previewPath?: string): Promise<HistoryPreview> {
+  const value = (await client.request<unknown>({ route: route('CALL-08'), body: { call_ids: callIds,
+    ...(previewPath === undefined ? {} : { preview_path: previewPath }) } })).data
   if (!isRecord(value) || typeof value.revertable !== 'boolean' || !Array.isArray(value.calls)
     || !Array.isArray(value.conflicts) || !Array.isArray(value.files)
     || value.calls.length !== new Set(callIds).size
@@ -161,6 +208,15 @@ async function readHistory(client: LensApiClient, callIds: readonly string[]): P
   }
   if (new Set(value.calls.map(call => (call as { call_id: string }).call_id)).size !== new Set(callIds).size) {
     throw new LensApiError({ code: 'CLIENT_RESPONSE_INVALID', message: 'The file-history preview contains duplicate Calls.' })
+  }
+  if (value.preview != null && (!isRecord(value.preview) || typeof value.preview.path !== 'string' || value.preview.path !== previewPath
+    || typeof value.preview.current_hash !== 'string' || typeof value.preview.target_hash !== 'string'
+    || typeof value.preview.current_text !== 'string' || typeof value.preview.target_text !== 'string'
+    || typeof value.preview.binary !== 'boolean' || typeof value.preview.truncated !== 'boolean'
+    || typeof value.preview.current_exists !== 'boolean' || typeof value.preview.target_exists !== 'boolean'
+    || new TextEncoder().encode(value.preview.current_text).length + new TextEncoder().encode(value.preview.target_text).length > 256 * 1024
+    || (value.preview.binary && (value.preview.current_text !== '' || value.preview.target_text !== '')))) {
+    throw new LensApiError({ code: 'CLIENT_RESPONSE_INVALID', message: 'The file-content preview is invalid.' })
   }
   return value as unknown as HistoryPreview
 }
