@@ -345,6 +345,8 @@ export interface ContextItemSummary extends WireRecord {
   readonly kind: 'message' | 'result' | 'artifact' | 'compaction'
   readonly source_id: Id
   readonly turn_group_id: Id
+  readonly turn_group_state?: 'OPEN' | 'COMPLETE' | 'ABORTED'
+  readonly turn_group_locked?: boolean
   readonly visible: boolean
   readonly created_at: Rfc3339Utc
   readonly revision: Revision

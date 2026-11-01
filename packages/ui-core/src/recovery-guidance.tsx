@@ -5,7 +5,7 @@ import { Button } from '@mantine/core'
 /** Recovery guidance for errors whose next action is known from the current contracts. */
 export function RecoveryGuidance({ code }: { readonly code: string | null | undefined }) {
   if (code === null || code === undefined) return null
-  if (code === 'REVISION_CONFLICT' || code === 'CONFIG_CONFLICT') {
+  if (code === 'REVISION_CONFLICT' || code === 'CONFIG_CONFLICT' || code === 'FORK_SOURCE_CHANGED') {
     return <p>Refresh the source object, review the new revision, and confirm before resubmitting.</p>
   }
   if (['MODEL_NOT_FOUND', 'MODEL_REFERENCE_INVALID', 'MODEL_CREDENTIAL_MISSING', 'MODEL_EFFORT_UNSUPPORTED'].includes(code)) {

@@ -33,6 +33,7 @@ import { Disclosure, EmptyState, LoadingState } from './presentation.js'
 import { Markdown } from './Markdown.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { MessageExecutionDetails, messageSourceStep } from './MessageExecutionDetails.js'
+import { MessageFork } from './MessageFork.js'
 import { RecoveryGuidance } from './recovery-guidance.js'
 import { slashMenuBlocksSubmit, useSlashCommand, type SlashCategoryConfig, type SlashTopCommandConfig } from './slash-command.js'
 import { SlashMenu } from './SlashMenu.js'
@@ -614,6 +615,7 @@ export function ChatView({
                 : <p className="chat-message__text">{body.length > 0 ? body : '…'}</p>}
               <WebActivityView activity={message?.web} />
               {message?.role === 'assistant' && <MessageExecutionDetails client={client} stepId={messageSourceStep(message)} />}
+              {message !== undefined && agentDetail !== null && <MessageFork client={client} agent={agentDetail.agent} item={item} />}
             </div>
           )
         })}

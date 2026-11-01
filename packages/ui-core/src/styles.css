@@ -1178,6 +1178,21 @@ pre {
   gap: var(--space-xs);
 }
 
+.message-fork__form {
+  display: grid;
+  gap: var(--space-md);
+}
+
+.message-fork__form p {
+  margin: 0;
+}
+
+.message-fork__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-xs);
+}
+
 .composer--chat {
   width: 100%;
   margin-top: var(--space-sm);
