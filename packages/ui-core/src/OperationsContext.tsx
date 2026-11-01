@@ -7,6 +7,7 @@ import { useState } from 'react'
 import { Disclosure, EmptyState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { ResizableSplit } from './ResizableSplit.js'
+import { message, useMessages } from './messages.js'
 import {
   QueryCard,
   SelectionList,
@@ -29,6 +30,7 @@ export function OperationsContext({
   readonly client: LensApiClient
   readonly defaultAgentId?: string
 }) {
+  const t = useMessages()
   const queryClient = useQueryClient()
   const [agentId, setAgentId] = useState(defaultAgentId)
   const [visibilityIds, setVisibilityIds] = useState('')
@@ -36,7 +38,7 @@ export function OperationsContext({
   const [orderedIds, setOrderedIds] = useState('')
   const [projectionStages, setProjectionStages] = useState<readonly string[]>([])
   const [forkGroupId, setForkGroupId] = useState('')
-  const [forkName, setForkName] = useState('Forked Agent')
+  const [forkName, setForkName] = useState(t.defaultForkName)
   const [forkModel, setForkModel] = useState('')
   const [forkEffort, setForkEffort] = useState('')
   const [targetGroupId, setTargetGroupId] = useState('')
@@ -106,58 +108,60 @@ export function OperationsContext({
   const staleEdit = edit !== null && edit.revision !== overrideRevision
   const supportsCreateCas = optionsQuery.data?.data.context_override_cas_supported === true
   const busy = action.isPending || contextRevision === null
+  const stageLabels = { tool_result_budget: t.stageToolBudget, snip: t.stageSnip, microcompact: t.stageMicrocompact, context_collapse: t.stageCollapse }
+  const kindLabels = { agent: t.targetAgent, message: t.targetMessage, result: t.targetResult }
   return (
     <ResizableSplit className="operations-panel operations-panel--split" initialSize={336} maxSize={544} minSize={288} storageKey="operations-context">
       <section className="operation-card operation-card--wide">
         <header>
-          <div><h3>Context controls</h3><p>Inspect canonical Context and apply revision-controlled changes.</p></div>
+          <div><h3>{t.contextControls}</h3><p>{t.contextControlsDescription}</p></div>
         </header>
         <form className="operation-toolbar" onSubmit={(event) => event.preventDefault()}>
-          <label><span>Agent ID</span>
+          <label><span>{t.agentId}</span>
             <Input onChange={(event) => { setAgentId(event.target.value); setTargetKey(''); setSelectedOverrideId(null); setEditOverride(null) }} placeholder="agent:…" value={agentId} />
           </label>
         </form>
-        {!trimmedAgent && <EmptyState>Enter an Agent ID.</EmptyState>}
+        {!trimmedAgent && <EmptyState>{t.enterAgentId}</EmptyState>}
         {agentQuery.error !== null && trimmedAgent.length > 0 && <ErrorDetail error={normalizeError(agentQuery.error)} />}
         {contextRevision === null && trimmedAgent.length > 0 && !agentQuery.isPending && (
-          <EmptyState>Context revision is unavailable until the Agent loads.</EmptyState>
+          <EmptyState>{t.agentRevisionUnavailable}</EmptyState>
         )}
 
-        <h4 className="selection-heading">TurnGroups</h4>
+        <h4 className="selection-heading">{t.turnGroups}</h4>
         <SelectionList
-          emptyLabel={trimmedAgent ? 'No TurnGroups loaded.' : 'Enter an Agent first.'}
+          emptyLabel={trimmedAgent ? t.noTurnGroups : t.enterAgentFirst}
           getId={(item) => fieldText(item.turn_group_id)}
-          getTitle={(item) => `#${fieldText(item.ordinal)} ${fieldText(item.kind)}${fieldText(item.locked) === 'true' ? ' · locked' : ''}`}
+          getTitle={(item) => `#${fieldText(item.ordinal)} ${fieldText(item.kind)}${fieldText(item.locked) === 'true' ? ` · ${t.locked}` : ''}`}
           items={turnGroupsQuery.data?.data.items ?? []}
           onSelect={(id) => {
             setForkGroupId(id)
             setTargetGroupId(id)
           }}
           selectedId={targetGroupId}
-          title="TurnGroups"
+          title={t.turnGroups}
         />
 
-        <h4 className="selection-heading">Overrides</h4>
+        <h4 className="selection-heading">{t.overrides}</h4>
         <SelectionList
-          emptyLabel="No ContextOverrides on this page."
+          emptyLabel={t.noOverrides}
           getId={(item) => fieldText(item.id)}
           getTitle={(item) => `${fieldText(item.target_kind)} · ${compactId(fieldText(item.target_id))}`}
           items={overrides}
           onSelect={setSelectedOverrideId}
           selectedId={activeOverrideId}
-          title="ContextOverrides"
+          title={t.contextOverrides}
         />
       </section>
 
       <div className="operation-stack">
         <section className="operation-card operation-card--wide">
-          <header><div><h3><ShieldCheck size={15} /> Projection actions</h3><p>CAS revision: <code>{contextRevision ?? '—'}</code></p></div></header>
+          <header><div><h3><ShieldCheck size={15} /> {t.projectionActions}</h3><p>{t.casRevision}: <code>{contextRevision ?? '—'}</code></p></div></header>
           <div className="action-row">
             <Button variant="filled" disabled={busy} onClick={() => action.mutate({ routeId: 'CTX-12', body: { expected_context_revision: contextRevision } })}>
-              Preview projection
+              {t.previewProjection}
             </Button>
             <Button color="red" variant="light" disabled={busy} onClick={() => action.mutate({ routeId: 'CTX-11', body: { expected_context_revision: contextRevision } })}>
-              <RotateCcw size={14} /> Reset all decisions
+              <RotateCcw size={14} /> {t.resetAllDecisions}
             </Button>
           </div>
           <div className="check-grid">
@@ -166,7 +170,7 @@ export function OperationsContext({
                 className="check-row"
                 key={stage}
                   checked={projectionStages.includes(stage)}
-                  label={stage}
+                  label={stageLabels[stage]}
                   onChange={(event) => setProjectionStages(event.target.checked
                     ? [...projectionStages, stage]
                     : projectionStages.filter((item) => item !== stage))}
@@ -179,40 +183,40 @@ export function OperationsContext({
             onClick={() => action.mutate({ routeId: 'CTX-11', body: { expected_context_revision: contextRevision, stages: projectionStages } })}
             type="button"
           >
-            Reset selected stages
+            {t.resetSelectedStages}
           </Button>
         </section>
 
         <section className="operation-card operation-card--wide">
-          <header><div><h3><EyeOff size={15} /> Visibility and order</h3><p>Provide complete TurnGroup sets where required.</p></div></header>
+          <header><div><h3><EyeOff size={15} /> {t.visibilityAndOrder}</h3><p>{t.visibilityDescription}</p></div></header>
           <form className="inline-form" onSubmit={(event) => event.preventDefault()}>
-            <label><span>TurnGroup IDs for visibility</span>
+            <label><span>{t.visibilityGroupIds}</span>
               <Textarea onChange={(event) => setVisibilityIds(event.target.value)} rows={3} value={visibilityIds} />
             </label>
-            <Checkbox checked={visible} className="check-row" label="Visible" onChange={(event) => setVisible(event.target.checked)} />
+            <Checkbox checked={visible} className="check-row" label={t.visible} onChange={(event) => setVisible(event.target.checked)} />
             <div className="action-row">
               <Button variant="default" disabled={busy || parseIdList(visibilityIds).length === 0} onClick={() => action.mutate({ routeId: 'CTX-09', body: { expected_context_revision: contextRevision, turn_group_ids: parseIdList(visibilityIds), visible } })} type="button">
-                Apply visibility
+                {t.applyVisibility}
               </Button>
             </div>
-            <label><span>Complete ordered TurnGroup IDs</span>
+            <label><span>{t.orderedGroupIds}</span>
               <Textarea onChange={(event) => setOrderedIds(event.target.value)} rows={4} value={orderedIds} />
             </label>
             <div className="action-row">
               <Button variant="default" disabled={busy || parseIdList(orderedIds).length === 0} onClick={() => action.mutate({ routeId: 'CTX-10', body: { expected_context_revision: contextRevision, ordered_turn_group_ids: parseIdList(orderedIds) } })} type="button">
-                Reorder Context
+                {t.reorderContext}
               </Button>
             </div>
           </form>
         </section>
 
         <section className="operation-card operation-card--wide">
-          <header><div><h3><GitBranch size={15} /> Fork Context</h3><p>Creates a new Agent through CTX-14.</p></div></header>
+          <header><div><h3><GitBranch size={15} /> {t.forkContext}</h3><p>{t.forkDescription}</p></div></header>
           <form className="inline-form" onSubmit={(event) => event.preventDefault()}>
-            <label><span>Through TurnGroup</span><Input onChange={(event) => setForkGroupId(event.target.value)} required value={forkGroupId} /></label>
-            <label><span>Name</span><Input onChange={(event) => setForkName(event.target.value)} required value={forkName} /></label>
-            <label><span>Model override (optional)</span><Input onChange={(event) => setForkModel(event.target.value)} value={forkModel} /></label>
-            <label><span>Reasoning effort (optional)</span><Input onChange={(event) => setForkEffort(event.target.value)} value={forkEffort} /></label>
+            <label><span>{t.throughGroup}</span><Input onChange={(event) => setForkGroupId(event.target.value)} required value={forkGroupId} /></label>
+            <label><span>{t.name}</span><Input onChange={(event) => setForkName(event.target.value)} required value={forkName} /></label>
+            <label><span>{t.optionalModel}</span><Input onChange={(event) => setForkModel(event.target.value)} value={forkModel} /></label>
+            <label><span>{t.optionalEffort}</span><Input onChange={(event) => setForkEffort(event.target.value)} value={forkEffort} /></label>
             <div className="action-row">
               <Button
                 variant="filled"
@@ -229,28 +233,28 @@ export function OperationsContext({
                 })}
                 type="button"
               >
-                Create fork
+                {t.createFork}
               </Button>
             </div>
           </form>
         </section>
 
         <section className="operation-card operation-card--wide">
-          <header><div><h3>Create override</h3></div></header>
+          <header><div><h3>{t.createOverride}</h3></div></header>
           <form className="inline-form" onSubmit={(event) => event.preventDefault()}>
-            <label><span>Target kind</span>
-              <NativeSelect aria-label="Override target kind" onChange={(event) => { setTargetKind(event.target.value as typeof targetKind); setTargetKey('') }} value={targetKind}>
-                {['agent', 'message', 'result'].map((item) => <option key={item} value={item}>{item}</option>)}
+            <label><span>{t.targetKind}</span>
+              <NativeSelect aria-label={t.overrideTargetKind} onChange={(event) => { setTargetKind(event.target.value as typeof targetKind); setTargetKey('') }} value={targetKind}>
+                {Object.entries(kindLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </NativeSelect>
             </label>
             {targetKind !== 'agent' && <SelectionList
-              emptyLabel={targetsQuery.isPending ? 'Loading targets…' : 'No active targets.'}
+              emptyLabel={targetsQuery.isPending ? t.loadingTargets : t.noActiveTargets}
               getId={item => item.source_id}
-              getTitle={item => `${item.kind} · #${fieldText(item.ordinal)} · ${fieldText(item.role)}`}
-              items={candidates} onSelect={setTargetKey} selectedId={targetKey} title="Override targets" />}
-            <Textarea label="Override instructions" onChange={(event) => setOverrideBody(event.currentTarget.value)} required rows={4} value={overrideBody} />
-            <details><summary>Preview</summary><pre className="operation-data">{overrideBody}{selectedTarget === undefined ? '' : `\n\n${fieldText(selectedTarget.content).slice(0, 4000)}`}</pre></details>
-            {optionsQuery.isSuccess && !supportsCreateCas && <p role="status">This Core cannot check the Context revision when creating an override.</p>}
+              getTitle={item => `${kindLabels[targetKind]} · #${fieldText(item.ordinal)} · ${fieldText(item.role)}`}
+              items={candidates} onSelect={setTargetKey} selectedId={targetKey} title={t.overrideTargets} />}
+            <Textarea label={t.overrideInstructions} onChange={(event) => setOverrideBody(event.currentTarget.value)} required rows={4} value={overrideBody} />
+            <details><summary>{t.preview}</summary><pre className="operation-data">{overrideBody}{selectedTarget === undefined ? '' : `\n\n${fieldText(selectedTarget.content).slice(0, 4000)}`}</pre></details>
+            {optionsQuery.isSuccess && !supportsCreateCas && <p role="status">{t.overrideLegacyCas}</p>}
             <div className="action-row">
               <Button
                 variant="filled"
@@ -267,7 +271,7 @@ export function OperationsContext({
                 })}
                 type="button"
               >
-                Create
+                {t.create}
               </Button>
             </div>
           </form>
@@ -278,50 +282,50 @@ export function OperationsContext({
         {activeOverrideId !== null && selectedOverride !== undefined && (
           <section className="operation-card operation-card--wide">
             <header>
-              <div><h3>Update override</h3><p>{compactId(activeOverrideId)} · revision {fieldText(selectedOverride.revision)}</p></div>
+              <div><h3>{t.updateOverride}</h3><p>{compactId(activeOverrideId)} · {t.revision} {fieldText(selectedOverride.revision)}</p></div>
               <Button
                 color="red" variant="light"
                 disabled={busy}
                 onClick={() => action.mutate({ routeId: 'CTX-08', path: { context_override_id: activeOverrideId }, query: { expected_revision: fieldText(selectedOverride.revision) } })}
                 type="button"
               >
-                Delete
+                {t.delete}
               </Button>
             </header>
-            {selectedOverride.target_kind === 'artifact' && <p role="status">Artifact overrides are not applied to the current Context projection.</p>}
-            <Textarea label="Edit override instructions" onChange={event => {
+            {selectedOverride.target_kind === 'artifact' && <p role="status">{t.artifactOverrideInactive}</p>}
+            <Textarea label={t.editOverrideInstructions} onChange={event => {
               if (overrideRevision === null) return
               const text = event.currentTarget.value
               setEditOverride(previous => ({ id: activeOverrideId, revision: previous?.id === activeOverrideId ? previous.revision : overrideRevision, text }))
             }} rows={5} value={editText} />
-            {staleEdit && <p role="status">This override changed while you were editing. Reload before saving.</p>}
-            {staleEdit && <Button size="compact-sm" variant="subtle" onClick={() => setEditOverride(null)}>Reload override</Button>}
+            {staleEdit && <p role="status">{t.overrideChanged}</p>}
+            {staleEdit && <Button size="compact-sm" variant="subtle" onClick={() => setEditOverride(null)}>{t.reloadOverride}</Button>}
             <Button
               variant="filled"
               disabled={busy || staleEdit || overrideRevision === null || editText.trim().length === 0}
               onClick={() => action.mutate({ routeId: 'CTX-07', path: { context_override_id: activeOverrideId }, body: { instructions: editText, expected_revision: edit?.revision ?? overrideRevision } })}
               type="button"
             >
-              Save override
+              {t.saveOverride}
             </Button>
           </section>
         )}
 
-        <QueryCard query={contextItemsQuery} subtitle="Canonical summaries in forward order" title="Context items" />
+        <QueryCard query={contextItemsQuery} subtitle={t.contextItemsDescription} title={t.contextItems} />
         {parseIdList(batchText).length > 0 && (
           <ContextBatch client={client} ids={parseIdList(batchText)} />
         )}
         <section className="operation-card operation-card--wide">
-          <header><div><h3>Batch Context read</h3><p>CORE-05 preserves request order and reports missing IDs.</p></div></header>
-          <label><span>Context Item IDs (one per line)</span>
+          <header><div><h3>{t.batchContextRead}</h3><p>{t.batchContextDescription}</p></div></header>
+          <label><span>{t.contextItemIds}</span>
             <Textarea onChange={(event) => setBatchText(event.target.value)} rows={4} value={batchText} />
           </label>
         </section>
-        <QueryCard query={decisionsQuery} subtitle="Structured deterministic decisions" title="Projection decisions" />
+        <QueryCard query={decisionsQuery} subtitle={t.projectionDecisionsDescription} title={t.projectionDecisions} />
 
         {action.error !== null && <ErrorDetail error={normalizeError(action.error)} />}
         {action.isSuccess && action.data !== undefined && (
-          <Disclosure label="Last mutation response">
+          <Disclosure label={t.lastMutationResponse}>
             <pre className="operation-data">{JSON.stringify(action.data.data, null, 2)}</pre>
           </Disclosure>
         )}
@@ -331,12 +335,13 @@ export function OperationsContext({
 }
 
 function ContextBatch({ client, ids }: { readonly client: LensApiClient; readonly ids: readonly string[] }) {
+  const t = useMessages()
   const query = useOperationQuery<BatchReadResponse<WireRecord>>(client, 'CORE-05', {}, { context_item_ids: ids }, true)
   return (
-    <QueryCard query={query} subtitle={`${ids.length} requested`} title="CORE-05 response">
+    <QueryCard query={query} subtitle={message(t.requestedCount, { count: String(ids.length) })} title="CORE-05">
       {(value) => (
         <>
-          <p className="settings-note">{value.items.length} found · {value.missing_ids.length} missing · state {fieldText(value.state_revision)}</p>
+          <p className="settings-note">{message(t.batchReadSummary, { found: String(value.items.length), missing: String(value.missing_ids.length), state: fieldText(value.state_revision) })}</p>
           <pre className="operation-data">{JSON.stringify(value.items, null, 2)}</pre>
         </>
       )}

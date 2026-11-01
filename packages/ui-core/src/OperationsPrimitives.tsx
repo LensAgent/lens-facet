@@ -7,6 +7,7 @@ import type { ReactNode } from 'react'
 import { useStore } from 'zustand'
 import { EmptyState, LoadingState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
+import { message, useMessages } from './messages.js'
 
 export function requireRoute(id: string): RouteDefinition {
   const route = ROUTE_BY_ID.get(id)
@@ -68,6 +69,8 @@ export function QueryCard<T>({
   readonly subtitle?: string | undefined
   readonly title: string
 }) {
+  const t = useMessages()
+  const refreshLabel = message(t.refreshNamed, { name: title })
   return (
     <section className="operation-card">
       <header>
@@ -75,20 +78,20 @@ export function QueryCard<T>({
           <h3>{title}</h3>
           {subtitle !== undefined && <p>{subtitle}</p>}
         </div>
-        <Tooltip label={`Refresh ${title}`}>
-          <ActionIcon aria-label={`Refresh ${title}`} loading={query.isFetching} onClick={() => void query.refetch()} variant="subtle">
+        <Tooltip label={refreshLabel}>
+          <ActionIcon aria-label={refreshLabel} loading={query.isFetching} onClick={() => void query.refetch()} variant="subtle">
             <RefreshCw size={14} />
           </ActionIcon>
         </Tooltip>
       </header>
-      {query.isPending && <LoadingState>Loading…</LoadingState>}
+      {query.isPending && <LoadingState>{t.loading}</LoadingState>}
       {query.error !== null && <ErrorDetail error={normalizeError(query.error)} />}
       {query.data !== undefined && (
         children === undefined
           ? <pre className="operation-data">{JSON.stringify(query.data.data, null, 2)}</pre>
           : children(query.data.data)
       )}
-      {!query.isPending && query.error === null && query.data === undefined && <EmptyState>Idle.</EmptyState>}
+      {!query.isPending && query.error === null && query.data === undefined && <EmptyState>{t.idle}</EmptyState>}
     </section>
   )
 }

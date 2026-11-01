@@ -6,10 +6,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { OperationsContext } from './OperationsContext.js'
+import { getPreferences, setPreferences } from './local-preferences.js'
 
 const previousPhase = connectionStore.getState().phase
+const previousLanguage = getPreferences().language
 const queries: QueryClient[] = []
-afterEach(() => { cleanup(); for (const query of queries.splice(0)) query.clear(); connectionStore.setState({ phase: previousPhase }) })
+afterEach(() => { cleanup(); for (const query of queries.splice(0)) query.clear(); connectionStore.setState({ phase: previousPhase }); setPreferences({ language: previousLanguage }) })
 
 function draw(supportsCas = true) {
   connectionStore.setState({ phase: 'synced' })
@@ -42,7 +44,7 @@ it.each([true, false])('creates a selected Context target using the supported co
   const fixture = draw(supportsCas)
   const kind = await screen.findByRole('combobox', { name: 'Override target kind' })
   fireEvent.change(kind, { target: { value: 'message' } })
-  fireEvent.click(await screen.findByRole('option', { name: /message · #1 · user/ }))
+  fireEvent.click(await screen.findByRole('option', { name: /Message · #1 · user/ }))
   fireEvent.change(screen.getByRole('textbox', { name: 'Override instructions' }), { target: { value: 'New instruction' } })
   expect(screen.getByText(/New instruction\s+Original message/)).not.toBeNull()
   if (!supportsCas) expect(screen.getByText(/cannot check the Context revision/)).not.toBeNull()
@@ -51,6 +53,18 @@ it.each([true, false])('creates a selected Context target using the supported co
   const input = fixture.request.mock.calls.find(([entry]) => entry.route.id === 'CTX-05')![0]
   expect(input.body).toEqual({ agent_id: 'agent-one', target_kind: 'message', target_id: 'message-one', instructions: 'New instruction',
     ...(supportsCas ? { expected_context_revision: 7 } : {}) })
+})
+
+it('changes Context controls language without discarding the current override draft', async () => {
+  draw()
+  fireEvent.change(await screen.findByRole('combobox', { name: 'Override target kind' }), { target: { value: 'message' } })
+  fireEvent.click(await screen.findByRole('option', { name: /Message · #1 · user/ }))
+  fireEvent.change(screen.getByRole('textbox', { name: 'Override instructions' }), { target: { value: 'Draft instruction' } })
+  act(() => setPreferences({ language: 'zh-CN' }))
+  expect(screen.getByRole('combobox', { name: '覆盖目标类型' })).toHaveProperty('value', 'message')
+  expect(screen.getByRole('option', { name: /消息 · #1 · user/ }).getAttribute('aria-selected')).toBe('true')
+  expect(screen.getByRole('textbox', { name: '覆盖指令' })).toHaveProperty('value', 'Draft instruction')
+  expect(screen.getByRole('button', { name: '刷新上下文条目' })).not.toBeNull()
 })
 
 it('updates the existing override with its revision and preserves a stale draft', async () => {
