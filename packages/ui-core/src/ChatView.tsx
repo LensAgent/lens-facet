@@ -32,6 +32,8 @@ import { compactId } from './OperationsPrimitives.js'
 import { Disclosure, EmptyState, LoadingState } from './presentation.js'
 import { Markdown } from './Markdown.js'
 import { ErrorDetail } from './RouteRunner.js'
+import { MessageExecutionDetails, messageSourceStep } from './MessageExecutionDetails.js'
+import { RecoveryGuidance } from './recovery-guidance.js'
 import { slashMenuBlocksSubmit, useSlashCommand, type SlashCategoryConfig, type SlashTopCommandConfig } from './slash-command.js'
 import { SlashMenu } from './SlashMenu.js'
 import { sessionTitleOnFirstMessage } from './session-title.js'
@@ -611,6 +613,7 @@ export function ChatView({
                 ? <Markdown source={body} />
                 : <p className="chat-message__text">{body.length > 0 ? body : '…'}</p>}
               <WebActivityView activity={message?.web} />
+              {message?.role === 'assistant' && <MessageExecutionDetails client={client} stepId={messageSourceStep(message)} />}
             </div>
           )
         })}
@@ -650,6 +653,7 @@ export function ChatView({
             {liveText.length === 0 && liveThinking.length === 0 && <p className="chat-message__pending">Thinking…</p>}
             {liveText.length > 0 && <Markdown source={liveText} />}
             <WebActivityView activity={liveWeb} />
+            <MessageExecutionDetails client={client} stepId={activeStepId} streaming />
           </div>
         )}
         {/* Last in the conversation, so it sits under whatever the Agent is currently saying rather than
@@ -811,6 +815,7 @@ function RunStatusBar({
         {detailsVisible && <span>Context {contextRevision === null ? '—' : contextRevision}</span>}
         {run.tool_continuation_pending && <span>Tool continuation</span>}
         {run.error_code !== null && <span className="run-status-bar__error">{run.error_code}</span>}
+        <RecoveryGuidance code={run.error_code} />
       </div>
       <div className="run-status-bar__actions">
         {active && (
@@ -908,6 +913,7 @@ export function CallTimelineItem({
         <Button color="red" disabled={actionPending} leftSection={<Ban size={14} />} onClick={() => onAction('CALL-06', { expected_revision: call.revision })} variant="subtle">Cancel call</Button>
       )}
       {terminal && call.error_code !== null && <p className="call-timeline-item__error"><CircleAlert size={14} /> {call.error_code}</p>}
+      {terminal && <RecoveryGuidance code={call.error_code} />}
       {terminal && call.outcome_unknown && <p className="call-timeline-item__error"><CircleAlert size={14} /> The final side effect outcome is unknown.</p>}
       <Disclosure label="Call facts">
         <code>step {call.step_id ?? '—'} · attempt {call.attempt_id ?? '—'}</code>

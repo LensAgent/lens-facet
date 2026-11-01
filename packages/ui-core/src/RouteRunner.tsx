@@ -15,6 +15,7 @@ import { useStore } from 'zustand'
 import { JsonView } from './JsonView.js'
 import { EmptyState, LoadingState, MethodBadge, StatusBadge } from './presentation.js'
 import { ResizableSplit } from './ResizableSplit.js'
+import { RecoveryGuidance } from './recovery-guidance.js'
 
 interface ExecutionResult {
   readonly data: unknown
@@ -339,13 +340,12 @@ export function RouteSummary({
 }
 
 export function ErrorDetail({ error }: { readonly error: LensApiError }) {
-  const revisionConflict = error.code === 'REVISION_CONFLICT' || error.code === 'CONFIG_CONFLICT'
   return (
     <Alert color="red" icon={<CircleAlert size={16} />} mt="sm" role="alert" title={error.code}>
       {error.httpStatus !== null && <p>HTTP {error.httpStatus}</p>}
       {error.retryable && <StatusBadge tone="warning">retryable</StatusBadge>}
       <p>{error.message}</p>
-      {revisionConflict && <p>Refresh the source object, review the new revision, and confirm before resubmitting.</p>}
+      <RecoveryGuidance code={error.code} />
       {error.correlationId !== null && <code>{error.correlationId}</code>}
       {Object.keys(error.details).length > 0 && <JsonView value={error.details} label="Error details" />}
     </Alert>

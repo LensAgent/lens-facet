@@ -1140,6 +1140,44 @@ pre {
   opacity: 0.85;
 }
 
+.message-execution {
+  margin-top: var(--space-sm);
+  max-width: 100%;
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.message-execution summary {
+  cursor: pointer;
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+.message-execution__body {
+  display: grid;
+  gap: var(--space-xs);
+  padding-top: var(--space-xs);
+}
+
+.message-execution__body h4,
+.message-execution__body ul,
+.recovery-guidance p {
+  margin: 0;
+}
+
+.message-execution__body ul {
+  padding-left: var(--space-md);
+}
+
+.message-execution__links,
+.recovery-guidance {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
 .composer--chat {
   width: 100%;
   margin-top: var(--space-sm);
