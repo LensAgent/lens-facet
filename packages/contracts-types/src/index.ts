@@ -93,6 +93,7 @@ export interface ProjectSkill extends WireRecord {
   readonly name: string
   readonly description: string
   readonly source?: ProjectSkillSource
+  readonly outdated_agents?: number
 }
 
 export interface ProjectBrowseEntry extends WireRecord {

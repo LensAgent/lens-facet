@@ -58,6 +58,7 @@ export function ProjectSkills({ client, projectId }: { readonly client: LensApiC
             })
           }} />
         <small>{skill.capability_id}{skill.source === undefined ? '' : ` · ${sourceLabel(skill.source)}`}{!discovered.has(skill.capability_id) ? ' · Unavailable in current Workspaces' : skill.description ? ` · ${skill.description}` : ''}</small>
+        {typeof skill.outdated_agents === 'number' && skill.outdated_agents > 0 && <small>Older loaded instructions: {skill.outdated_agents} {skill.outdated_agents === 1 ? 'Agent' : 'Agents'}</small>}
       </div>)}
     </div>}
     {save.error !== null && <ErrorDetail error={normalizeError(save.error)} />}
@@ -73,7 +74,8 @@ function parseSkills(value: unknown): ProjectSkillSettings {
   if (!record(value) || typeof value.project_revision !== 'number' || !Number.isSafeInteger(value.project_revision) || value.project_revision < 0
     || !Array.isArray(value.disabled_skill_ids) || !value.disabled_skill_ids.every(id => typeof id === 'string')
     || !Array.isArray(value.skills) || !value.skills.every(skill => record(skill) && typeof skill.capability_id === 'string'
-      && typeof skill.name === 'string' && typeof skill.description === 'string' && (skill.source === undefined || source(skill.source)))
+      && typeof skill.name === 'string' && typeof skill.description === 'string' && (skill.source === undefined || source(skill.source))
+      && (skill.outdated_agents === undefined || typeof skill.outdated_agents === 'number' && Number.isSafeInteger(skill.outdated_agents) && skill.outdated_agents >= 0))
     || value.discovery_available !== undefined && typeof value.discovery_available !== 'boolean'
     || value.issues !== undefined && (!Array.isArray(value.issues) || !value.issues.every(issue => record(issue) && typeof issue.code === 'string'
       && source(issue.source) && (issue.selected_source === undefined || source(issue.selected_source))))) {
