@@ -8,6 +8,7 @@ import { useMemo, useState } from 'react'
 import { useStore } from 'zustand'
 import { EmptyState, LoadingState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
+import { IdleCompactionControl } from './IdleCompactionControl.js'
 
 /**
  * Session-scoped Agents & Subagents viewer, with real Capability editing.
@@ -211,6 +212,7 @@ function AgentDetailView({ client, agent }: { readonly client: LensApiClient; re
         <div><dt>Policy preset</dt><dd>{agent.policy_preset}</dd></div>
         <div><dt>Revision</dt><dd>{agent.revision}</dd></div>
       </dl>
+      <IdleCompactionControl client={client} agentId={agent.agent_id} />
       <div className="agent-capabilities">
         <header>
           <h3>Capabilities</h3>

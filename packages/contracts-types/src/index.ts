@@ -4,9 +4,9 @@ export const CONTRACT_METADATA = Object.freeze({
   generated_at: '2026-08-25T11:26:00Z',
   contract_version: 'frontend-http-v1',
   // Includes Agent plan, pairing, access, managed configuration, task audit, revert preview and Project Skill routes added after source_commit.
-  explicit_route_count: 131,
+  explicit_route_count: 133,
   required_route_count: 1,
-  total_route_count: 132,
+  total_route_count: 134,
   error_code_count: 115
 })
 
@@ -135,6 +135,22 @@ export interface AgentSummary extends WireRecord {
   readonly model_reasoning_effort: string
   readonly policy_preset: string
   readonly revision: Revision
+}
+
+export interface IdleCompactionStatus extends WireRecord {
+  readonly agent_id: Id
+  readonly enabled: boolean
+  readonly global_enabled: boolean
+  readonly state: 'disabled' | 'waiting' | 'running' | 'succeeded' | 'failed' | 'superseded' | 'interrupted'
+  readonly revision: Revision
+  readonly last_context_revision: Revision | null
+  readonly last_started_at: Rfc3339Utc | null
+  readonly last_finished_at: Rfc3339Utc | null
+  readonly last_error_code: string | null
+  readonly last_attempt_id: Id | null
+  readonly last_attempt_usage: WireRecord | null
+  readonly idle_ms: number
+  readonly threshold_percent: number
 }
 
 /** An Agent's assigned Capability and its current load state. */
@@ -554,6 +570,7 @@ export interface ConfigOptions extends WireRecord {
   readonly config_digest: Digest
   readonly catalog_revision: string
   readonly user_prompts_supported?: boolean
+  readonly idle_compaction_supported?: boolean
   readonly models: readonly ConfigOptionModel[]
   readonly model_profiles: readonly ConfigOptionModelProfile[]
   readonly roles: readonly ConfigOptionRole[]
