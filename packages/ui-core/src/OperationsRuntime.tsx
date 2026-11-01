@@ -138,7 +138,20 @@ export function OperationsRuntime({ client }: { readonly client: LensApiClient }
         )}
       </QueryCard>
       <QueryCard query={operations} subtitle="Current active Call details" title="Runtime operations" />
-      <QueryCard query={storage} subtitle="Current storage statistics" title="Storage" />
+      <QueryCard query={storage} subtitle="Current storage statistics" title="Storage">
+        {(value) => {
+          const raw = value.ingress_responses
+          const retention = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? raw as WireRecord : null
+          return <>
+            {retention !== null && <dl className="fact-grid">
+              <Fact label="Idempotency response retention" value={typeof retention.retention_days === 'number' ? `${retention.retention_days} days` : 'Unavailable'} />
+              <Fact label="Responses pruned" value={typeof retention.pruned === 'number' ? String(retention.pruned) : 'Unavailable'} />
+              <Fact label="Last retention error" value={typeof retention.last_error === 'string' ? retention.last_error : 'None'} />
+            </dl>}
+            <Disclosure label="Complete storage statistics"><pre className="operation-data">{JSON.stringify(value, null, 2)}</pre></Disclosure>
+          </>
+        }}
+      </QueryCard>
       <QueryCard query={logs} subtitle="Newest structured log records" title="Server logs" />
       <QueryCard query={agentOps} subtitle="Agent lifecycle operation records" title="Agent operations" />
       <QueryCard query={traces} subtitle="Bounded redacted HTTP request traces" title="HTTP traces">
