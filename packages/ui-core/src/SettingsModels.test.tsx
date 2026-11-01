@@ -103,6 +103,15 @@ it('preserves JSONC comments, legacy PTC and unknown fields when editing a model
   expect(fixture.saved().content).toContain('// Preserve the endpoint comment.')
 })
 
+it('preserves legacy compaction settings while saving supported model changes', async () => {
+  const content = initialContent.replace('"unrelated": 42', '"compaction": { "summaryMaxTokens": 1000, "preservedSegmentTokens": 6000, "preservedSegmentBytes": 10000 },\n  "unrelated": 42')
+  const fixture = draw({ content })
+  fireEvent.change(await screen.findByRole('spinbutton', { name: 'Context length' }), { target: { value: '256000' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save model' }))
+  await waitFor(() => expect(fixture.writes()).toHaveLength(1))
+  expect(parse(fixture.saved().content).compaction).toEqual({ summaryMaxTokens: 1000, preservedSegmentTokens: 6000, preservedSegmentBytes: 10000 })
+})
+
 it.each(['https://example.test/gateway/v1', 'https://example.test/custom-api'])('keeps the exact Base URL path %s while preserving model data', async baseUrl => {
   const fixture = draw()
   fireEvent.change(await screen.findByRole('textbox', { name: 'Base URL' }), { target: { value: baseUrl } })

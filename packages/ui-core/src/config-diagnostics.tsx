@@ -16,7 +16,7 @@ export function ConfigWarnings({ document }: { readonly document: Pick<ConfigDoc
     <aside aria-label="Configuration warnings" className="settings-note" role="status">
       <strong>Configuration warnings</strong>
       <ul>{warnings.map((warning, index) => (
-        <li key={`${warning.path}:${warning.code}:${index}`}><code>{warning.path}</code>: {warning.message}</li>
+        <li key={`${warning.path}:${warning.code}:${index}`}><code>{warning.code}</code> <code>{warning.path}</code>: {warning.message}</li>
       ))}</ul>
     </aside>
   )

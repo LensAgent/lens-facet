@@ -1,8 +1,7 @@
 import { LensApiError, type LensApiClient } from '@lens/api-client'
-import { Badge, Code, NativeSelect, Table, Tabs, Tooltip } from '@mantine/core'
+import { Badge, Code, Table, Tabs } from '@mantine/core'
 import { useState } from 'react'
 import { useCapabilityCatalog } from './capability-catalog.js'
-import { setPreferences, usePreferences } from './local-preferences.js'
 import { EmptyState, LoadingState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { SettingsWeb } from './SettingsWeb.js'
@@ -12,18 +11,8 @@ type ToolsTab = 'overview' | 'list'
 /** Settings → Runtime → Capabilities → Tools. */
 export function SettingsTools({ client }: { readonly client: LensApiClient }) {
   const [tab, setTab] = useState<ToolsTab>('overview')
-  const preferences = usePreferences()
   const query = useCapabilityCatalog(client, 'tool')
   const items = query.data?.data.items ?? []
-
-  const setLoadMode = (capabilityId: string, value: 'eager' | 'deferred'): void => {
-    setPreferences({
-      capabilityLoadModes: {
-        ...preferences.capabilityLoadModes,
-        [capabilityId]: value
-      }
-    })
-  }
 
   return (
     <div className="settings-section">
@@ -31,13 +20,11 @@ export function SettingsTools({ client }: { readonly client: LensApiClient }) {
         <div>
           <span className="settings-kicker">Capability</span>
           <h2>Tools</h2>
-          <p className="settings-intro">Configure the built-in tool capabilities exposed to the model.</p>
+          <p className="settings-intro">Review the built-in tool capabilities available to Agents.</p>
         </div>
         <Badge variant="light">{items.length} tools</Badge>
       </header>
       <SettingsWeb client={client} />
-      <p className="settings-note">Load mode is saved as a browser preference until the runtime configuration contract exposes a server-side override.</p>
-
       <Tabs value={tab} onChange={(value) => value !== null && setTab(value as ToolsTab)}>
         <Tabs.List>
           <Tabs.Tab value="overview">Overview</Tabs.Tab>
@@ -51,9 +38,7 @@ export function SettingsTools({ client }: { readonly client: LensApiClient }) {
         <EmptyState>No tools are registered.</EmptyState>
       )}
 
-      {tab === 'overview' && items.map((item) => {
-        const loadMode = preferences.capabilityLoadModes[item.capability_id] ?? item.load_mode
-        return (
+      {tab === 'overview' && items.map((item) => (
           <article key={item.capability_id} className="settings-plugin-card settings-capability-card">
             <header>
               <div>
@@ -62,24 +47,15 @@ export function SettingsTools({ client }: { readonly client: LensApiClient }) {
               </div>
               <div className="settings-capability-card__controls">
                 <Badge variant="light">tool</Badge>
-                <NativeSelect
-                  aria-label={`Load mode for ${item.capability_id}`}
-                  data={[{ value: 'eager', label: 'Eager' }, { value: 'deferred', label: 'Deferred' }]}
-                  value={loadMode}
-                  onChange={(event) => setLoadMode(item.capability_id, event.target.value as 'eager' | 'deferred')}
-                />
               </div>
             </header>
             <p>{item.short_description}</p>
             <div className="settings-capability-card__meta">
               <span>Model surface: {item.model_surfaces.join(', ')}</span>
-              <Tooltip label="The selected load mode only changes this browser's Settings preference for now.">
-                <span className="settings-capability-card__mode">{loadMode}</span>
-              </Tooltip>
+              <span className="settings-capability-card__mode">Load mode: {item.load_mode}</span>
             </div>
           </article>
-        )
-      })}
+      ))}
 
       {tab === 'list' && items.length > 0 && (
         <Table.ScrollContainer minWidth={760}>
@@ -88,24 +64,14 @@ export function SettingsTools({ client }: { readonly client: LensApiClient }) {
               <tr><th>ID</th><th>Version</th><th>Load mode</th><th>Model surfaces</th></tr>
             </Table.Thead>
             <Table.Tbody>
-              {items.map((item) => {
-                const loadMode = preferences.capabilityLoadModes[item.capability_id] ?? item.load_mode
-                return (
+              {items.map((item) => (
                   <tr key={item.capability_id}>
                     <td><Code>{item.capability_id}</Code></td>
                     <td>{item.definition_version}</td>
-                    <td>
-                      <NativeSelect
-                        aria-label={`Load mode for ${item.capability_id}`}
-                        data={[{ value: 'eager', label: 'Eager' }, { value: 'deferred', label: 'Deferred' }]}
-                        value={loadMode}
-                        onChange={(event) => setLoadMode(item.capability_id, event.target.value as 'eager' | 'deferred')}
-                      />
-                    </td>
+                    <td>{item.load_mode}</td>
                     <td>{item.model_surfaces.join(', ')}</td>
                   </tr>
-                )
-              })}
+              ))}
             </Table.Tbody>
           </Table>
         </Table.ScrollContainer>

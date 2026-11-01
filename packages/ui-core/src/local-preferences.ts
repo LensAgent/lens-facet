@@ -10,7 +10,6 @@ export interface LocalPreferences {
   readonly activeProjectId: string | null
   readonly activeWorkspaceByProject: Readonly<Record<string, string>>
   readonly workspaceBrowsePaths: Readonly<Record<string, string>>
-  readonly capabilityLoadModes: Readonly<Record<string, 'eager' | 'deferred'>>
   readonly pinnedProjectIds: readonly string[]
   readonly modelReference: string | null
   readonly modelReasoningEffort: string | null
@@ -57,7 +56,6 @@ const DEFAULT_PREFERENCES: LocalPreferences = {
   activeProjectId: null,
   activeWorkspaceByProject: {},
   workspaceBrowsePaths: {},
-  capabilityLoadModes: {},
   pinnedProjectIds: [],
   modelReference: null,
   modelReasoningEffort: null,
@@ -77,9 +75,10 @@ function readFromStorage(): LocalPreferences {
     if (raw === null) return DEFAULT_PREFERENCES
     const parsed: unknown = JSON.parse(raw)
     if (typeof parsed !== 'object' || parsed === null) return DEFAULT_PREFERENCES
-    const stored = parsed as Partial<LocalPreferences> & { readonly workspaceBrowsePath?: unknown }
-    const { workspaceBrowsePath, ...supported } = stored
+    const stored = parsed as Partial<LocalPreferences> & { readonly workspaceBrowsePath?: unknown; readonly capabilityLoadModes?: unknown }
+    const { workspaceBrowsePath, capabilityLoadModes, ...supported } = stored
     void workspaceBrowsePath
+    void capabilityLoadModes
     return { ...DEFAULT_PREFERENCES, ...supported }
   } catch {
     return DEFAULT_PREFERENCES

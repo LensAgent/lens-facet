@@ -190,6 +190,7 @@ function AgentDetailView({ client, agent }: { readonly client: LensApiClient; re
 
   const assigned = assignedQuery.data?.data.items ?? []
   const loadedIds = new Set((loadedQuery.data?.data.items ?? []).map((item) => item.capability_id))
+  const loadStateKnown = !loadedQuery.isPending && loadedQuery.error === null
 
   const toggle = useMutation({
     mutationFn: async ({ capabilityId, load }: { readonly capabilityId: string; readonly load: boolean }) => client.request({
@@ -230,8 +231,10 @@ function AgentDetailView({ client, agent }: { readonly client: LensApiClient; re
           <Button disabled={refresh.isPending} leftSection={<RefreshCw size={14} />} loading={refresh.isPending} onClick={() => refresh.mutate()} variant="light">Refresh assignment</Button>
         </header>
         {refresh.error !== null && <ErrorDetail error={normalizeError(refresh.error)} />}
+        <p className="settings-note">Loading changes model availability for this Agent; authorization still applies.</p>
         {(assignedQuery.isPending || loadedQuery.isPending) && <LoadingState>Loading capabilities…</LoadingState>}
         {assignedQuery.error !== null && <ErrorDetail error={normalizeError(assignedQuery.error)} />}
+        {loadedQuery.error !== null && <ErrorDetail error={normalizeError(loadedQuery.error)} />}
         {!assignedQuery.isPending && assignedQuery.error === null && assigned.length === 0 && (
           <EmptyState>No Capabilities are assigned to this Agent.</EmptyState>
         )}
@@ -245,11 +248,11 @@ function AgentDetailView({ client, agent }: { readonly client: LensApiClient; re
                   <span>{item.load_mode}</span>
                 </div>
                 <Button
-                  disabled={toggle.isPending}
+                  disabled={toggle.isPending || !loadStateKnown}
                   onClick={() => toggle.mutate({ capabilityId: item.capability_id, load: !loaded })}
                   variant={loaded ? 'filled' : 'default'}
                 >
-                  {loaded ? 'Loaded · Unload' : 'Not loaded · Load'}
+                  {!loadStateKnown ? 'Load status unavailable' : loaded ? 'Loaded · Unload' : 'Not loaded · Load'}
                 </Button>
               </li>
             )

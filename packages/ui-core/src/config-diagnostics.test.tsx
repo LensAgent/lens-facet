@@ -52,6 +52,7 @@ describe('configuration diagnostics', () => {
       path: '/contextProjection', code: 'CONFIG_NOT_IMPLEMENTED', message: 'Accepted but not applied.'
     }] }} />)
     expect(html).toContain('role="status"')
+    expect(html).toContain('CONFIG_NOT_IMPLEMENTED')
     expect(html).toContain('/contextProjection')
     expect(html).toContain('Accepted but not applied.')
   })
