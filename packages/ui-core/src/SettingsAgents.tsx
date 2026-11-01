@@ -62,7 +62,7 @@ export function SettingsAgents({ client }: { readonly client: LensApiClient }) {
         <div className="settings-subheading-row"><div><span className="settings-kicker">Config roles</span><h3>Creation defaults</h3></div><span className="settings-note">Applied when a create request omits an optional model, effort or policy field.</span></div>
         {roles.map((role) => <RuntimeRoleEditor key={role.role} client={client} document={document} role={role} options={options} />)}
       </section>
-      {options?.user_prompts_supported === true && <PromptSettings client={client} document={document} />}
+      {options?.user_prompts_supported === true && <PromptSettings client={client} document={document} initialSupported={options.initial_prompt_defaults_supported === true} />}
       {options?.idle_compaction_supported === true && <SettingsIdleCompaction client={client} document={document} />}
       {roles.length === 0 && <EmptyState>No Runtime Roles are present in the active config.</EmptyState>}
     </div>

@@ -617,6 +617,8 @@ export interface ConfigOptions extends WireRecord {
   readonly config_digest: Digest
   readonly catalog_revision: string
   readonly user_prompts_supported?: boolean
+  readonly initial_prompt_defaults_supported?: boolean
+  readonly initial_prompt_default_version?: number | null
   readonly idle_compaction_supported?: boolean
   readonly shell_discovery_supported?: boolean
   readonly side_questions_supported?: boolean

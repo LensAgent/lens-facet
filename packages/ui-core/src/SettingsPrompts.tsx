@@ -7,7 +7,7 @@ import { RotateCcw, Save } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { ErrorDetail } from './RouteRunner.js'
 
-type PromptLayer = 'system' | 'compaction'
+type PromptLayer = 'system' | 'initial' | 'compaction'
 interface PromptSnapshot {
   readonly content: string
   readonly fileDigest: string
@@ -15,10 +15,11 @@ interface PromptSnapshot {
   readonly version: number
 }
 
-export function PromptSettings({ client, document }: { readonly client: LensApiClient; readonly document: ConfigDocument }) {
+export function PromptSettings({ client, document, initialSupported }: { readonly client: LensApiClient; readonly document: ConfigDocument; readonly initialSupported: boolean }) {
   return <section className="settings-agent-defaults" aria-label="User instructions">
     <h3>User instructions</h3>
     <PromptEditor client={client} document={document} layer="system" label="Additional system instructions" />
+    {initialSupported && <PromptEditor client={client} document={document} layer="initial" label="Default initial instructions for new sessions" />}
     <PromptEditor client={client} document={document} layer="compaction" label="Additional summary instructions" />
   </section>
 }

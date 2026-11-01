@@ -1,7 +1,7 @@
 import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
 import type { ConfigOptions, SessionCreateResponse, TaskSummary } from '@lens/contracts-types'
 import { connectionStore, queryKeys } from '@lens/domain'
-import { ActionIcon, Badge, Button, Menu, Popover, Textarea, Tooltip, UnstyledButton } from '@mantine/core'
+import { ActionIcon, Badge, Button, Checkbox, Menu, Popover, Textarea, Tooltip, UnstyledButton } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowUp, ChevronDown, FileText, Plus, RotateCcw, ShieldCheck } from 'lucide-react'
 import { useMemo, useState } from 'react'
@@ -77,6 +77,7 @@ export function SessionComposer({
     setDraft(NEW_SESSION_DRAFT_KEY, value)
   }
   const [initialPrompt, setInitialPromptState] = useState(() => getDraft(NEW_SESSION_INSTRUCTIONS_DRAFT_KEY))
+  const [suppressInitialDefault, setSuppressInitialDefault] = useState(false)
   const setInitialPrompt = (value: string): void => {
     setInitialPromptState(value)
     setDraft(NEW_SESSION_INSTRUCTIONS_DRAFT_KEY, value)
@@ -104,6 +105,7 @@ export function SessionComposer({
   })
   const taskListQuery = useTaskList(client)
   const configOptions = configOptionsQuery.data?.data
+  const suppressInitial = configOptions?.initial_prompt_defaults_supported === true && suppressInitialDefault
   const policyPresets = configOptions?.policy_presets ?? []
   const defaultPolicyPreset = configOptions?.roles?.find((role) => role.role === 'agent')?.policy_preset
     ?? policyPresets[0]?.name
@@ -186,7 +188,9 @@ export function SessionComposer({
             ...(selectedModel === null ? {} : { model_reference: selectedModel }),
             ...(selectedEffort === null ? {} : { model_reasoning_effort: selectedEffort }),
             ...(policyPreset === null ? {} : { policy_preset: policyPreset }),
-            ...(initialPrompt.trim().length === 0 ? {} : { initial_prompt: initialPrompt.trim() })
+            ...(suppressInitial
+              ? { initial_prompt: '' }
+              : initialPrompt.trim().length === 0 ? {} : { initial_prompt: initialPrompt.trim() })
           },
           idempotencyKey: crypto.randomUUID()
         })
@@ -210,6 +214,7 @@ export function SessionComposer({
     onSuccess: (result) => {
       setMessage('')
       setInitialPrompt('')
+      setSuppressInitialDefault(false)
       setSelectedPolicyPreset(null)
       void queryClient.invalidateQueries()
       onSessionSelected(result.projectId, result.taskId, result.sessionId)
@@ -312,7 +317,7 @@ export function SessionComposer({
             <Popover position="top-start" withinPortal>
               <Popover.Target>
                 <Tooltip label={t.initialInstructions}>
-                  <ActionIcon aria-label={t.initialInstructions} color={initialPrompt.trim().length > 0 ? 'blue' : 'gray'}
+                  <ActionIcon aria-label={t.initialInstructions} color={!suppressInitial && (initialPrompt.trim().length > 0 || configOptions?.initial_prompt_default_version != null) ? 'blue' : 'gray'}
                     disabled={phase !== 'synced' || create.isPending} size="md" variant="subtle">
                     <FileText size={16} />
                   </ActionIcon>
@@ -320,10 +325,15 @@ export function SessionComposer({
               </Popover.Target>
               <Popover.Dropdown style={{ width: 'min(360px, calc(100vw - 32px))' }}>
                 <Textarea label={t.initialInstructions} minRows={4} value={initialPrompt}
-                  disabled={create.isPending} onChange={event => setInitialPrompt(event.currentTarget.value)} />
-                <details><summary>{t.preview}</summary><pre className="operation-data">{initialPrompt.trim() || t.noInitialInstructions}</pre></details>
+                  disabled={create.isPending || suppressInitial} onChange={event => setInitialPrompt(event.currentTarget.value)} />
+                {configOptions?.initial_prompt_defaults_supported === true && <Checkbox mt="sm" label={t.suppressInitialDefault}
+                  checked={suppressInitial} disabled={create.isPending} onChange={event => setSuppressInitialDefault(event.currentTarget.checked)} />}
+                <details><summary>{t.preview}</summary><pre className="operation-data">{suppressInitial ? t.noInitialInstructions
+                  : initialPrompt.trim() || (configOptions?.initial_prompt_default_version == null ? t.noInitialInstructions
+                    : formatMessage(t.configuredInitialVersion, { version: String(configOptions.initial_prompt_default_version) }))}</pre></details>
                 <Button type="button" variant="subtle" leftSection={<RotateCcw size={15} />}
-                  disabled={initialPrompt.length === 0 || create.isPending} onClick={() => setInitialPrompt('')}>{t.useDefault}</Button>
+                  disabled={initialPrompt.length === 0 && !suppressInitial || create.isPending}
+                  onClick={() => { setInitialPrompt(''); setSuppressInitialDefault(false) }}>{t.useDefault}</Button>
               </Popover.Dropdown>
             </Popover>
 
