@@ -72,16 +72,16 @@ function StepDetails({ client, stepId, streaming }: { readonly client: LensApiCl
       : <ul>{models.map((item, index) => <li key={text(item.attempt_id) ?? text(item.id) ?? index}>
         <strong>{text(item.model) ?? 'Model unknown'}</strong> · {attemptStatus(item)}
         {text(item.error_code) !== null && <> · {text(item.error_code)}<RecoveryGuidance code={text(item.error_code)} /></>}
+        <PromptSources attempt={item} />
       </li>)}</ul>)}
     {attempts.data?.data.next_cursor != null && <p>More attempts are available in the trace.</p>}
-    <p>Prompt sources: not recorded in the available request summary.</p>
     <h4>Context and compaction</h4>
     {attempts.data === undefined || attempts.error !== null ? <p>Context changes are unknown.</p> : <>
       {projections.length > 0 ? <ul>{projections.map((item, index) => <li key={index}>
         {text(item.stage) ?? 'Projection'}: {number(item.sourceTokens)} → {number(item.projectedTokens)} estimated tokens
       </li>)}</ul> : <p>{projectionsKnown ? 'No projection changes are recorded for these model attempts.' : 'Projection changes are unknown.'}</p>}
       {compactions.length > 0
-        ? <ul>{compactions.map((item, index) => <li key={text(item.attempt_id) ?? text(item.id) ?? index}>Compaction attempt: {attemptStatus(item)}</li>)}</ul>
+        ? <ul>{compactions.map((item, index) => <li key={text(item.attempt_id) ?? text(item.id) ?? index}>Compaction attempt: {attemptStatus(item)}<PromptSources attempt={item} /></li>)}</ul>
         : <p>No step-linked compaction attempt is recorded on this page.</p>}
     </>}
     <h4>Tools and file operations</h4>
@@ -116,6 +116,25 @@ function StepDetails({ client, stepId, streaming }: { readonly client: LensApiCl
       <Button size="compact-xs" variant="subtle" onClick={() => navigation().setTab('calls')}>View calls</Button>
     </div>
   </div>
+}
+
+function PromptSources({ attempt }: { readonly attempt: WireRecord }) {
+  const sources = object(object(attempt.preparation)?.prompt_sources)
+  if (sources?.version !== 1 || !Array.isArray(sources.entries)) return <p>Prompt sources: not recorded for this attempt.</p>
+  const entries = sources.entries.flatMap(entry => {
+    const value = object(entry)
+    return value === null ? [] : [value]
+  })
+  return <details><summary>Prompt sources in compiled request ({entries.length})</summary>
+    <ul>{entries.map((entry, index) => <li key={index}>
+      {text(entry.category) ?? 'Unknown source'} · {text(entry.layer) ?? 'Unknown layer'}
+      {text(entry.capability_id) !== null && <> · {text(entry.capability_id)}</>}
+      {text(entry.profile_id) !== null && <> · {text(entry.profile_id)}</>}
+      {text(entry.source_version) !== null && <> · {text(entry.source_version)}</>}
+      {text(entry.request_role) !== null && <> · {text(entry.request_role)}</>}
+      {text(entry.content_digest) !== null && <> · <code>{text(entry.content_digest)}</code></>}
+    </li>)}</ul>
+  </details>
 }
 
 function object(value: unknown): Readonly<Record<string, unknown>> | null {

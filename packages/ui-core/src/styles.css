@@ -1170,6 +1170,8 @@ pre {
   padding-left: var(--space-md);
 }
 
+.message-execution__body code { overflow-wrap: anywhere; }
+
 .message-execution__links,
 .recovery-guidance {
   display: flex;
