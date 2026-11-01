@@ -107,7 +107,7 @@ export function SettingsModels({ client }: { readonly client: LensApiClient }) {
       {configOptionsQuery.error !== null && <ErrorDetail error={normalizeError(configOptionsQuery.error)} />}
 
       {addingProvider && (
-        <ProviderEditor client={client} document={document} onSaved={(providerId) => {
+        <ProviderEditor client={client} document={document} supportsGoogle={options?.google_model_adapter_supported === true} onSaved={(providerId) => {
           setAddingProvider(false)
           setSelectedProviderId(providerId)
         }} />
@@ -133,7 +133,7 @@ export function SettingsModels({ client }: { readonly client: LensApiClient }) {
           </aside>
           {selectedProvider !== null && (
             <section className="settings-model-project">
-              <ProviderEditor client={client} document={document} provider={selectedProvider} onSaved={() => undefined} />
+              <ProviderEditor client={client} document={document} provider={selectedProvider} supportsGoogle={options?.google_model_adapter_supported === true} onSaved={() => undefined} />
               <ModelCatalog key={selectedProvider.providerId} client={client} document={document} provider={selectedProvider} options={options} />
             </section>
           )}
@@ -147,13 +147,16 @@ function ProviderEditor({
   client,
   document,
   provider,
+  supportsGoogle,
   onSaved
 }: {
   readonly client: LensApiClient
   readonly document: ConfigDocument
   readonly provider?: ParsedProvider
+  readonly supportsGoogle: boolean
   readonly onSaved: (providerId: string) => void
 }) {
+  const t = useMessages()
   const queryClient = useQueryClient()
   const isNew = provider === undefined
   const [providerId, setProviderId] = useState(provider?.providerId ?? '')
@@ -218,7 +221,7 @@ function ProviderEditor({
       </header>
       <div className="settings-form-grid">
         <label><span>Provider ID</span><Input disabled={!isNew} value={providerId} placeholder="e.g. openai" onChange={(event) => setProviderId(event.target.value)} /></label>
-        <label><span>Adapter</span><NativeSelect value={adapter} onChange={(event) => setAdapter(event.target.value)}><option value="@ai-sdk/openai">@ai-sdk/openai</option><option value="@ai-sdk/openai-compatible">@ai-sdk/openai-compatible</option><option value="@ai-sdk/anthropic">@ai-sdk/anthropic</option></NativeSelect></label>
+        <label><span>Adapter</span><NativeSelect value={adapter} onChange={(event) => setAdapter(event.target.value)}><option value="@ai-sdk/openai">@ai-sdk/openai</option><option value="@ai-sdk/openai-compatible">@ai-sdk/openai-compatible</option><option value="@ai-sdk/anthropic">@ai-sdk/anthropic</option>{(supportsGoogle || provider?.adapter === '@ai-sdk/google') && <option value="@ai-sdk/google">@ai-sdk/google</option>}</NativeSelect></label>
         <label>
           <span>Credential source</span>
           <NativeSelect value={credentialSource} onChange={(event) => setCredentialSource(event.target.value as CredentialSource)}>
@@ -258,6 +261,7 @@ function ProviderEditor({
         )}
         <label><span>Base URL <small>(optional)</small></span><Input aria-label="Base URL" value={baseUrl} placeholder="https://api.example.com/v1" onChange={(event) => setBaseUrl(event.target.value)} /><small>Use the full base path required by your endpoint. Saving keeps that path, including any /v1 suffix.</small></label>
         <label><span>Provider reasoning efforts</span><Input value={reasoningEfforts} placeholder="e.g. none, low, medium, high" onChange={(event) => setReasoningEfforts(event.target.value)} /><small>Comma-separated values supported by this Provider. Models inherit these unless overridden.</small></label>
+        {adapter === '@ai-sdk/google' && <p className="settings-note">{t.googleReasoningLevels}</p>}
       </div>
       <div className="action-row"><Button type="button" leftSection={<Save size={15} />} disabled={apply.isPending} onClick={() => apply.mutate()}>{apply.isPending ? 'Saving…' : isNew ? 'Add provider' : 'Save provider'}</Button></div>
       {apply.error !== null && <ErrorDetail error={normalizeError(apply.error)} />}
@@ -385,7 +389,7 @@ function ModelEditor({ client, document, provider, model, options, community, on
         <label><span>Harness profile</span><NativeSelect value={harnessProfile} onChange={(event) => setHarnessProfile(event.target.value)}><option value="">generic</option>{profileOptions.map((entry) => <option key={`${entry.id}:${entry.version}`} value={entry.id}>{entry.id} v{entry.version}</option>)}</NativeSelect></label>
         <label><span>Usage reporting</span><NativeSelect value={usageReliable} onChange={(event) => setUsageReliable(event.target.value as BooleanChoice)}><option value="default">Provider default</option><option value="true">Reliable</option><option value="false">Estimated</option></NativeSelect></label>
         <label><span>Prompt cache</span><NativeSelect value={cacheSupported} onChange={(event) => setCacheSupported(event.target.value as BooleanChoice)}><option value="default">Provider default</option><option value="true">Supported</option><option value="false">Unsupported</option></NativeSelect></label>
-        <label><span>Native web search</span><NativeSelect aria-label={`Native web search for ${reference}`} value={nativeWebSearch} onChange={event => setNativeWebSearch(event.target.value as BooleanChoice)}><option value="default">Not declared</option><option value="true" disabled={provider.adapter === '@ai-sdk/openai-compatible'}>Supported by this endpoint and model</option><option value="false">Unsupported</option></NativeSelect><small>Enable only after verifying provider-native search support. This does not configure an independent search service.</small></label>
+        <label><span>Native web search</span><NativeSelect aria-label={`Native web search for ${reference}`} value={nativeWebSearch} onChange={event => setNativeWebSearch(event.target.value as BooleanChoice)}><option value="default">Not declared</option><option value="true" disabled={provider.adapter !== '@ai-sdk/openai' && provider.adapter !== '@ai-sdk/anthropic'}>Supported by this endpoint and model</option><option value="false">Unsupported</option></NativeSelect><small>Enable only after verifying provider-native search support. This does not configure an independent search service.</small></label>
       </div>
       {recorded !== null && <p className="settings-note">{message(t.lastCatalogSuggestion, {
         source: String(recorded.source), provider: String(recorded.sourceProviderId), tokens: String(recorded.contextWindowTokens),

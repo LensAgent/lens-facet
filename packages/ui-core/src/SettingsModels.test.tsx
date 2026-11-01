@@ -65,6 +65,27 @@ function draw({ content = initialContent, pendingRestart = [] as string[], readO
   return { request, writes, saved }
 }
 
+it.each([false, true])('offers Google only when the connected Core advertises the adapter (supported=%s)', async supported => {
+  const fixture = draw({ readOptions: async () => ({ ...runtimeOptions, google_model_adapter_supported: supported }) })
+  await screen.findByRole('spinbutton', { name: 'Context length' })
+  await waitFor(() => expect(fixture.request.mock.calls.some(([input]) => input.route.id === 'CORE-15')).toBe(true))
+  fireEvent.click(screen.getByRole('button', { name: 'Add provider' }))
+  const editor = document.querySelector('.settings-provider--new') as HTMLElement
+  const adapter = within(editor).getByRole('combobox', { name: 'Adapter' })
+  await waitFor(() => expect(within(adapter).queryByRole('option', { name: '@ai-sdk/google' }) !== null).toBe(supported))
+  if (supported) {
+    fireEvent.change(adapter, { target: { value: '@ai-sdk/google' } })
+    expect(within(editor).getByText(/Google adapter levels/)).not.toBeNull()
+  }
+})
+
+it('does not offer native search for a Google model', async () => {
+  draw({ content: initialContent.replace('@ai-sdk/openai-compatible', '@ai-sdk/google'),
+    readOptions: async () => ({ ...runtimeOptions, google_model_adapter_supported: true }) })
+  const select = await screen.findByRole('combobox', { name: 'Native web search for fixture/fixture-model' })
+  expect(within(select).getByRole('option', { name: 'Supported by this endpoint and model' }).hasAttribute('disabled')).toBe(true)
+})
+
 it.each(['', ' ', '0', '-1', '1.5', String(Number.MAX_SAFE_INTEGER + 1)])('rejects invalid context length %j before writing config', async value => {
   const fixture = draw()
   const input = await screen.findByRole('spinbutton', { name: 'Context length' })
