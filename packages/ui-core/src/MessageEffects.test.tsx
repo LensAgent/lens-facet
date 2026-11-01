@@ -13,6 +13,9 @@ function draw(inventory: 'recorded_calls' | 'unlinked_context' = 'recorded_calls
   const item = { call_id: 'call-file', workspace_id: 'workspace-one', capability_id: 'edit_file', effect: 'workspace_write',
     state: 'TERMINAL', outcome: 'success', outcome_unknown: false, parent_call_id: null, revision: 1, step_ordinal: 0, classification: 'file_candidate' }
   const request = vi.fn(async (input: RequestInput) => {
+    if (input.route.id === 'CALL-08') return { data: { revertable: true,
+      calls: [{ call_id: 'call-file', found: true, status: 'COMMITTED', paths: ['file.txt'] }],
+      conflicts: [], files: [{ path: 'file.txt', action: 'restored' }] } }
     expect(input.route.id).toBe('CTX-17')
     expect(input.path).toEqual({ agent_id: 'agent-one', turn_group_id: 'turn-one' })
     const second = input.query?.cursor === 'next-page'
@@ -46,4 +49,17 @@ it('does not claim an empty inventory when copied context has no linked calls', 
   fireEvent.click(screen.getByRole('button', { name: 'Recorded turn effects' }))
   expect(await screen.findByText(/without linked execution records/)).not.toBeNull()
   expect(screen.queryByText('No non-read-only Calls are recorded for this turn.')).toBeNull()
+})
+
+it('previews file history only after all recorded pages are loaded', async () => {
+  const fixture = draw()
+  fireEvent.click(screen.getByRole('button', { name: 'Recorded turn effects' }))
+  await screen.findByText('File history candidate')
+  expect(screen.queryByRole('button', { name: /Preview file history for/ })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Show more' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Preview file history for Workspace workspace-one' }))
+  expect(await screen.findByText('The current file state permits a revert.')).not.toBeNull()
+  expect(screen.getByText('Restore: file.txt')).not.toBeNull()
+  expect(fixture.request.mock.calls.at(-1)?.[0].body).toEqual({ call_ids: ['call-file'] })
+  expect(fixture.request.mock.calls.every(([input]) => ['CTX-17', 'CALL-08'].includes(input.route.id))).toBe(true)
 })

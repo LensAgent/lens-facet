@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { compactId, normalizeError } from './OperationsPrimitives.js'
 import { ErrorDetail } from './RouteRunner.js'
 
-interface HistoryPreview {
+export interface HistoryPreview {
   readonly revertable: boolean
   readonly calls: readonly { readonly call_id: string; readonly found: boolean; readonly status: string; readonly paths: readonly string[] }[]
   readonly conflicts: readonly { readonly call_id: string; readonly path: string; readonly reason: string }[]
@@ -193,7 +193,7 @@ function FileHistoryDiff({ preview }: { readonly preview: FilePreview }) {
   </>
 }
 
-async function readHistory(client: LensApiClient, callIds: readonly string[], previewPath?: string): Promise<HistoryPreview> {
+export async function readHistory(client: LensApiClient, callIds: readonly string[], previewPath?: string): Promise<HistoryPreview> {
   const value = (await client.request<unknown>({ route: route('CALL-08'), body: { call_ids: callIds,
     ...(previewPath === undefined ? {} : { preview_path: previewPath }) } })).data
   if (!isRecord(value) || typeof value.revertable !== 'boolean' || !Array.isArray(value.calls)

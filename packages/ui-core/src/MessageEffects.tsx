@@ -1,12 +1,13 @@
 import { LensApiError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
 import type { TurnEffect, TurnEffects } from '@lens/contracts-types'
 import { ActionIcon, Alert, Badge, Button, Group, Modal, Tooltip } from '@mantine/core'
-import { useInfiniteQuery } from '@tanstack/react-query'
-import { ClipboardList, RefreshCw } from 'lucide-react'
+import { useInfiniteQuery, useMutation } from '@tanstack/react-query'
+import { ClipboardList, Eye, RefreshCw } from 'lucide-react'
 import { useState } from 'react'
 import { message, useMessages, type Messages } from './messages.js'
 import { compactId, normalizeError } from './OperationsPrimitives.js'
 import { ErrorDetail } from './RouteRunner.js'
+import { readHistory } from './FileRevert.js'
 
 export function MessageEffects({ client, agentId, turnGroupId }: {
   readonly client: LensApiClient
@@ -28,6 +29,13 @@ export function MessageEffects({ client, agentId, turnGroupId }: {
   const pages = query.data?.pages ?? []
   const first = pages[0]
   const items = pages.flatMap(page => page.items)
+  const fileGroups = new Map<string, string[]>()
+  for (const item of items) {
+    if (item.classification !== 'file_candidate') continue
+    const group = fileGroups.get(item.workspace_id) ?? []
+    group.push(item.call_id)
+    fileGroups.set(item.workspace_id, group)
+  }
   return <>
     <Tooltip label={t.turnEffects}>
       <ActionIcon aria-label={t.turnEffects} size="sm" variant="subtle" onClick={() => setOpen(true)}><ClipboardList size={15} /></ActionIcon>
@@ -49,9 +57,39 @@ export function MessageEffects({ client, agentId, turnGroupId }: {
         </li>)}</ul>
         {query.hasNextPage && <Button size="compact-sm" variant="subtle" loading={query.isFetchingNextPage}
           onClick={() => void query.fetchNextPage()}>{t.showMore}</Button>}
+        {!query.hasNextPage && query.error === null && [...fileGroups].map(([workspaceId, callIds]) => <TurnFileHistory
+          key={`${workspaceId}:${callIds.join(',')}`} client={client} workspaceId={workspaceId} callIds={callIds} disabled={query.isFetching} />)}
       </>}
     </Modal>
   </>
+}
+
+function TurnFileHistory({ client, workspaceId, callIds, disabled }: {
+  readonly client: LensApiClient
+  readonly workspaceId: string
+  readonly callIds: readonly string[]
+  readonly disabled: boolean
+}) {
+  const t = useMessages()
+  const workspace = message(t.effectWorkspace, { id: compactId(workspaceId) })
+  const preview = useMutation({ mutationFn: () => readHistory(client, callIds) })
+  return <section>
+    <h4>{workspace}</h4>
+    <Button size="compact-sm" variant="default" leftSection={<Eye size={14} />} aria-label={message(t.turnFileHistoryFor, { workspace })}
+      disabled={disabled} loading={preview.isPending} onClick={() => preview.mutate()}>{t.turnFileHistory}</Button>
+    {preview.error !== null && <ErrorDetail error={normalizeError(preview.error)} />}
+    {preview.data !== undefined && <>
+      <p>{preview.data.revertable && preview.data.conflicts.length === 0 && preview.data.files.length > 0 ? t.turnFileReady : t.turnFileBlocked}</p>
+      <p className="settings-note">{t.turnFileSnapshot}</p>
+      <ul>{preview.data.calls.map(call => <li key={call.call_id}>{compactId(call.call_id)} · {call.found ? call.status : t.turnFileMissing}</li>)}</ul>
+      {preview.data.files.length > 0 && <ul>{preview.data.files.map(file => <li key={file.path}>
+        {file.action === 'restored' ? t.turnFileRestore : t.turnFileDelete}: {file.path}
+      </li>)}</ul>}
+      {preview.data.conflicts.length > 0 && <ul>{preview.data.conflicts.map((conflict, index) => <li key={`${conflict.call_id}:${conflict.path}:${index}`}>
+        {conflict.path || compactId(conflict.call_id)} · {conflict.reason}
+      </li>)}</ul>}
+    </>}
+  </section>
 }
 
 function classification(value: TurnEffect['classification'], t: Messages): string {
