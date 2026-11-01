@@ -1,5 +1,6 @@
 import js from '@eslint/js'
 import tseslint from 'typescript-eslint'
+import importPlugin from 'eslint-plugin-import'
 
 export default tseslint.config(
   {
@@ -27,6 +28,25 @@ export default tseslint.config(
       '@typescript-eslint/consistent-type-imports': 'error',
       '@typescript-eslint/no-explicit-any': 'error'
     }
+  },
+  {
+    files: ['apps/**/*.{ts,tsx}', 'packages/**/*.{ts,tsx}', 'scripts/.cycle-fixture-*/**/*.ts'],
+    plugins: { import: importPlugin },
+    settings: {
+      'import/extensions': ['.js', '.mjs', '.ts', '.tsx'],
+      'import/parsers': { '@typescript-eslint/parser': ['.ts', '.tsx'] },
+      'import/resolver': { typescript: { project: './tsconfig.json' } },
+      'import/internal-regex': '^@lens/'
+    },
+    rules: {
+      'import/no-unresolved': 'error',
+      'import/no-cycle': ['error', { ignoreExternal: true }]
+    }
+  },
+  {
+    files: ['scripts/.cycle-fixture-*/**/*.ts'],
+    extends: [tseslint.configs.disableTypeChecked],
+    languageOptions: { parserOptions: { projectService: false } }
   },
   {
     files: ['apps/webui/**/*.{ts,tsx}', 'packages/ui-core/**/*.{ts,tsx}', 'packages/domain/**/*.{ts,tsx}'],
