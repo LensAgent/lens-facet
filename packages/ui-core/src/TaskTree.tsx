@@ -1,7 +1,7 @@
 import type { ConfigOptions, SessionSummary, TaskSummary, ProjectSummary, WorkspaceSummary } from '@lens/contracts-types'
 import { normalizeError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
-import { ActionIcon, Button, HoverCard, Menu, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
-import { ChevronDown, ChevronRight, ChevronUp, Folder, Plus, FolderPlus, MessageCircle, MessageSquare, MoreHorizontal, Pencil, Pin, Settings, Trash2 } from 'lucide-react'
+import { ActionIcon, Button, HoverCard, Menu, Modal, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
+import { BookOpen, ChevronDown, ChevronRight, ChevronUp, Folder, Plus, FolderPlus, MessageCircle, MessageSquare, MoreHorizontal, Pencil, Pin, Settings, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query'
 import { connectionStore, queryKeys } from '@lens/domain'
@@ -15,6 +15,7 @@ import { projectTasksQuery, useProjectDetail, useProjectList, useProjectWorkspac
 import { getPreferences, setPreferences, usePreferences } from './local-preferences.js'
 import { resolveModelPreference } from './session-model-preference.js'
 import { ErrorDetail } from './RouteRunner.js'
+import { ProjectSkills } from './ProjectSkills.js'
 
 export type TaskTreeSelection = (projectId: string, taskId: string, sessionId: string | null) => void
 
@@ -209,6 +210,7 @@ function ProjectTreeNode({
   const tasksLoading = tasksPending
   const queryClient = useQueryClient()
   const [cardOpen, setCardOpen] = useState(false)
+  const [skillsOpen, setSkillsOpen] = useState(false)
   const [showAllTasks, setShowAllTasks] = useState(false)
   // Totals come from `PRJ-03`, which is only fetched while the card is open.
   const detailQuery = useProjectDetail(client, project.project_id, cardOpen)
@@ -370,6 +372,9 @@ function ProjectTreeNode({
                 </Menu.Item>
                 <Menu.Item leftSection={<FolderPlus size={13} />} onClick={() => setAddWorkspaceOpen(true)}>
                   Add Workspace folder
+                </Menu.Item>
+                <Menu.Item leftSection={<BookOpen size={13} />} onClick={() => setSkillsOpen(true)}>
+                  Project Skills
                 </Menu.Item>
                 <Menu.Divider />
                 <Menu.Item color="red" leftSection={<Trash2 size={13} />} onClick={() => setConfirmingArchive(true)}>
@@ -557,6 +562,9 @@ function ProjectTreeNode({
           </div>
         </div>
       )}
+      {skillsOpen && <Modal opened onClose={() => setSkillsOpen(false)} title={project.name} size="lg">
+        <ProjectSkills client={client} projectId={project.project_id} />
+      </Modal>}
     </li>
   )
 }

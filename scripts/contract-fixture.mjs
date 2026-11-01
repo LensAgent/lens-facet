@@ -57,7 +57,9 @@ try {
   store.appendAssistantMessage(project.id, agent.id, claimed.step.id, 'Fixture response')
   store.finishStep(project.id, claimed.step.id, 'success')
   observability = new Observability(directory, undefined)
-  const runtime = { registry: { catalog: () => [], list: () => [] }, contractDigest: () => 'fixture', capabilitiesDigest: () => 'fixture', metadataRevision: 0 }
+  const runtime = { registry: { catalog: () => [], list: () => [], discoveredSkills: () => [
+    { id: 'skill:fixture', title: 'Fixture Skill', description: 'Contract fixture' }
+  ] }, refreshSkills() {}, contractDigest: () => 'fixture', capabilitiesDigest: () => 'fixture', metadataRevision: 0 }
   app = createServer({ config, events, store, observability, defaultProjectId: project.id,
     pair: { pairDigest: 'fixture', metadataRevision: 0, validateAuthority: authority => authority,
       authorize: async () => ({ source: 'user', clientId: 'fixture', strongTrust: true, transport: 'http', correlationId: 'fixture',

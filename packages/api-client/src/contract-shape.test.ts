@@ -41,7 +41,7 @@ const types = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '
 
 /** Required (non-optional) top-level field names declared by an interface. */
 function requiredFields(name: string): readonly string[] {
-  const start = types.indexOf(`export interface ${name}`)
+  const start = types.search(new RegExp(`export interface ${name}(?=[\\s<{])`, 'u'))
   if (start < 0) throw new Error(`contracts-types has no interface ${name}`)
   const open = types.indexOf('{', start)
   const close = types.indexOf('\n}', open)
@@ -178,6 +178,32 @@ describe('server response shapes', async () => {
       // The count must agree with the collection it counts, or it is worse than no count.
       expect(detail.data.task_count as number).toBeGreaterThanOrEqual(tasks.data.items.length)
     }
+  })
+
+  it.runIf(up)('reads and updates Project Skill settings with revision CAS', async () => {
+    const projects = await (await fetch(`${BASE}/api/v1/projects`, { headers })).json() as { data: { items: { project_id: string }[] } }
+    const projectId = projects.data.items[0]?.project_id
+    if (projectId === undefined) throw new Error('The contract fixture must contain a Project.')
+    const path = `/api/v1/projects/${projectId}/skills`
+    const initialResponse = await fetch(`${BASE}${path}`, { headers })
+    expect(initialResponse.status).toBe(200)
+    const initial = await initialResponse.json() as { data: Record<string, unknown> }
+    for (const field of requiredFields('ProjectSkillSettings')) expect(initial.data).toHaveProperty(field)
+    expect(typeof initial.data.project_revision).toBe('number')
+    expect(Array.isArray(initial.data.disabled_skill_ids)).toBe(true)
+    expect(Array.isArray(initial.data.skills)).toBe(true)
+    for (const skill of initial.data.skills as Record<string, unknown>[]) {
+      for (const field of requiredFields('ProjectSkill')) expect(skill).toHaveProperty(field)
+    }
+    if (process.env.LENS_CONTRACT_FIXTURE !== '1') return
+    const put = async (revision: unknown, ids: string[]) => fetch(`${BASE}${path}`, { method: 'PUT',
+      headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify({ expected_project_revision: revision, disabled_skill_ids: ids }) })
+    const saved = await put(initial.data.project_revision, ['skill:missing'])
+    expect(saved.status).toBe(200)
+    const result = await saved.json() as { data: Record<string, unknown> }
+    expect(result.data.disabled_skill_ids).toEqual(['skill:missing'])
+    expect((await put(initial.data.project_revision, [])).status).toBe(409)
+    expect((await put(result.data.project_revision, [])).status).toBe(200)
   })
 
   it.runIf(up)('names entity ids as <entity>_id, not id', async () => {

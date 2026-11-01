@@ -1,0 +1,76 @@
+import { LensApiError, type LensApiClient } from '@lens/api-client'
+import type { ProjectSkillSettings } from '@lens/contracts-types'
+import { queryKeys } from '@lens/domain'
+import { Button, Checkbox } from '@mantine/core'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Save } from 'lucide-react'
+import { useState } from 'react'
+import { normalizeError, requireRoute } from './OperationsPrimitives.js'
+import { ErrorDetail } from './RouteRunner.js'
+
+export function ProjectSkills({ client, projectId }: { readonly client: LensApiClient; readonly projectId: string }) {
+  const queryClient = useQueryClient()
+  const key = queryKeys.route(client.scopeKey, 'PRJ-12', { project_id: projectId }, {})
+  const [draft, setDraft] = useState<{ readonly disabled: readonly string[]; readonly revision: number } | null>(null)
+  const query = useQuery({
+    queryKey: key,
+    queryFn: async ({ signal }) => parseSkills((await client.request<unknown>({ route: requireRoute('PRJ-12'),
+      path: { project_id: projectId }, signal })).data),
+    meta: { readRoute: `/api/v1/projects/${projectId}/skills` }
+  })
+  const save = useMutation({
+    mutationFn: async (change: { readonly disabled: readonly string[]; readonly revision: number }) => parseSkills((await client.request<unknown>({ route: requireRoute('PRJ-13'),
+      path: { project_id: projectId }, body: { disabled_skill_ids: change.disabled, expected_project_revision: change.revision } })).data),
+    onSuccess: data => { queryClient.setQueryData(key, data); setDraft(null) }
+  })
+  if (query.data === undefined) return <section className="project-skills"><h3>Project Skills</h3>
+    {query.error === null ? <p>Loading Skills...</p> : <>{query.error instanceof LensApiError && query.error.code === 'ROUTE_NOT_FOUND'
+      ? <p>The connected Core does not support Project Skill settings. Update Core to a matching version.</p>
+      : <ErrorDetail error={normalizeError(query.error)} />}
+      <Button size="compact-sm" variant="default" onClick={() => void query.refetch()}>Retry</Button></>}
+  </section>
+
+  const disabled = draft?.disabled ?? query.data.disabled_skill_ids
+  const skills = new Map(query.data.skills.map(skill => [skill.capability_id, skill]))
+  const discovered = new Set(skills.keys())
+  for (const id of [...query.data.disabled_skill_ids, ...disabled]) if (!skills.has(id)) skills.set(id, { capability_id: id, name: id, description: '' })
+  const changed = JSON.stringify([...disabled].sort()) !== JSON.stringify([...query.data.disabled_skill_ids].sort())
+  const conflict = save.error instanceof LensApiError && save.error.code === 'REVISION_CONFLICT'
+  return <section className="project-skills">
+    <h3>Project Skills</h3>
+    {skills.size === 0 ? <p>No Skills found.</p> : <div className="project-skills__list">
+      {[...skills.values()].sort((left, right) => left.capability_id.localeCompare(right.capability_id)).map(skill => <div key={skill.capability_id}>
+        <Checkbox label={skill.name} checked={!disabled.includes(skill.capability_id)} disabled={save.isPending}
+          onChange={event => {
+            const enabled = event.currentTarget.checked
+            setDraft(current => {
+              const next = new Set(current?.disabled ?? query.data.disabled_skill_ids)
+              if (enabled) next.delete(skill.capability_id); else next.add(skill.capability_id)
+              return { disabled: [...next].sort(), revision: current?.revision ?? query.data.project_revision }
+            })
+          }} />
+        <small>{skill.capability_id}{!discovered.has(skill.capability_id) ? ' · Unavailable in current Workspaces' : skill.description ? ` · ${skill.description}` : ''}</small>
+      </div>)}
+    </div>}
+    {save.error !== null && <ErrorDetail error={normalizeError(save.error)} />}
+    {conflict && <Button size="compact-sm" variant="default" onClick={() => { void query.refetch().then(result => {
+      if (result.data !== undefined) { setDraft(null); save.reset() }
+    }) }}>Reload and discard changes</Button>}
+    <Button size="compact-sm" leftSection={<Save size={14} />} loading={save.isPending} disabled={!changed || conflict}
+      onClick={() => { if (draft !== null) save.mutate(draft) }}>Save Skills</Button>
+  </section>
+}
+
+function parseSkills(value: unknown): ProjectSkillSettings {
+  if (!record(value) || typeof value.project_revision !== 'number' || !Number.isSafeInteger(value.project_revision) || value.project_revision < 0
+    || !Array.isArray(value.disabled_skill_ids) || !value.disabled_skill_ids.every(id => typeof id === 'string')
+    || !Array.isArray(value.skills) || !value.skills.every(skill => record(skill) && typeof skill.capability_id === 'string'
+      && typeof skill.name === 'string' && typeof skill.description === 'string')) {
+    throw new LensApiError({ code: 'CLIENT_RESPONSE_INVALID', message: 'Project Skill settings are incomplete.' })
+  }
+  return value as unknown as ProjectSkillSettings
+}
+
+function record(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}

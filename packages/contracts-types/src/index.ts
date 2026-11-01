@@ -3,11 +3,11 @@ export const CONTRACT_METADATA = Object.freeze({
   source_commit: '89899a63083700f84f5b6e3fba2dc1a496f09bc8',
   generated_at: '2026-08-25T11:26:00Z',
   contract_version: 'frontend-http-v1',
-  // Includes Agent plan, pairing, access, managed configuration, task audit and revert preview routes added after source_commit.
-  explicit_route_count: 128,
+  // Includes Agent plan, pairing, access, managed configuration, task audit, revert preview and Project Skill routes added after source_commit.
+  explicit_route_count: 130,
   required_route_count: 1,
-  total_route_count: 129,
-  error_code_count: 113
+  total_route_count: 131,
+  error_code_count: 114
 })
 
 export type Id = string
@@ -63,6 +63,18 @@ export interface ProjectDetail extends WireRecord {
   readonly task_count: number
   readonly active_task_count: number
   readonly session_count: number
+}
+
+export interface ProjectSkillSettings extends WireRecord {
+  readonly project_revision: Revision
+  readonly disabled_skill_ids: readonly string[]
+  readonly skills: readonly ProjectSkill[]
+}
+
+export interface ProjectSkill extends WireRecord {
+  readonly capability_id: string
+  readonly name: string
+  readonly description: string
 }
 
 export interface ProjectBrowseEntry extends WireRecord {
@@ -768,7 +780,7 @@ export const ERROR_CODES = [
   'PAIR_FILE_CAPACITY', 'REQUEST_TOO_LARGE', 'ROUTE_NOT_FOUND', 'METHOD_NOT_ALLOWED',
   'RESERVED_FIELD_FORBIDDEN', 'SCHEMA_INVALID', 'CONFIG_INVALID', 'CONFIG_CONFLICT',
   'ADAPTER_INCOMPATIBLE', 'CAPABILITY_DEFINITION_INVALID', 'CAPABILITY_CONFLICT',
-  'CAPABILITY_UNAVAILABLE', 'CAPABILITY_NOT_ASSIGNED', 'CAPABILITY_NOT_LOADED',
+  'CAPABILITY_UNAVAILABLE', 'CAPABILITY_NOT_ASSIGNED', 'CAPABILITY_NOT_LOADED', 'SKILL_DISABLED',
   'PROJECT_NOT_FOUND', 'PROJECT_ARCHIVED', 'PROJECT_NOT_ARCHIVABLE',
   'PROJECT_REGISTRY_INVALID', 'PROJECT_REGISTRY_CAPACITY', 'PROJECT_NAME_INVALID',
   'WORKSPACE_NOT_FOUND', 'WORKSPACE_NAME_INVALID', 'WORKSPACE_PATH_INVALID',

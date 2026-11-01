@@ -5540,7 +5540,22 @@ body.is-resizing-panel-vertical * {
 .project-modal__body--single .workspace-manager {
   width: 100%;
   max-width: 64rem;
-}@media (max-width: 52rem) {
+}
+
+.project-skills {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-sm);
+  width: 100%;
+  max-width: 64rem;
+}
+
+.project-skills h3,
+.project-skills p { margin: 0; }
+.project-skills__list { display: grid; gap: var(--space-md); width: 100%; }
+.project-skills__list small { display: block; margin-left: 1.6rem; color: var(--color-ink-muted); overflow-wrap: anywhere; }
+
+@media (max-width: 52rem) {
   .app-shell[data-mode='static'] {
     grid-template-columns: minmax(0, 1fr);
   }
