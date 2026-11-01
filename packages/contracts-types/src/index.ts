@@ -553,6 +553,7 @@ export interface PolicyPresetOption extends WireRecord {
 export interface ConfigOptions extends WireRecord {
   readonly config_digest: Digest
   readonly catalog_revision: string
+  readonly user_prompts_supported?: boolean
   readonly models: readonly ConfigOptionModel[]
   readonly model_profiles: readonly ConfigOptionModelProfile[]
   readonly roles: readonly ConfigOptionRole[]

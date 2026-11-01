@@ -1,12 +1,12 @@
 import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
 import type { ConfigOptions, SessionCreateResponse, TaskSummary } from '@lens/contracts-types'
 import { connectionStore, queryKeys } from '@lens/domain'
-import { ActionIcon, Badge, Menu, Textarea, Tooltip, UnstyledButton } from '@mantine/core'
+import { ActionIcon, Badge, Button, Menu, Popover, Textarea, Tooltip, UnstyledButton } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowUp, ChevronDown, Plus, ShieldCheck } from 'lucide-react'
+import { ArrowUp, ChevronDown, FileText, Plus, RotateCcw, ShieldCheck } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useStore } from 'zustand'
-import { getDraft, NEW_SESSION_DRAFT_KEY, setDraft } from './draft-store.js'
+import { getDraft, NEW_SESSION_DRAFT_KEY, NEW_SESSION_INSTRUCTIONS_DRAFT_KEY, setDraft } from './draft-store.js'
 import { getPreferences, setPreferences, shouldSubmitOnEnter, usePreferences } from './local-preferences.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { slashMenuBlocksSubmit, useSlashCommand, type SlashCategoryConfig, type SlashTopCommandConfig } from './slash-command.js'
@@ -42,9 +42,9 @@ class PartialSessionError extends Error {
  * one "new session" composer is ever mounted at a time), so navigating to an
  * existing Task and back doesn't silently drop whatever you'd started typing here.
  *
- * The Session is created without `SES-02`'s `initial_prompt`; the typed message is
+ * The optional initial instructions are sent in `SES-02`; the typed message is
  * sent via `AG-02` immediately after Session creation, which creates a `user`
- * Message and kick the Agent — this is what actually produces an assistant reply in
+ * Message and kicks the Agent — this is what actually produces an assistant reply in
  * the Phase 3 `ChatView` for the first turn.
  *
  * "/" command menu (2026-08-17): `/model` picks the model for the Agent about to be
@@ -73,6 +73,11 @@ export function SessionComposer({
   const setMessage = (value: string): void => {
     setMessageState(value)
     setDraft(NEW_SESSION_DRAFT_KEY, value)
+  }
+  const [initialPrompt, setInitialPromptState] = useState(() => getDraft(NEW_SESSION_INSTRUCTIONS_DRAFT_KEY))
+  const setInitialPrompt = (value: string): void => {
+    setInitialPromptState(value)
+    setDraft(NEW_SESSION_INSTRUCTIONS_DRAFT_KEY, value)
   }
   // Seeded from and written back to local preferences, so a chosen model carries to the next Task
   // instead of resetting to the Project default after every send.
@@ -178,7 +183,8 @@ export function SessionComposer({
             title: deriveTitleFromPrompt(prompt, 'New task'),
             ...(selectedModel === null ? {} : { model_reference: selectedModel }),
             ...(selectedEffort === null ? {} : { model_reasoning_effort: selectedEffort }),
-            ...(policyPreset === null ? {} : { policy_preset: policyPreset })
+            ...(policyPreset === null ? {} : { policy_preset: policyPreset }),
+            ...(initialPrompt.trim().length === 0 ? {} : { initial_prompt: initialPrompt.trim() })
           },
           idempotencyKey: crypto.randomUUID()
         })
@@ -201,6 +207,7 @@ export function SessionComposer({
     },
     onSuccess: (result) => {
       setMessage('')
+      setInitialPrompt('')
       setSelectedPolicyPreset(null)
       void queryClient.invalidateQueries()
       onSessionSelected(result.projectId, result.taskId, result.sessionId)
@@ -299,6 +306,24 @@ export function SessionComposer({
                 <Plus size={16} />
               </ActionIcon>
             </Tooltip>
+
+            <Popover position="top-start" withinPortal>
+              <Popover.Target>
+                <Tooltip label="Initial instructions">
+                  <ActionIcon aria-label="Initial instructions" color={initialPrompt.trim().length > 0 ? 'blue' : 'gray'}
+                    disabled={phase !== 'synced' || create.isPending} size="md" variant="subtle">
+                    <FileText size={16} />
+                  </ActionIcon>
+                </Tooltip>
+              </Popover.Target>
+              <Popover.Dropdown style={{ width: 'min(360px, calc(100vw - 32px))' }}>
+                <Textarea label="Initial instructions" minRows={4} value={initialPrompt}
+                  disabled={create.isPending} onChange={event => setInitialPrompt(event.currentTarget.value)} />
+                <details><summary>Preview</summary><pre className="operation-data">{initialPrompt.trim() || 'No initial instructions.'}</pre></details>
+                <Button type="button" variant="subtle" leftSection={<RotateCcw size={15} />}
+                  disabled={initialPrompt.length === 0 || create.isPending} onClick={() => setInitialPrompt('')}>Use default</Button>
+              </Popover.Dropdown>
+            </Popover>
 
             <Menu position="top-start" withinPortal>
               <Menu.Target>

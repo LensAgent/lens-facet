@@ -30,3 +30,4 @@ export function setDraft(key: string, value: string): void {
 
 /** Fixed key for `SessionComposer.tsx` — only one "new session" composer exists at a time. */
 export const NEW_SESSION_DRAFT_KEY = '__new_session__'
+export const NEW_SESSION_INSTRUCTIONS_DRAFT_KEY = '__new_session_instructions__'

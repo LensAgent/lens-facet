@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react'
 import { EmptyState, LoadingState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { ConfigWarnings } from './config-diagnostics.js'
+import { PromptSettings } from './SettingsPrompts.js'
 
 const CONFIG_QUERY_KEY = ['lens-settings', 'config']
 const CONFIG_OPTIONS_QUERY_KEY = ['lens-settings', 'config-options']
@@ -60,6 +61,7 @@ export function SettingsAgents({ client }: { readonly client: LensApiClient }) {
         <div className="settings-subheading-row"><div><span className="settings-kicker">Config roles</span><h3>Creation defaults</h3></div><span className="settings-note">Applied when a create request omits an optional model, effort or policy field.</span></div>
         {roles.map((role) => <RuntimeRoleEditor key={role.role} client={client} document={document} role={role} options={options} />)}
       </section>
+      {options?.user_prompts_supported === true && <PromptSettings client={client} document={document} />}
       {roles.length === 0 && <EmptyState>No Runtime Roles are present in the active config.</EmptyState>}
     </div>
   )
