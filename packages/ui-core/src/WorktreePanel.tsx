@@ -93,8 +93,7 @@ export function WorktreePanel({ client, projectId, sourceWorkspaceId, workspaces
     queryKey: queryKeys.route(client.scopeKey, 'RES-01', { result_id: resultId ?? '' }, {}),
     queryFn: async ({ signal }) => {
       const response = await client.request<ResultDocument>({ route: route('RES-01'), path: { result_id: resultId ?? '' }, signal })
-      const content = record(response.data.structured)?.structured_content
-      const value = record(content)
+      const value = record(response.data.structured)
       if (value === null || typeof value.path !== 'string' || value.path.length === 0 || value.branch !== pending?.branch
         || typeof value.commit !== 'string' || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u.test(value.commit)) {
         throw new LensApiError({ code: 'CLIENT_RESPONSE_INVALID', message: 'The Worktree result could not be verified.' })
