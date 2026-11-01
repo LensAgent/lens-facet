@@ -13,6 +13,8 @@ import { ConfigApplyStatus, ConfigWarnings, ModelBudgetFacts } from './config-di
 import { WebSearchFacts } from './SettingsWeb.js'
 import { ProviderModelDiscovery } from './ProviderModelDiscovery.js'
 import { CommunityModelDiscovery, useCommunityModelCatalog } from './CommunityModelDiscovery.js'
+import { usePreferences } from './local-preferences.js'
+import { message, useMessages } from './messages.js'
 
 const CONFIG_QUERY_KEY = ['lens-settings', 'config']
 const CONFIG_OPTIONS_QUERY_KEY = ['lens-settings', 'config-options']
@@ -303,6 +305,9 @@ function ModelCatalog({ client, document, provider, options }: { readonly client
 
 function ModelEditor({ client, document, provider, model, options, community, onSaved, initialModelId = '' }: { readonly client: LensApiClient; readonly document: ConfigDocument; readonly provider: ParsedProvider; readonly model?: ParsedModel; readonly options: ConfigOptions | undefined; readonly community: CommunityModelCatalog | undefined; readonly onSaved: () => void; readonly initialModelId?: string }) {
   const queryClient = useQueryClient()
+  const t = useMessages()
+  const { language } = usePreferences()
+  const locale = language === 'zh-CN' ? 'zh-CN' : 'en'
   const isNew = model === undefined
   const [modelId, setModelId] = useState(model?.modelId ?? initialModelId)
   const [contextWindowTokens, setContextWindowTokens] = useState(model?.contextWindowTokens === null || model === undefined ? '' : String(model.contextWindowTokens))
@@ -382,9 +387,15 @@ function ModelEditor({ client, document, provider, model, options, community, on
         <label><span>Prompt cache</span><NativeSelect value={cacheSupported} onChange={(event) => setCacheSupported(event.target.value as BooleanChoice)}><option value="default">Provider default</option><option value="true">Supported</option><option value="false">Unsupported</option></NativeSelect></label>
         <label><span>Native web search</span><NativeSelect aria-label={`Native web search for ${reference}`} value={nativeWebSearch} onChange={event => setNativeWebSearch(event.target.value as BooleanChoice)}><option value="default">Not declared</option><option value="true" disabled={provider.adapter === '@ai-sdk/openai-compatible'}>Supported by this endpoint and model</option><option value="false">Unsupported</option></NativeSelect><small>Enable only after verifying provider-native search support. This does not configure an independent search service.</small></label>
       </div>
-      {recorded !== null && <p className="settings-note">Last catalog suggestion: {String(recorded.source)} / {String(recorded.sourceProviderId)} / {String(recorded.contextWindowTokens)} tokens. {model?.contextWindowTokens === recorded.contextWindowTokens ? 'Configured value matches.' : 'Configured value is a manual override.'}</p>}
-      {suggestion !== null && <div className="action-row"><span>Community suggestion: {contextWindowTokens || 'unknown'} → {suggestion.contextWindowTokens.toLocaleString()} tokens ({suggestion.sourceProviderId}, {suggestion.fetchedAt})</span>
-        <Button type="button" size="compact-sm" variant="default" onClick={() => { setContextWindowTokens(String(suggestion.contextWindowTokens)); setSelectedCatalog(suggestion) }}>Use catalog value</Button></div>}
+      {recorded !== null && <p className="settings-note">{message(t.lastCatalogSuggestion, {
+        source: String(recorded.source), provider: String(recorded.sourceProviderId), tokens: String(recorded.contextWindowTokens),
+        state: model?.contextWindowTokens === recorded.contextWindowTokens ? t.catalogValueMatches : t.catalogManualOverride
+      })}</p>}
+      {suggestion !== null && <div className="action-row"><span>{message(t.communitySuggestion, {
+        current: contextWindowTokens || t.unknownValue, suggested: suggestion.contextWindowTokens.toLocaleString(locale),
+        provider: suggestion.sourceProviderId, time: new Date(suggestion.fetchedAt).toLocaleString(locale)
+      })}</span>
+        <Button type="button" size="compact-sm" variant="default" onClick={() => { setContextWindowTokens(String(suggestion.contextWindowTokens)); setSelectedCatalog(suggestion) }}>{t.useCatalogValue}</Button></div>}
       {Object.hasOwn(model?.raw ?? {}, 'programmaticToolCallingSupported') && <p className="settings-note">Legacy programmaticToolCallingSupported is preserved in the configuration file. It does not control local programmatic tool calling.</p>}
       <div className="settings-model-facts">
         <div><span>Runtime context length</span><strong>{modelOption?.context_window_tokens == null ? 'Not provided by Core' : `${modelOption.context_window_tokens.toLocaleString()} tokens`}</strong><small>Effective model configuration reported by Core.</small></div>

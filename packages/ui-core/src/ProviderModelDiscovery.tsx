@@ -6,6 +6,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, RefreshCw, Search } from 'lucide-react'
 import { useState } from 'react'
 import { ErrorDetail } from './RouteRunner.js'
+import { usePreferences } from './local-preferences.js'
+import { message, useMessages } from './messages.js'
 
 export function ProviderModelDiscovery({ client, providerId, configuredIds, onSelect }: {
   readonly client: LensApiClient
@@ -14,6 +16,9 @@ export function ProviderModelDiscovery({ client, providerId, configuredIds, onSe
   readonly onSelect: (id: string) => void
 }) {
   const queryClient = useQueryClient()
+  const t = useMessages()
+  const { language } = usePreferences()
+  const locale = language === 'zh-CN' ? 'zh-CN' : 'en'
   const [filter, setFilter] = useState('')
   const [limit, setLimit] = useState(50)
   const path = { provider_id: providerId }
@@ -29,32 +34,32 @@ export function ProviderModelDiscovery({ client, providerId, configuredIds, onSe
   const data = catalog.data?.data
   const matches = data?.model_ids.filter(id => id.toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase())) ?? []
 
-  return <section aria-label="Provider model discovery">
+  return <section aria-label={t.providerModelDiscovery}>
     <Group justify="space-between" wrap="wrap">
-      <Text fw={600} size="sm">Provider model IDs</Text>
+      <Text fw={600} size="sm">{t.providerModelIds}</Text>
       <Button type="button" size="compact-sm" variant="default" leftSection={<RefreshCw size={14} />}
-        loading={refresh.isPending} onClick={() => refresh.mutate()}>Discover models</Button>
+        loading={refresh.isPending} onClick={() => refresh.mutate()}>{t.discoverModels}</Button>
     </Group>
     {catalog.error !== null && <ErrorDetail error={normalizeError(catalog.error)} />}
     {refresh.error !== null && <ErrorDetail error={normalizeError(refresh.error)} />}
     {data !== undefined && <Stack gap="xs" mt="xs">
-      <Text size="xs" c="dimmed">{data.fetched_at === null ? 'No cached listing.' : 'Last successful listing: ' + new Date(data.fetched_at).toLocaleString()}</Text>
-      {data.configuration_changed && <Alert color="yellow">Configuration changed since this listing was fetched.</Alert>}
+      <Text size="xs" c="dimmed">{data.fetched_at === null ? t.noCachedListing : message(t.lastSuccessfulListing, { time: new Date(data.fetched_at).toLocaleString(locale) })}</Text>
+      {data.configuration_changed && <Alert color="yellow">{t.providerListingChanged}</Alert>}
       {data.fetched_at !== null && <>
-        <Text size="xs" c="dimmed">Context length and capabilities are not provided by this listing.</Text>
-        <TextInput aria-label="Filter Provider model IDs" placeholder="Filter models" leftSection={<Search size={14} />}
+        <Text size="xs" c="dimmed">{t.listingMissingFacts}</Text>
+        <TextInput aria-label={t.filterProviderModels} placeholder={t.filterModels} leftSection={<Search size={14} />}
           value={filter} onChange={event => { setFilter(event.currentTarget.value); setLimit(50) }} />
         <ScrollArea.Autosize mah={240}>
           <Stack gap="xs">
             {matches.slice(0, limit).map(id => <Group key={id} justify="space-between" wrap="nowrap">
               <Text size="sm" style={{ overflowWrap: 'anywhere', minWidth: 0 }}>{id}</Text>
-              {configuredIds.includes(id) ? <Text size="xs" c="dimmed">Configured</Text>
-                : <Button type="button" size="compact-xs" variant="subtle" leftSection={<Plus size={13} />} onClick={() => onSelect(id)}>Add</Button>}
+              {configuredIds.includes(id) ? <Text size="xs" c="dimmed">{t.configured}</Text>
+                : <Button type="button" size="compact-xs" variant="subtle" leftSection={<Plus size={13} />} onClick={() => onSelect(id)}>{t.add}</Button>}
             </Group>)}
           </Stack>
         </ScrollArea.Autosize>
-        {matches.length === 0 && <Text size="sm" c="dimmed">No matching model IDs.</Text>}
-        {matches.length > limit && <Group><Button type="button" size="compact-xs" variant="subtle" onClick={() => setLimit(value => value + 50)}>Show more</Button></Group>}
+        {matches.length === 0 && <Text size="sm" c="dimmed">{t.noMatchingModelIds}</Text>}
+        {matches.length > limit && <Group><Button type="button" size="compact-xs" variant="subtle" onClick={() => setLimit(value => value + 50)}>{t.showMore}</Button></Group>}
       </>}
     </Stack>}
   </section>

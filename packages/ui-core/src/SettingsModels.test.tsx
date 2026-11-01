@@ -7,9 +7,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { parse } from 'jsonc-parser'
 import { afterEach, expect, it, vi } from 'vitest'
 import { SettingsModels } from './SettingsModels.js'
+import { setPreferences } from './local-preferences.js'
 
 const queries: QueryClient[] = []
-afterEach(() => { cleanup(); for (const query of queries.splice(0)) query.clear() })
+afterEach(() => { cleanup(); for (const query of queries.splice(0)) query.clear(); setPreferences({ language: 'en' }) })
 
 const initialContent = `{
   // Preserve the provider catalog comment.
@@ -114,6 +115,19 @@ it.each([false, true])('requires confirmation and retains manual precedence afte
     fetchedAt: communityCatalog.fetched_at, contentDigest: communityCatalog.content_digest,
     sourceUpdatedAt: null, contextWindowTokens: 256000
   })
+})
+
+it('updates community catalog controls when language changes without losing a model draft', async () => {
+  const fixture = draw({ community: true, readOptions: async () => ({ ...runtimeOptions, community_model_catalog_supported: true }) })
+  const input = await screen.findByRole('spinbutton', { name: 'Context length' }) as HTMLInputElement
+  await screen.findByRole('button', { name: 'Use catalog value' })
+  fireEvent.change(input, { target: { value: '192000' } })
+  act(() => setPreferences({ language: 'zh-CN' }))
+  expect(screen.getByRole('button', { name: '采用目录数值' })).not.toBeNull()
+  expect(screen.getByRole('textbox', { name: '目录供应商 ID' })).not.toBeNull()
+  expect(screen.getByText(/社区建议：192000/)).not.toBeNull()
+  expect(input.value).toBe('192000')
+  expect(fixture.writes()).toHaveLength(0)
 })
 
 it('preserves JSONC comments, legacy PTC and unknown fields when editing a model', async () => {
