@@ -4,7 +4,6 @@ import type {
   AgentSummary,
   CapabilityAssignmentSummary,
   ConfigOptions,
-  LoadedCapabilitySummary,
   MessageDocument,
   Page,
   PendingMessageSummary,
@@ -56,11 +55,8 @@ export function OperationsAgents({
   )
   const runs = runsQuery.data?.data.items ?? []
   const selectedRun = runs.find((run) => run.run_id === selectedRunId) ?? runs[0] ?? null
-  const assignedQuery = useOperationQuery<Page<CapabilityAssignmentSummary>>(
-    client, 'AG-05', { agent_id: activeAgentId }, { limit: 100, view: 'assigned' }, activeAgentId.length > 0
-  )
-  const loadedQuery = useOperationQuery<Page<LoadedCapabilitySummary>>(
-    client, 'AG-05', { agent_id: activeAgentId }, { limit: 100, view: 'loaded' }, activeAgentId.length > 0
+  const assignedQuery = useOperationQuery<readonly CapabilityAssignmentSummary[]>(
+    client, 'AG-05', { agent_id: activeAgentId }, {}, activeAgentId.length > 0
   )
   const configOptionsQuery = useOperationQuery<ConfigOptions>(client, 'CORE-15', {}, {}, activeAgentId.length > 0)
   const pendingQuery = useOperationQuery<Page<PendingMessageSummary>>(
@@ -156,12 +152,11 @@ export function OperationsAgents({
         </QueryCard>
 
         <SubagentForms client={client} agentId={activeAgentId} />
+        {assignedQuery.error !== null && <ErrorDetail error={normalizeError(assignedQuery.error)} />}
         <CapabilityControl
           client={client}
           agentId={activeAgentId}
-          agentRevision={agentQuery.data?.data.agent.revision ?? null}
-          assigned={assignedQuery.data?.data.items ?? []}
-          loadedIds={new Set((loadedQuery.data?.data.items ?? []).map((item) => item.capability_id))}
+          assigned={assignedQuery.data?.data ?? []}
         />
         <PendingMessageQueue
           agentId={activeAgentId}
@@ -329,18 +324,15 @@ function SubagentForms({ client, agentId }: { readonly client: LensApiClient; re
 
 function CapabilityControl({
   agentId,
-  agentRevision,
   assigned,
-  client,
-  loadedIds
+  client
 }: {
   readonly agentId: string
-  readonly agentRevision: number | null
   readonly assigned: readonly CapabilityAssignmentSummary[]
   readonly client: LensApiClient
-  readonly loadedIds: ReadonlySet<string>
 }) {
-  const [globalId, setGlobalId] = useState(assigned[0]?.capability_id ?? '')
+  const [selectedId, setSelectedId] = useState('')
+  const globalId = assigned.some(item => item.capability_id === selectedId) ? selectedId : assigned[0]?.capability_id ?? ''
   const assignment = useOperationQuery<WireRecord>(
     client, 'CORE-14', { agent_id: agentId, capability_id: globalId }, {}, agentId.length > 0 && globalId.length > 0
   )
@@ -354,21 +346,21 @@ function CapabilityControl({
       <SelectionList
         emptyLabel="No assigned Capabilities."
         getId={(item) => item.capability_id}
-        getTitle={(item) => `${item.capability_id}${loadedIds.has(item.capability_id) ? ' · loaded' : ''}`}
+        getTitle={(item) => `${item.capability_id}${item.loaded ? ' · loaded' : ''}`}
         items={assigned}
-        onSelect={(id) => setGlobalId(id)}
+        onSelect={(id) => setSelectedId(id)}
         selectedId={globalId}
         title="Assigned capabilities"
       />
       <div className="action-row">
         <Button variant="filled" disabled={action.isPending || globalId.length === 0} onClick={() => action.mutate({
-          routeId: 'AG-07', path: { agent_id: agentId }, body: { capability_ids: [globalId], expected_agent_revision: agentRevision }
+          routeId: 'AG-07', path: { agent_id: agentId }, body: { capability_id: globalId }
         })} type="button">Load</Button>
         <Button variant="default" disabled={action.isPending || globalId.length === 0} onClick={() => action.mutate({
-          routeId: 'AG-08', path: { agent_id: agentId }, body: { capability_ids: [globalId], expected_agent_revision: agentRevision }
+          routeId: 'AG-08', path: { agent_id: agentId }, body: { capability_id: globalId }
         })} type="button">Unload</Button>
         <Button variant="default" disabled={action.isPending} onClick={() => action.mutate({
-          routeId: 'AG-06', path: { agent_id: agentId }, body: { expected_agent_revision: agentRevision }
+          routeId: 'AG-06', path: { agent_id: agentId }, body: {}
         })} type="button">Refresh assignment</Button>
       </div>
       {action.error !== null && <ErrorDetail error={normalizeError(action.error)} />}

@@ -1,5 +1,5 @@
 import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
-import type { AgentSummary, CapabilityAssignmentSummary, LoadedCapabilitySummary, Page } from '@lens/contracts-types'
+import type { AgentSummary, CapabilityAssignmentSummary, Page } from '@lens/contracts-types'
 import { connectionStore, queryKeys } from '@lens/domain'
 import { Badge, Button, Code, Textarea, TextInput, UnstyledButton } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -28,7 +28,7 @@ import { ErrorDetail } from './RouteRunner.js'
  *   `config/lens.jsonc`, editable in Settings → Models instead.
  * - Capabilities are the one real per-Agent edit path: `AG-06` (refresh the
  *   Assigned set from current Role config), `AG-07`/`AG-08` (load/unload within
- *   the Assigned set), all CAS-guarded by `expected_agent_revision`.
+ *   the Assigned set), while the Agent is idle.
  */
 export function AgentsPanel({ client, sessionId }: { readonly client: LensApiClient; readonly sessionId: string }) {
   const phase = useStore(connectionStore, (state) => state.phase)
@@ -168,35 +168,21 @@ function AgentDetailView({ client, agent }: { readonly client: LensApiClient; re
   const queryClient = useQueryClient()
 
   const assignedQuery = useQuery({
-    queryKey: queryKeys.route(identity, 'AG-05', { agent_id: agent.agent_id }, { limit: 100, view: 'assigned' }),
-    queryFn: async ({ signal }) => client.request<Page<CapabilityAssignmentSummary>>({
+    queryKey: queryKeys.route(identity, 'AG-05', { agent_id: agent.agent_id }, {}),
+    queryFn: async ({ signal }) => client.request<readonly CapabilityAssignmentSummary[]>({
       route: requireRoute('AG-05'),
       path: { agent_id: agent.agent_id },
-      query: { limit: 100, view: 'assigned' },
       signal
     }),
     meta: { readRoute: `/api/v1/agents/${agent.agent_id}/capabilities` }
   })
-  const loadedQuery = useQuery({
-    queryKey: queryKeys.route(identity, 'AG-05', { agent_id: agent.agent_id }, { limit: 100, view: 'loaded' }),
-    queryFn: async ({ signal }) => client.request<Page<LoadedCapabilitySummary>>({
-      route: requireRoute('AG-05'),
-      path: { agent_id: agent.agent_id },
-      query: { limit: 100, view: 'loaded' },
-      signal
-    }),
-    meta: { readRoute: `/api/v1/agents/${agent.agent_id}/capabilities` }
-  })
-
-  const assigned = assignedQuery.data?.data.items ?? []
-  const loadedIds = new Set((loadedQuery.data?.data.items ?? []).map((item) => item.capability_id))
-  const loadStateKnown = !loadedQuery.isPending && loadedQuery.error === null
+  const assigned = assignedQuery.data?.data ?? []
 
   const toggle = useMutation({
     mutationFn: async ({ capabilityId, load }: { readonly capabilityId: string; readonly load: boolean }) => client.request({
       route: requireRoute(load ? 'AG-07' : 'AG-08'),
       path: { agent_id: agent.agent_id },
-      body: { capability_ids: [capabilityId], expected_agent_revision: agent.revision }
+      body: { capability_id: capabilityId }
     }),
     onSuccess: () => void queryClient.invalidateQueries()
   })
@@ -205,7 +191,7 @@ function AgentDetailView({ client, agent }: { readonly client: LensApiClient; re
     mutationFn: async () => client.request({
       route: requireRoute('AG-06'),
       path: { agent_id: agent.agent_id },
-      body: { expected_agent_revision: agent.revision }
+      body: {}
     }),
     onSuccess: () => void queryClient.invalidateQueries()
   })
@@ -232,23 +218,24 @@ function AgentDetailView({ client, agent }: { readonly client: LensApiClient; re
         </header>
         {refresh.error !== null && <ErrorDetail error={normalizeError(refresh.error)} />}
         <p className="settings-note">Loading changes model availability for this Agent; authorization still applies.</p>
-        {(assignedQuery.isPending || loadedQuery.isPending) && <LoadingState>Loading capabilities…</LoadingState>}
+        {assignedQuery.isPending && <LoadingState>Loading capabilities…</LoadingState>}
         {assignedQuery.error !== null && <ErrorDetail error={normalizeError(assignedQuery.error)} />}
-        {loadedQuery.error !== null && <ErrorDetail error={normalizeError(loadedQuery.error)} />}
         {!assignedQuery.isPending && assignedQuery.error === null && assigned.length === 0 && (
           <EmptyState>No Capabilities are assigned to this Agent.</EmptyState>
         )}
         <ul className="agent-capability-list">
           {assigned.map((item) => {
-            const loaded = loadedIds.has(item.capability_id)
+            const loaded = item.loaded === true
+            const loadStateKnown = typeof item.loaded === 'boolean'
             return (
               <li key={item.capability_id} className="agent-capability-row">
                 <div>
                   <strong>{item.capability_id}</strong>
-                  <span>{item.load_mode}</span>
+                  <span>{item.load_mode ?? 'Load mode unknown'} · {item.discovered === undefined ? 'Discovery unknown' : item.discovered ? 'Discovered' : 'Not discovered'}</span>
+                  {typeof item.in_current_attempt === 'boolean' && <span>{item.in_current_attempt ? 'In current attempt snapshot' : 'Not in current attempt snapshot'}</span>}
                 </div>
                 <Button
-                  disabled={toggle.isPending || !loadStateKnown}
+                  disabled={toggle.isPending || !loadStateKnown || item.available === false && !loaded}
                   onClick={() => toggle.mutate({ capabilityId: item.capability_id, load: !loaded })}
                   variant={loaded ? 'filled' : 'default'}
                 >

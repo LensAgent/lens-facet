@@ -187,12 +187,17 @@ function McpServerCard({
 
   const changed = endpoint !== server.endpoint || token.trim().length > 0
   const invalid = endpoint.trim().length === 0
+  const discovery = document.mcp_discovery?.[server.id]
 
   return (
     <div className="settings-provider">
       <header>
         <strong>{server.id}</strong>
       </header>
+      <p className="settings-note">{discovery === undefined ? 'Startup discovery status unavailable or pending restart.'
+        : discovery.state === 'succeeded'
+          ? `Startup discovery succeeded${discovery.tool_count === null ? '.' : `: ${discovery.tool_count} tools.`}`
+          : `Startup discovery failed${discovery.error_code === undefined ? '.' : `: ${discovery.error_code}.`}`}</p>
       <label>
         <span>Endpoint</span>
         <Input value={endpoint} placeholder="https://mcp.example.com/mcp" onChange={(event) => setEndpoint(event.target.value)} />

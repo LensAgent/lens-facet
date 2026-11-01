@@ -137,15 +137,16 @@ export interface AgentSummary extends WireRecord {
   readonly revision: Revision
 }
 
-/** `AG-05` (`view=assigned`) item shape. See `frontend-api-requirements.md` §3.1. */
+/** An Agent's assigned Capability and its current load state. */
 export interface CapabilityAssignmentSummary extends WireRecord {
-  readonly agent_id: Id
   readonly capability_id: Id
-  readonly definition_version: string
-  readonly definition_digest: Digest
-  readonly load_mode: 'eager' | 'deferred'
-  readonly assigned_by: string
-  readonly assigned_at: Rfc3339Utc
+  readonly policy: string
+  readonly loaded: boolean
+  readonly discovered?: boolean
+  readonly available?: boolean
+  readonly load_mode?: 'eager' | 'deferred' | null
+  readonly in_current_attempt?: boolean | null
+  readonly current_attempt_id?: Id | null
 }
 
 /** `AG-05` (`view=loaded`) item shape. See `frontend-api-requirements.md` §3.1. */
@@ -462,6 +463,7 @@ export interface SchemaIssue extends WireRecord {
 
 /** `CFG-01`/`CFG-03` response. See `frontend-api-requirements.md` §3.4. */
 export interface ConfigDocument extends WireRecord {
+  readonly mcp_discovery?: Readonly<Record<string, { readonly state: 'succeeded' | 'failed'; readonly tool_count: number | null; readonly error_code?: string }>>
   readonly content: string | null
   readonly content_omitted: boolean
   readonly file_size_bytes: string

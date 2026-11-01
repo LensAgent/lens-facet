@@ -18,9 +18,8 @@ function draw(failLoaded: boolean) {
       parent_agent_id: null, is_subagent: false, subagent_list: [], model_reference: 'fixture/model',
       model_reasoning_effort: 'none', policy_preset: 'default', revision: 3 }], next_cursor: null } }
     if (input.route.id === 'AG-05') {
-      if (input.query?.view === 'assigned') return { data: { items: [{ capability_id: 'fixture.tool', load_mode: 'deferred' }], next_cursor: null } }
       if (failLoaded) throw new LensApiError({ message: 'Loaded capabilities unavailable.' })
-      return { data: { items: loaded ? [{ capability_id: 'fixture.tool' }] : [], next_cursor: null } }
+      return { data: [{ capability_id: 'fixture.tool', policy: 'read_only', load_mode: 'deferred', loaded }] }
     }
     if (input.route.id === 'AG-07') { loaded = true; return { data: {} } }
     throw new Error(`Unexpected route: ${input.route.id}`)
@@ -37,8 +36,7 @@ it('keeps loading controls disabled when the server load state cannot be read', 
   const request = draw(true)
   fireEvent.click(await screen.findByRole('button', { name: /Fixture Agent/ }))
   expect(await screen.findByText('Loaded capabilities unavailable.')).not.toBeNull()
-  const button = screen.getByRole('button', { name: 'Load status unavailable' }) as HTMLButtonElement
-  expect(button.disabled).toBe(true)
+  expect(screen.queryByRole('button', { name: 'Not loaded · Load' })).toBeNull()
   expect(request.mock.calls.every(([input]) => input.route.id !== 'AG-07' && input.route.id !== 'AG-08')).toBe(true)
 })
 
@@ -48,5 +46,5 @@ it('uses the existing per-Agent load command after reading actual state', async 
   fireEvent.click(await screen.findByRole('button', { name: 'Not loaded · Load' }))
   await waitFor(() => expect(screen.getByRole('button', { name: 'Loaded · Unload' })).not.toBeNull())
   const write = request.mock.calls.find(([input]) => input.route.id === 'AG-07')?.[0]
-  expect(write?.body).toEqual({ capability_ids: ['fixture.tool'], expected_agent_revision: 3 })
+  expect(write?.body).toEqual({ capability_id: 'fixture.tool' })
 })
