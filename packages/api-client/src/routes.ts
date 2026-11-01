@@ -170,6 +170,7 @@ export const ROUTES = [
   route('CTX-14', 'POST', '/api/v1/agents/:agent_id/context/fork', 'context', 'Fork Context', 'Create an Agent fork through a TurnGroup.', { bodyTemplate: { through_turn_group_id: '', expected_context_revision: 0, name: '' } }),
   route('CTX-15', 'GET', '/api/v1/agents/:agent_id/context/idle-compaction', 'context', 'Idle compaction status', 'Read the Agent idle-compaction authorization and latest status.'),
   route('CTX-16', 'PUT', '/api/v1/agents/:agent_id/context/idle-compaction', 'context', 'Set idle compaction', 'Enable or disable idle compaction with revision CAS.', { bodyTemplate: { enabled: false, expected_revision: 0 } }),
+  route('CTX-17', 'GET', '/api/v1/agents/:agent_id/context/turn-groups/:turn_group_id/effects', 'context', 'Recorded turn effects', 'Page recorded non-read-only Calls without executing a revert.', { queryTemplate: page }),
   route('CALL-01', 'GET', '/api/v1/calls', 'call', 'Call list', 'Page user or LLM Calls by state.', { queryTemplate: page }),
   route('CALL-02', 'POST', '/api/v1/calls', 'call', 'Direct Call', 'Create a direct capability Call in a selected Project Workspace using an Idempotency-Key.', { idempotentMutation: true, bodyTemplate: { capability_id: '', arguments: {}, workspace_id: '' } }),
   route('CALL-03', 'GET', '/api/v1/calls/:call_id', 'call', 'Call detail', 'Read Call facts, policy and Result reference.'),

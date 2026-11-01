@@ -129,7 +129,8 @@ export function useChatData(client: LensApiClient, agentId: string, identity: st
   const waitingCalls = (waitingCallsQuery.data?.data.items ?? []).filter(call => call.agent_id === agentId)
   const messagesPending = messageIds.length > 0 && (messagesQuery.isPending || messagesQuery.isPlaceholderData)
   const sideQuestionsSupported = configOptionsQuery.data?.data.side_questions_supported === true
-  return { agentQuery, agentDetail, session, models, sideQuestionsSupported, activeRun, recentRunsQuery, trackedRun, runIsActive, runDetailQuery,
+  const turnEffectsSupported = configOptionsQuery.data?.data.turn_effects_supported === true
+  return { agentQuery, agentDetail, session, models, sideQuestionsSupported, turnEffectsSupported, activeRun, recentRunsQuery, trackedRun, runIsActive, runDetailQuery,
     activeStepId, stepOutputQuery, stepOutput, contextQuery, messageItems, messageIds, messagesQuery, messageById, waitingCalls, messagesPending }
 }
 

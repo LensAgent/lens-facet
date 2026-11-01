@@ -27,6 +27,7 @@ import { Markdown } from './Markdown.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { MessageExecutionDetails, messageSourceStep } from './MessageExecutionDetails.js'
 import { MessageFork } from './MessageFork.js'
+import { MessageEffects } from './MessageEffects.js'
 import { RecoveryGuidance } from './recovery-guidance.js'
 import { slashMenuBlocksSubmit, useSlashCommand, type SlashCategoryConfig, type SlashTopCommandConfig } from './slash-command.js'
 import { SlashMenu } from './SlashMenu.js'
@@ -118,7 +119,7 @@ export function ChatView({
   const synced = phase === 'synced'
   const identity = client.scopeKey
 
-  const { agentQuery, agentDetail, session, models, sideQuestionsSupported, activeRun, recentRunsQuery, trackedRun, runIsActive, runDetailQuery,
+  const { agentQuery, agentDetail, session, models, sideQuestionsSupported, turnEffectsSupported, activeRun, recentRunsQuery, trackedRun, runIsActive, runDetailQuery,
     activeStepId, stepOutputQuery, stepOutput, contextQuery, messageItems, messageIds, messagesQuery, messageById,
     waitingCalls, messagesPending } = useChatData(client, agentId, identity, synced)
   const agentModel = agentDetail?.agent.model_reference ?? null
@@ -472,6 +473,8 @@ export function ChatView({
               <WebActivityView activity={message?.web} />
               {message?.role === 'assistant' && <MessageExecutionDetails client={client} stepId={messageSourceStep(message)} />}
               {message !== undefined && agentDetail !== null && <MessageFork client={client} agent={agentDetail.agent} item={item} />}
+              {message?.role === 'user' && turnEffectsSupported && typeof item.turn_group_id === 'string' && item.turn_group_id.length > 0
+                && <MessageEffects client={client} agentId={agentId} turnGroupId={item.turn_group_id} />}
             </div>
           )
         })}

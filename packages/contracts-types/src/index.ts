@@ -4,9 +4,9 @@ export const CONTRACT_METADATA = Object.freeze({
   generated_at: '2026-08-25T11:26:00Z',
   contract_version: 'frontend-http-v1',
   // Includes Agent plan, pairing, access, managed configuration, task audit, revert preview and Project Skill routes added after source_commit.
-  explicit_route_count: 144,
+  explicit_route_count: 145,
   required_route_count: 1,
-  total_route_count: 145,
+  total_route_count: 146,
   error_code_count: 115
 })
 
@@ -35,6 +35,32 @@ export interface Page<T> {
   readonly items: readonly T[]
   readonly next_cursor: string | null
   readonly collection_revision: string
+}
+
+export interface TurnEffect {
+  readonly call_id: string
+  readonly workspace_id: string
+  readonly capability_id: string
+  readonly effect: string
+  readonly state: string
+  readonly outcome: string | null
+  readonly outcome_unknown: boolean
+  readonly parent_call_id: string | null
+  readonly revision: number
+  readonly step_ordinal: number
+  readonly classification: 'pending' | 'unknown' | 'coordinator' | 'file_candidate' | 'other_effect'
+}
+
+export interface TurnEffects {
+  readonly turn_group_id: string
+  readonly group_state: string
+  readonly group_kind: string
+  readonly context_revision: number
+  readonly active_run: boolean
+  readonly inventory: 'recorded_calls' | 'unlinked_context'
+  readonly items: readonly TurnEffect[]
+  readonly next_cursor: string | null
+  readonly collection_revision: number
 }
 
 export interface ProjectSummary extends WireRecord {
@@ -641,6 +667,7 @@ export interface ConfigOptions extends WireRecord {
   readonly user_prompts_supported?: boolean
   readonly provider_model_catalog_supported?: boolean
   readonly community_model_catalog_supported?: boolean
+  readonly turn_effects_supported?: boolean
   readonly initial_prompt_defaults_supported?: boolean
   readonly initial_prompt_default_version?: number | null
   readonly idle_compaction_supported?: boolean
