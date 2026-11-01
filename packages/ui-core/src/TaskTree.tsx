@@ -1,7 +1,7 @@
 import type { ConfigOptions, SessionSummary, TaskSummary, ProjectSummary, WorkspaceSummary } from '@lens/contracts-types'
 import { normalizeError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
 import { ActionIcon, Button, HoverCard, Menu, Modal, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
-import { BookOpen, ChevronDown, ChevronRight, ChevronUp, Folder, Plus, FolderPlus, MessageCircle, MessageSquare, MoreHorizontal, Pencil, Pin, Settings, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, ChevronUp, Folder, Plus, FolderPlus, MessageCircle, MessageSquare, MoreHorizontal, Pencil, Pin, Settings, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query'
 import { connectionStore, queryKeys } from '@lens/domain'
@@ -16,6 +16,7 @@ import { getPreferences, setPreferences, usePreferences } from './local-preferen
 import { resolveModelPreference } from './session-model-preference.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { ProjectSkills } from './ProjectSkills.js'
+import { ProjectDepth } from './ProjectDepth.js'
 
 export type TaskTreeSelection = (projectId: string, taskId: string, sessionId: string | null) => void
 
@@ -373,8 +374,8 @@ function ProjectTreeNode({
                 <Menu.Item leftSection={<FolderPlus size={13} />} onClick={() => setAddWorkspaceOpen(true)}>
                   Add Workspace folder
                 </Menu.Item>
-                <Menu.Item leftSection={<BookOpen size={13} />} onClick={() => setSkillsOpen(true)}>
-                  Project Skills
+                <Menu.Item leftSection={<Settings size={13} />} onClick={() => setSkillsOpen(true)}>
+                  Project settings
                 </Menu.Item>
                 <Menu.Divider />
                 <Menu.Item color="red" leftSection={<Trash2 size={13} />} onClick={() => setConfirmingArchive(true)}>
@@ -563,7 +564,10 @@ function ProjectTreeNode({
         </div>
       )}
       {skillsOpen && <Modal opened onClose={() => setSkillsOpen(false)} title={project.name} size="lg">
-        <ProjectSkills client={client} projectId={project.project_id} />
+        <div className="project-settings">
+          <ProjectDepth client={client} projectId={project.project_id} />
+          <ProjectSkills client={client} projectId={project.project_id} />
+        </div>
       </Modal>}
     </li>
   )

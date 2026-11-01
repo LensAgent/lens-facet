@@ -5542,6 +5542,8 @@ body.is-resizing-panel-vertical * {
   max-width: 64rem;
 }
 
+.project-settings { display: grid; gap: var(--space-lg); }
+
 .project-skills {
   display: grid;
   justify-items: start;

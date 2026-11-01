@@ -7,7 +7,7 @@ export const CONTRACT_METADATA = Object.freeze({
   explicit_route_count: 130,
   required_route_count: 1,
   total_route_count: 131,
-  error_code_count: 114
+  error_code_count: 115
 })
 
 export type Id = string
@@ -40,6 +40,7 @@ export interface Page<T> {
 export interface ProjectSummary extends WireRecord {
   readonly project_id: Id
   readonly name: string
+  readonly max_subagent_depth?: number
   readonly archived_at: Rfc3339Utc | null
   readonly created_at: Rfc3339Utc
   readonly updated_at: Rfc3339Utc
@@ -796,7 +797,7 @@ export const ERROR_CODES = [
   'SNAPSHOT_TOO_LARGE', 'STARTUP_PENDING', 'CONTEXT_LOCKED', 'CONTEXT_ORDER_INVALID',
   'CONTEXT_GROUP_INVALID', 'CONTEXT_BUILD_FAILED', 'CONTEXT_OVERRIDE_CONFLICT',
   'CONTEXT_OVERRIDE_OVERLAP', 'CONTEXT_OVERRIDE_NOT_FOUND', 'FORK_SOURCE_CHANGED',
-  'SUBAGENT_TARGET_INVALID', 'SUBAGENT_INPUT_REQUIRED', 'MESSAGE_REQUEST_KEY_REQUIRED',
+  'SUBAGENT_TARGET_INVALID', 'SUBAGENT_INPUT_REQUIRED', 'SUBAGENT_DEPTH_EXCEEDED', 'MESSAGE_REQUEST_KEY_REQUIRED',
   'MESSAGE_REQUEST_KEY_CONFLICT', 'IDEMPOTENCY_KEY_INVALID', 'CALL_NOT_FOUND',
   'CALL_STATE_CONFLICT', 'CALL_ARGUMENTS_INVALID', 'CALL_WAITING_USER', 'USER_INPUT_INVALID',
   'POLICY_PRESET_MISSING', 'POLICY_REQUIRES_DIRECT_CALL', 'DIRECT_REQUEST_KEY_REQUIRED', 'DIRECT_REQUEST_KEY_CONFLICT',
