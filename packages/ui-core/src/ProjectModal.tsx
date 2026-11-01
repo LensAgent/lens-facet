@@ -4,7 +4,7 @@ import { ActionIcon, Alert, Badge, Button, Checkbox, Code, Group, Loader, Modal,
 import { useExecutors, WorkspaceAccessError } from './CreateRemoteProject.js'
 import { useMediaQuery } from '@mantine/hooks'
 import { Check, FileText, Folder, FolderPlus, FolderTree, GitBranch, Home, Pencil, Plus, Save, Search, Settings, Trash2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useDirectCall } from './direct-call.js'
 import { setPreferences, usePreferences } from './local-preferences.js'
@@ -14,6 +14,7 @@ import { ResizableSplit } from './ResizableSplit.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { useCapabilityCatalog } from './capability-catalog.js'
 import { WorktreePanel } from './WorktreePanel.js'
+import { appendDirectoryPage, type DirectoryListing } from './directory-listing.js'
 
 type ProjectPane = 'files' | 'workspaces' | 'worktree'
 
@@ -35,8 +36,7 @@ type ProjectPane = 'files' | 'workspaces' | 'worktree'
  *   breadcrumb segment to jump back up, click a file to `read_file` it. There is no
  *   native OS "choose a directory" dialog here because a browser picker selects
  *   a path on the browser machine, not on the machine running `lens-core`. The
- *   browser is scoped to the active Workspace. Each folder
- *   level is derived client-side from a recursive `glob` result.
+ *   browser is scoped to the active Workspace. Each folder is read in bounded pages.
  * - Search: `grep` for a literal/regex across files, optionally scoped by a glob
  *   filter; click a match to jump straight to reading that file.
  *
@@ -45,14 +45,8 @@ type ProjectPane = 'files' | 'workspaces' | 'worktree'
  * warnings, etc. — not asked for here). "New Folder" (2026-08-21) is the one
  * exception, and only because there's no other way to create an empty folder at
  * all: there is no `mkdir`-style Capability in the real backend. `edit_file` create does
- * recursively create parent directories as a side effect
- * as part of the file commit,
- * so "New Folder" actually writes a small placeholder file inside the new folder.
- * That placeholder is deliberately **not** named `.gitkeep` (the common git
- * convention) — verified live that a dot-prefixed file is invisible to `glob`'s
- * default (non-hidden) walk, which would make the just-created folder immediately
- * disappear from this same Browse tab. The placeholder here is a plain, visible
- * `placeholder.txt`.
+ * recursively create parent directories as a side effect as part of the file commit,
+ * so "New Folder" writes a small `placeholder.txt` file inside the new folder.
  *
  * Closing saves the selected-root browser position for this Workspace in local
  * preferences; it does not change the server-owned Workspace. That stored path can outlive the folder
@@ -567,16 +561,28 @@ function BrowseTab({
   const [creatingFolder, setCreatingFolder] = useState(false)
   const [searching, setSearching] = useState(false)
   const [newFolderName, setNewFolderName] = useState('')
+  const [listing, setListing] = useState<{ readonly path: string; readonly data: DirectoryListing } | null>(null)
+  const [listError, setListError] = useState<{ readonly path: string; readonly error: unknown } | null>(null)
+  const requestNumber = useRef(0)
   const listCall = useDirectCall(client, 'structured')
   const createFolderCall = useDirectCall(client)
   const roots = workspacePaths.map((path) => normalizeBrowsePath(path, isWindowsAbsolutePath(path)))
   const currentRoot = findWorkspaceRoot(currentPath, roots) ?? roots[0] ?? ''
 
-  const refresh = (path: string): void => {
+  const refresh = (path: string, previous: DirectoryListing | null = null): void => {
     if (path.length === 0) return
-    const args: Record<string, unknown> = { pattern: '**/*', max_results: 5000 }
-    args.path = path
-    listCall.mutate({ capabilityId: 'glob', arguments: args, workspaceId })
+    const request = ++requestNumber.current
+    if (previous === null) setListing(null)
+    setListError(null)
+    listCall.mutate({ capabilityId: 'read_file', arguments: { path, offset: previous?.nextOffset ?? 0, max_lines: 250, max_bytes: 65536 }, workspaceId }, {
+      onSuccess: result => {
+        if (request !== requestNumber.current) return
+        const page = appendDirectoryPage(result.structured, previous, isWindowsAbsolutePath(path))
+        if (page === null) setListError({ path, error: new LensApiError({ code: 'CLIENT_RESPONSE_INVALID', message: 'The directory listing is incomplete or changed. Refresh to try again.' }) })
+        else setListing({ path, data: page })
+      },
+      onError: error => { if (request === requestNumber.current) setListError({ path, error }) }
+    })
   }
 
   useEffect(() => {
@@ -584,7 +590,7 @@ function BrowseTab({
     // StrictMode cleans up its trial effect before this task runs, so only the
     // committed effect creates a Direct Call and owns its mutation observer.
     const timer = window.setTimeout(() => refresh(currentPath), 0)
-    return () => window.clearTimeout(timer)
+    return () => { window.clearTimeout(timer); requestNumber.current += 1 }
     // Deliberately only re-runs on navigation (`currentPath`) — this project has no
     // react-hooks lint plugin, so there's no exhaustive-deps rule to satisfy.
   }, [currentPath, workspaceId])
@@ -592,15 +598,13 @@ function BrowseTab({
   // A confirmed per-Workspace browse path is a client-local starting point that can
   // outlive the folder it points
   // at — e.g. the backend container was recreated since, and its ephemeral
-  // filesystem no longer has that folder. Verified live (2026-08-21): `glob` with a
-  // `path` that doesn't exist returns `CALL_ARGUMENTS_INVALID` (`"The path does not
-  // exist under the project."`). Rather than leaving the user stuck on a
+  // filesystem no longer has that folder. Rather than leaving the user stuck on a
   // permanent error banner for a folder that's gone, auto-recover once by
   // navigating back to the root and clearing the stale stored preference so it
   // isn't retried again next time the modal opens.
   useEffect(() => {
-    if (listCall.error === null || currentPath.length === 0) return
-    if (!(listCall.error instanceof LensApiError) || listCall.error.code !== 'CALL_ARGUMENTS_INVALID') return
+    if (listError === null || listError.path !== currentPath || currentPath.length === 0) return
+    if (!(listError.error instanceof LensApiError) || listError.error.code !== 'CALL_ARGUMENTS_INVALID') return
     if (currentRoot.length === 0 || browsePathsEqual(currentPath, currentRoot)) return
     setPreferences({
       workspaceBrowsePaths: writeWorkspaceBrowsePreference(
@@ -611,12 +615,12 @@ function BrowseTab({
       )
     })
     onNavigate(currentRoot)
-  }, [listCall.error, currentPath])
+  }, [listError, currentPath])
 
-  const globStructured = listCall.data?.structured
-  const hasGlobMatches = isGlobMatches(globStructured)
-  const matches = isGlobMatches(globStructured) ? globStructured.matches : []
-  const { directories, files } = deriveChildren(matches, currentPath)
+  const currentListing = listing?.path === currentPath ? listing.data : null
+  const directories = currentListing?.entries.filter(entry => entry.directory).map(entry => entry.name) ?? []
+  const files = currentListing?.entries.filter(entry => !entry.directory).map(entry => entry.name) ?? []
+  const currentError = listError?.path === currentPath ? listError.error : null
   const relativeCurrentPath = browsePathRelativeToRoot(currentRoot, currentPath)
   const segments = relativeCurrentPath.length === 0 ? [] : relativeCurrentPath.split('/')
 
@@ -708,9 +712,9 @@ function BrowseTab({
       {searching && <SearchTab client={client} onOpenFile={onOpenFile} workspaceId={workspaceId} />}
       {!searching && (
         <>
-          {listCall.error !== null && <ErrorDetail error={normalizeError(listCall.error)} />}
-          {listCall.isSuccess && !hasGlobMatches && <Alert color="red">The folder listing could not be read.</Alert>}
-          {listCall.isSuccess && hasGlobMatches && directories.length === 0 && files.length === 0 && (
+          {currentError !== null && <><ErrorDetail error={normalizeError(currentError)} />
+            <Button type="button" size="compact-sm" variant="default" onClick={() => refresh(currentPath)}>Refresh folder</Button></>}
+          {currentListing?.eof === true && directories.length === 0 && files.length === 0 && (
             <EmptyState>This folder is empty.</EmptyState>
           )}
           <ul className="project-modal__file-list">
@@ -735,42 +739,12 @@ function BrowseTab({
               )
             })}
           </ul>
+          {currentListing !== null && !currentListing.eof && currentError === null && <Button type="button" size="compact-sm" variant="subtle"
+            loading={listCall.isPending} onClick={() => refresh(currentPath, currentListing)}>Load more</Button>}
         </>
       )}
     </div>
   )
-}
-
-/**
- * There is no real "list this directory's immediate children" Capability — `glob`
- * always walks recursively and only returns files. Executor results use absolute
- * paths so multiple Workspace roots remain unambiguous. This derives an immediate-child
- * view by splitting each match on the first `/` after the selected root and
- * `currentPath` prefix: a remainder with
- * another `/` in it is a subdirectory (deduplicated by name), a remainder with none
- * is a leaf file directly in `currentPath`.
- */
-function deriveChildren(matches: readonly string[], currentPath: string): { readonly directories: readonly string[]; readonly files: readonly string[] } {
-  const normalizedCurrentPath = normalizeBrowsePath(currentPath, isWindowsAbsolutePath(currentPath))
-  const prefix = normalizedCurrentPath.length === 0 ? '' : `${normalizedCurrentPath}/`
-  const directorySet = new Set<string>()
-  const fileSet = new Set<string>()
-  for (const match of matches) {
-    const normalizedMatch = normalizeBrowsePath(match, isWindowsAbsolutePath(normalizedCurrentPath))
-    if (!browsePathStartsWith(normalizedMatch, prefix)) continue
-    const remainder = normalizedMatch.slice(prefix.length)
-    if (remainder.length === 0) continue
-    const slashIndex = remainder.indexOf('/')
-    if (slashIndex === -1) {
-      fileSet.add(remainder)
-    } else {
-      directorySet.add(remainder.slice(0, slashIndex))
-    }
-  }
-  return {
-    directories: [...directorySet].sort((left, right) => left.localeCompare(right)),
-    files: [...fileSet].sort((left, right) => left.localeCompare(right))
-  }
 }
 
 function resolveWorkspaceBrowsePath(savedPath: string, workspacePaths: readonly string[]): string {
@@ -954,10 +928,6 @@ interface GrepMatch {
 }
 
 function isMatchArray(value: unknown): value is { readonly matches: readonly GrepMatch[] } {
-  return typeof value === 'object' && value !== null && Array.isArray((value as { matches?: unknown }).matches)
-}
-
-function isGlobMatches(value: unknown): value is { readonly matches: readonly string[] } {
   return typeof value === 'object' && value !== null && Array.isArray((value as { matches?: unknown }).matches)
 }
 
