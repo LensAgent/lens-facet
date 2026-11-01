@@ -108,9 +108,10 @@ export function WorktreePanel({ client, projectId, sourceWorkspaceId, workspaces
   })
   const createProject = useMutation({
     mutationFn: async () => {
-      if (pending === null || result.data === undefined) throw new Error('The Worktree result is unavailable.')
+      if (pending === null || pending.callId === null || result.data === undefined) throw new Error('The Worktree result is unavailable.')
       const response = await client.request<ProjectSummary>({ route: route('PRJ-02'), body: {
-        name: projectName.trim(), workspace_paths: [result.data.path], executor_id: pending.executor, create_if_missing: false
+        name: projectName.trim(), workspace_paths: [result.data.path], executor_id: pending.executor,
+        create_if_missing: false, worktree_call_id: pending.callId
       } })
       if (typeof response.data.project_id !== 'string' || response.data.project_id.length === 0) {
         throw new LensApiError({ code: 'CLIENT_RESPONSE_INVALID', message: 'The created Project was not identified.' })
