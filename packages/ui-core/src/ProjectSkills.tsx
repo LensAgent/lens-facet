@@ -1,5 +1,5 @@
 import { LensApiError, type LensApiClient } from '@lens/api-client'
-import type { ProjectSkillSettings } from '@lens/contracts-types'
+import type { ProjectSkillSettings, ProjectSkillSource } from '@lens/contracts-types'
 import { queryKeys } from '@lens/domain'
 import { Button, Checkbox } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -38,6 +38,14 @@ export function ProjectSkills({ client, projectId }: { readonly client: LensApiC
   const conflict = save.error instanceof LensApiError && save.error.code === 'REVISION_CONFLICT'
   return <section className="project-skills">
     <h3>Project Skills</h3>
+    {query.data.discovery_available === false && <p role="status">Skill discovery is unavailable. Showing the previous catalog.</p>}
+    {(query.data.issues?.length ?? 0) > 0 && <ul className="project-skills__issues">
+      {query.data.issues?.map((issue, index) => <li key={index}>
+        {issue.code === 'skill_conflict'
+          ? `${issue.capability_id ?? 'Skill'}: ${sourceLabel(issue.source)} conflicts with the selected ${issue.selected_source === undefined ? 'source' : sourceLabel(issue.selected_source)}.`
+          : `${sourceLabel(issue.source)}: ${issue.reason === 'unreadable' ? 'cannot be read' : 'invalid Skill metadata'}${issue.retained === true ? '; using the previous version' : '; no previous version is available'}.`}
+      </li>)}
+    </ul>}
     {skills.size === 0 ? <p>No Skills found.</p> : <div className="project-skills__list">
       {[...skills.values()].sort((left, right) => left.capability_id.localeCompare(right.capability_id)).map(skill => <div key={skill.capability_id}>
         <Checkbox label={skill.name} checked={!disabled.includes(skill.capability_id)} disabled={save.isPending}
@@ -49,7 +57,7 @@ export function ProjectSkills({ client, projectId }: { readonly client: LensApiC
               return { disabled: [...next].sort(), revision: current?.revision ?? query.data.project_revision }
             })
           }} />
-        <small>{skill.capability_id}{!discovered.has(skill.capability_id) ? ' · Unavailable in current Workspaces' : skill.description ? ` · ${skill.description}` : ''}</small>
+        <small>{skill.capability_id}{skill.source === undefined ? '' : ` · ${sourceLabel(skill.source)}`}{!discovered.has(skill.capability_id) ? ' · Unavailable in current Workspaces' : skill.description ? ` · ${skill.description}` : ''}</small>
       </div>)}
     </div>}
     {save.error !== null && <ErrorDetail error={normalizeError(save.error)} />}
@@ -65,11 +73,20 @@ function parseSkills(value: unknown): ProjectSkillSettings {
   if (!record(value) || typeof value.project_revision !== 'number' || !Number.isSafeInteger(value.project_revision) || value.project_revision < 0
     || !Array.isArray(value.disabled_skill_ids) || !value.disabled_skill_ids.every(id => typeof id === 'string')
     || !Array.isArray(value.skills) || !value.skills.every(skill => record(skill) && typeof skill.capability_id === 'string'
-      && typeof skill.name === 'string' && typeof skill.description === 'string')) {
+      && typeof skill.name === 'string' && typeof skill.description === 'string' && (skill.source === undefined || source(skill.source)))
+    || value.discovery_available !== undefined && typeof value.discovery_available !== 'boolean'
+    || value.issues !== undefined && (!Array.isArray(value.issues) || !value.issues.every(issue => record(issue) && typeof issue.code === 'string'
+      && source(issue.source) && (issue.selected_source === undefined || source(issue.selected_source))))) {
     throw new LensApiError({ code: 'CLIENT_RESPONSE_INVALID', message: 'Project Skill settings are incomplete.' })
   }
   return value as unknown as ProjectSkillSettings
 }
+
+function source(value: unknown): value is ProjectSkillSource {
+  return record(value) && typeof value.workspace_index === 'number' && Number.isSafeInteger(value.workspace_index)
+    && value.workspace_index > 0 && typeof value.path === 'string'
+}
+function sourceLabel(value: ProjectSkillSource): string { return `Workspace path ${value.workspace_index}: ${value.path}` }
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)

@@ -70,12 +70,29 @@ export interface ProjectSkillSettings extends WireRecord {
   readonly project_revision: Revision
   readonly disabled_skill_ids: readonly string[]
   readonly skills: readonly ProjectSkill[]
+  readonly discovery_available?: boolean
+  readonly issues?: readonly ProjectSkillIssue[]
+}
+
+export interface ProjectSkillSource {
+  readonly workspace_index: number
+  readonly path: string
+}
+
+export interface ProjectSkillIssue {
+  readonly code: string
+  readonly source: ProjectSkillSource
+  readonly retained?: boolean
+  readonly reason?: string
+  readonly capability_id?: string
+  readonly selected_source?: ProjectSkillSource
 }
 
 export interface ProjectSkill extends WireRecord {
   readonly capability_id: string
   readonly name: string
   readonly description: string
+  readonly source?: ProjectSkillSource
 }
 
 export interface ProjectBrowseEntry extends WireRecord {

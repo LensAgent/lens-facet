@@ -5558,6 +5558,7 @@ body.is-resizing-panel-vertical * {
 .project-skills p { margin: 0; }
 .project-skills__list { display: grid; gap: var(--space-md); width: 100%; }
 .project-skills__list small { display: block; margin-left: 1.6rem; color: var(--color-ink-muted); overflow-wrap: anywhere; }
+.project-skills__issues { margin: 0; padding-left: 1.4rem; overflow-wrap: anywhere; }
 
 @media (max-width: 52rem) {
   .app-shell[data-mode='static'] {
