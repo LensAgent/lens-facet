@@ -1,11 +1,12 @@
 import { LensApiError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
-import type { ResultDocument, WorkspaceSummary } from '@lens/contracts-types'
+import type { ConfigOptions, ResultDocument, WorkspaceSummary } from '@lens/contracts-types'
+import { queryKeys } from '@lens/domain'
 import { ActionIcon, Alert, Badge, Button, Checkbox, Code, Group, Loader, Modal, NativeSelect, Stack, TextInput, Textarea, Tooltip, UnstyledButton } from '@mantine/core'
 import { useExecutors, WorkspaceAccessError } from './CreateRemoteProject.js'
 import { useMediaQuery } from '@mantine/hooks'
 import { Check, FileText, Folder, FolderPlus, FolderTree, GitBranch, Home, Pencil, Plus, Save, Search, Settings, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useDirectCall } from './direct-call.js'
 import { setPreferences, usePreferences } from './local-preferences.js'
 import { EmptyState, LoadingState } from './presentation.js'
@@ -15,6 +16,7 @@ import { ErrorDetail } from './RouteRunner.js'
 import { useCapabilityCatalog } from './capability-catalog.js'
 import { WorktreePanel } from './WorktreePanel.js'
 import { appendDirectoryPage, type DirectoryListing } from './directory-listing.js'
+import { useMessages } from './messages.js'
 
 type ProjectPane = 'files' | 'workspaces' | 'worktree'
 
@@ -81,6 +83,12 @@ export function ProjectModal({
   const preferences = usePreferences()
   const compact = useMediaQuery('(max-width: 35rem)', undefined, { getInitialValueInEffect: false })
   const workspacesQuery = useProjectWorkspaces(client, projectId)
+  const configOptions = useQuery({
+    queryKey: queryKeys.route(client.scopeKey, 'CORE-15', {}, {}),
+    queryFn: ({ signal }) => client.request<ConfigOptions>({ route: requireProjectRoute('CORE-15'), signal }),
+    enabled: projectId !== null
+  })
+  const snapshotPaging = configOptions.isPending ? null : configOptions.data?.data.directory_snapshot_paging_supported === true
   const workspaces = workspacesQuery.data?.data.items ?? []
   const catalog = useCapabilityCatalog(client, 'tool')
   const worktreeAvailable = catalog.data?.data.items.some(item => item.capability_id === 'git_worktree_create') === true
@@ -174,6 +182,7 @@ export function ProjectModal({
                 onOpenFile={openFile}
                 currentPath={currentPath}
                 onNavigate={(path) => setBrowserLocation({ projectId, workspaceId, path })}
+                snapshotPaging={snapshotPaging}
                 workspaceId={workspaceId}
                 workspacePaths={selectedWorkspace?.paths ?? []}
               />
@@ -545,6 +554,7 @@ function BrowseTab({
   onOpenFile,
   currentPath,
   onNavigate,
+  snapshotPaging,
   workspaceId,
   workspacePaths
 }: {
@@ -554,15 +564,17 @@ function BrowseTab({
   readonly onOpenFile: (path: string) => void
   readonly currentPath: string
   readonly onNavigate: (path: string) => void
+  readonly snapshotPaging: boolean | null
   readonly workspaceId: string
   readonly workspacePaths: readonly string[]
 }) {
   const preferences = usePreferences()
+  const t = useMessages()
   const [creatingFolder, setCreatingFolder] = useState(false)
   const [searching, setSearching] = useState(false)
   const [newFolderName, setNewFolderName] = useState('')
-  const [listing, setListing] = useState<{ readonly path: string; readonly data: DirectoryListing } | null>(null)
-  const [listError, setListError] = useState<{ readonly path: string; readonly error: unknown } | null>(null)
+  const [listing, setListing] = useState<{ readonly path: string; readonly snapshotPaging: boolean; readonly data: DirectoryListing } | null>(null)
+  const [listError, setListError] = useState<{ readonly path: string; readonly snapshotPaging: boolean; readonly error: unknown } | null>(null)
   const requestNumber = useRef(0)
   const listCall = useDirectCall(client, 'structured')
   const createFolderCall = useDirectCall(client)
@@ -570,30 +582,32 @@ function BrowseTab({
   const currentRoot = findWorkspaceRoot(currentPath, roots) ?? roots[0] ?? ''
 
   const refresh = (path: string, previous: DirectoryListing | null = null): void => {
-    if (path.length === 0) return
+    if (path.length === 0 || snapshotPaging === null) return
     const request = ++requestNumber.current
     if (previous === null) setListing(null)
     setListError(null)
-    listCall.mutate({ capabilityId: 'read_file', arguments: { path, offset: previous?.nextOffset ?? 0, max_lines: 250, max_bytes: 65536 }, workspaceId }, {
+    listCall.mutate({ capabilityId: 'read_file', arguments: { path, offset: previous?.nextOffset ?? 0, max_lines: 250, max_bytes: 65536,
+      ...(snapshotPaging ? { directory_nul_delimited: true } : {}),
+      ...(snapshotPaging && previous?.directoryDigest != null ? { directory_digest: previous.directoryDigest } : {}) }, workspaceId }, {
       onSuccess: result => {
         if (request !== requestNumber.current) return
-        const page = appendDirectoryPage(result.structured, previous, isWindowsAbsolutePath(path))
-        if (page === null) setListError({ path, error: new LensApiError({ code: 'CLIENT_RESPONSE_INVALID', message: 'The directory listing is incomplete or changed. Refresh to try again.' }) })
-        else setListing({ path, data: page })
+        const page = appendDirectoryPage(result.structured, previous, isWindowsAbsolutePath(path), snapshotPaging)
+        if (page === null) setListError({ path, snapshotPaging, error: new LensApiError({ code: 'CLIENT_RESPONSE_INVALID', message: 'The directory listing is incomplete or changed. Refresh to try again.' }) })
+        else setListing({ path, snapshotPaging, data: page })
       },
-      onError: error => { if (request === requestNumber.current) setListError({ path, error }) }
+      onError: error => { if (request === requestNumber.current) setListError({ path, snapshotPaging, error }) }
     })
   }
 
   useEffect(() => {
-    if (currentPath.length === 0) return
+    if (currentPath.length === 0 || snapshotPaging === null) return
     // StrictMode cleans up its trial effect before this task runs, so only the
     // committed effect creates a Direct Call and owns its mutation observer.
     const timer = window.setTimeout(() => refresh(currentPath), 0)
     return () => { window.clearTimeout(timer); requestNumber.current += 1 }
     // Deliberately only re-runs on navigation (`currentPath`) — this project has no
     // react-hooks lint plugin, so there's no exhaustive-deps rule to satisfy.
-  }, [currentPath, workspaceId])
+  }, [currentPath, workspaceId, snapshotPaging])
 
   // A confirmed per-Workspace browse path is a client-local starting point that can
   // outlive the folder it points
@@ -603,7 +617,7 @@ function BrowseTab({
   // navigating back to the root and clearing the stale stored preference so it
   // isn't retried again next time the modal opens.
   useEffect(() => {
-    if (listError === null || listError.path !== currentPath || currentPath.length === 0) return
+    if (listError === null || listError.path !== currentPath || listError.snapshotPaging !== snapshotPaging || currentPath.length === 0) return
     if (!(listError.error instanceof LensApiError) || listError.error.code !== 'CALL_ARGUMENTS_INVALID') return
     if (currentRoot.length === 0 || browsePathsEqual(currentPath, currentRoot)) return
     setPreferences({
@@ -617,10 +631,10 @@ function BrowseTab({
     onNavigate(currentRoot)
   }, [listError, currentPath])
 
-  const currentListing = listing?.path === currentPath ? listing.data : null
+  const currentListing = listing?.path === currentPath && listing.snapshotPaging === snapshotPaging ? listing.data : null
   const directories = currentListing?.entries.filter(entry => entry.directory).map(entry => entry.name) ?? []
   const files = currentListing?.entries.filter(entry => !entry.directory).map(entry => entry.name) ?? []
-  const currentError = listError?.path === currentPath ? listError.error : null
+  const currentError = listError?.path === currentPath && listError.snapshotPaging === snapshotPaging ? listError.error : null
   const relativeCurrentPath = browsePathRelativeToRoot(currentRoot, currentPath)
   const segments = relativeCurrentPath.length === 0 ? [] : relativeCurrentPath.split('/')
 
@@ -714,6 +728,7 @@ function BrowseTab({
         <>
           {currentError !== null && <><ErrorDetail error={normalizeError(currentError)} />
             <Button type="button" size="compact-sm" variant="default" onClick={() => refresh(currentPath)}>Refresh folder</Button></>}
+          {currentListing !== null && snapshotPaging === false && <p className="settings-note">{t.legacyDirectoryPaging}</p>}
           {currentListing?.eof === true && directories.length === 0 && files.length === 0 && (
             <EmptyState>This folder is empty.</EmptyState>
           )}

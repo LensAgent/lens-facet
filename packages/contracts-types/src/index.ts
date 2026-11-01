@@ -668,6 +668,7 @@ export interface ConfigOptions extends WireRecord {
   readonly provider_model_catalog_supported?: boolean
   readonly community_model_catalog_supported?: boolean
   readonly turn_effects_supported?: boolean
+  readonly directory_snapshot_paging_supported?: boolean
   readonly initial_prompt_defaults_supported?: boolean
   readonly initial_prompt_default_version?: number | null
   readonly idle_compaction_supported?: boolean

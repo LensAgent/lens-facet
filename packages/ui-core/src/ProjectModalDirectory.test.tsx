@@ -14,13 +14,14 @@ vi.mock('./capability-catalog.js', () => ({ useCapabilityCatalog: () => ({ data:
 const queries: QueryClient[] = []
 afterEach(() => { cleanup(); for (const query of queries.splice(0)) query.clear() })
 
-function draw(delayNext = false) {
-  const calls = new Map<string, { readonly path: string; readonly offset: number }>()
+function draw(delayNext = false, snapshotPaging = true) {
+  const calls = new Map<string, { readonly path: string; readonly offset: number; readonly directory_nul_delimited?: boolean; readonly directory_digest?: string }>()
   let finishNext: (() => void) | undefined
   const blocked = new Promise<void>(resolve => { finishNext = resolve })
   const request = vi.fn(async (input: RequestInput) => {
+    if (input.route.id === 'CORE-15') return { data: { directory_snapshot_paging_supported: snapshotPaging } }
     if (input.route.id === 'CALL-02') {
-      const body = input.body as { readonly capability_id: string; readonly arguments: { readonly path: string; readonly offset: number } }
+      const body = input.body as { readonly capability_id: string; readonly arguments: { readonly path: string; readonly offset: number; readonly directory_nul_delimited?: boolean; readonly directory_digest?: string } }
       expect(body.capability_id).toBe('read_file')
       const id = String(calls.size + 1)
       calls.set(id, body.arguments)
@@ -31,11 +32,13 @@ function draw(delayNext = false) {
     if (input.route.id !== 'RES-01') throw new Error(`Unexpected route: ${input.route.id}`)
     const call = calls.get(id)!
     if (delayNext && call.path === '/workspace' && call.offset === 9) await blocked
+    const delimiter = snapshotPaging ? '\0' : '\n'
+    const digest = snapshotPaging ? { directory_digest: 'a'.repeat(64) } : {}
     const structured = call.path === '/workspace/.agents'
-      ? { kind: 'directory', content: 'skills/\n', offset: 0, next_offset: 8, size_bytes: 8, total_entries: 1, eof: true }
+      ? { kind: 'directory', content: `skills/${delimiter}`, offset: 0, next_offset: 8, size_bytes: 8, total_entries: 1, eof: true, ...digest }
       : call.offset === 0
-        ? { kind: 'directory', content: '.agents/\n', offset: 0, next_offset: 9, size_bytes: 19, total_entries: 2, eof: false }
-        : { kind: 'directory', content: 'other.txt\n', offset: 9, next_offset: 19, size_bytes: 19, total_entries: 2, eof: true }
+        ? { kind: 'directory', content: `.agents/${delimiter}`, offset: 0, next_offset: 9, size_bytes: 19, total_entries: 2, eof: false, ...digest }
+        : { kind: 'directory', content: `other.txt${delimiter}`, offset: 9, next_offset: 19, size_bytes: 19, total_entries: 2, eof: true, ...digest }
     return { data: { result_id: id, call_id: id, outcome: 'success', text: null, structured, artifact_ids: [], truncated: false } }
   })
   const query = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
@@ -52,8 +55,19 @@ it('browses hidden directories and reads remaining entries on demand', async () 
   fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
   expect(await screen.findByRole('button', { name: 'other.txt' })).not.toBeNull()
   expect([...fixture.calls.values()].map(call => call.offset)).toEqual([0, 9])
+  expect([...fixture.calls.values()].map(call => call.directory_nul_delimited)).toEqual([true, true])
+  expect([...fixture.calls.values()][1]?.directory_digest).toBe('a'.repeat(64))
   fireEvent.click(screen.getByRole('button', { name: '.agents' }))
   expect(await screen.findByRole('button', { name: 'skills' })).not.toBeNull()
+})
+
+it('uses the existing text contract with an older Core', async () => {
+  const fixture = draw(false, false)
+  expect(await screen.findByRole('button', { name: '.agents' })).not.toBeNull()
+  expect(screen.getByText(/cannot verify all directory changes/)).not.toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
+  expect(await screen.findByRole('button', { name: 'other.txt' })).not.toBeNull()
+  expect([...fixture.calls.values()].every(call => call.directory_nul_delimited === undefined)).toBe(true)
 })
 
 it('does not add an older page to a newly selected directory', async () => {
