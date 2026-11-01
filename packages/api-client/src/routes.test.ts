@@ -7,17 +7,17 @@ describe('Route Catalog', () => {
     expect(ROUTES).toHaveLength(CONTRACT_METADATA.total_route_count)
     expect(new Set(ROUTES.map((route) => route.id)).size).toBe(ROUTES.length)
     expect(new Set(ROUTES.map((route) => `${route.method} ${route.path}`)).size).toBe(ROUTES.length)
-    expect(ROUTES.filter((route) => route.availability === 'registered')).toHaveLength(137)
-    expect(CONTRACT_METADATA.explicit_route_count).toBe(137)
+    expect(ROUTES.filter((route) => route.availability === 'registered')).toHaveLength(140)
+    expect(CONTRACT_METADATA.explicit_route_count).toBe(140)
     expect(CONTRACT_METADATA.required_route_count).toBe(
       ROUTES.filter((route) => route.availability === 'required').length
     )
     expect(CONTRACT_METADATA.error_code_count).toBe(ERROR_CODES.length)
   })
 
-  it('marks only the four server-enforced idempotent mutations', () => {
+  it('marks the server-enforced idempotent mutations', () => {
     expect(ROUTES.filter((route) => route.idempotentMutation).map((route) => route.id)).toEqual([
-      'AG-02', 'CALL-02', 'CORE-10', 'CORE-11'
+      'AG-02', 'SIDE-02', 'SIDE-03', 'CALL-02', 'CORE-10', 'CORE-11'
     ])
   })
 

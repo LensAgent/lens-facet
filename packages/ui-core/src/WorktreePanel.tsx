@@ -7,6 +7,7 @@ import { GitBranch, RefreshCw, Square } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { normalizeError } from './OperationsPrimitives.js'
 import { ErrorDetail } from './RouteRunner.js'
+import { RegisteredWorktrees } from './RegisteredWorktrees.js'
 
 interface WorktreeRequest {
   readonly key: string
@@ -206,6 +207,7 @@ export function WorktreePanel({ client, projectId, sourceWorkspaceId, workspaces
         </>}
       </>}
     </>}
+    {pending === null && <RegisteredWorktrees client={client} projectId={projectId} onProjectCreated={onProjectCreated} />}
   </Stack>
 }
 
