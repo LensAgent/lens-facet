@@ -72,6 +72,7 @@ function StepDetails({ client, stepId, streaming }: { readonly client: LensApiCl
       : <ul>{models.map((item, index) => <li key={text(item.attempt_id) ?? text(item.id) ?? index}>
         <strong>{text(item.model) ?? 'Model unknown'}</strong> · {attemptStatus(item)}
         {text(item.error_code) !== null && <> · {text(item.error_code)}<RecoveryGuidance code={text(item.error_code)} /></>}
+        <RequestSnapshotStatus attempt={item} />
         <PromptSources attempt={item} />
       </li>)}</ul>)}
     {attempts.data?.data.next_cursor != null && <p>More attempts are available in the trace.</p>}
@@ -81,7 +82,7 @@ function StepDetails({ client, stepId, streaming }: { readonly client: LensApiCl
         {text(item.stage) ?? 'Projection'}: {number(item.sourceTokens)} → {number(item.projectedTokens)} estimated tokens
       </li>)}</ul> : <p>{projectionsKnown ? 'No projection changes are recorded for these model attempts.' : 'Projection changes are unknown.'}</p>}
       {compactions.length > 0
-        ? <ul>{compactions.map((item, index) => <li key={text(item.attempt_id) ?? text(item.id) ?? index}>Compaction attempt: {attemptStatus(item)}<PromptSources attempt={item} /></li>)}</ul>
+        ? <ul>{compactions.map((item, index) => <li key={text(item.attempt_id) ?? text(item.id) ?? index}>Compaction attempt: {attemptStatus(item)}<RequestSnapshotStatus attempt={item} /><PromptSources attempt={item} /></li>)}</ul>
         : <p>No step-linked compaction attempt is recorded on this page.</p>}
     </>}
     <h4>Tools and file operations</h4>
@@ -116,6 +117,12 @@ function StepDetails({ client, stepId, streaming }: { readonly client: LensApiCl
       <Button size="compact-xs" variant="subtle" onClick={() => navigation().setTab('calls')}>View calls</Button>
     </div>
   </div>
+}
+
+function RequestSnapshotStatus({ attempt }: { readonly attempt: WireRecord }) {
+  if (attempt.request_snapshot_state !== 'pruned') return null
+  const date = text(attempt.request_snapshot_pruned_at)
+  return <p>Request snapshot removed by retention policy{date === null ? '' : ` on ${date}`}.</p>
 }
 
 function PromptSources({ attempt }: { readonly attempt: WireRecord }) {

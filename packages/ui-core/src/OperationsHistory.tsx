@@ -131,7 +131,7 @@ export function OperationsHistory({
         <SelectionList
           emptyLabel={activeStepId === null ? 'Select a Step first.' : 'No ModelAttempts on this Step.'}
           getId={(item) => fieldText(item.attempt_id)}
-          getTitle={(item) => `#${fieldText(item.attempt_ordinal)} ${fieldText(item.state)}`}
+          getTitle={(item) => `#${fieldText(item.attempt_ordinal)} ${fieldText(item.state)}${item.request_snapshot_state === 'pruned' ? ' · snapshot pruned' : ''}`}
           items={stepAttempts}
           onSelect={setSelectedAttemptId}
           selectedId={activeAttemptId}
@@ -173,6 +173,7 @@ export function OperationsHistory({
             {(value) => (
               <>
                 <Checkbox checked={attemptDiagnostics} className="check-row" label="Include full diagnostics" onChange={(event) => setAttemptDiagnostics(event.target.checked)} />
+                {value.request_snapshot_state === 'pruned' && <p role="status">The request snapshot was removed by the retention policy{typeof value.request_snapshot_pruned_at === 'string' ? ` on ${value.request_snapshot_pruned_at}` : ''}. Attempt metadata and usage remain available.</p>}
                 <pre className="operation-data">{JSON.stringify(value, null, 2)}</pre>
               </>
             )}

@@ -142,11 +142,19 @@ export function OperationsRuntime({ client }: { readonly client: LensApiClient }
         {(value) => {
           const raw = value.ingress_responses
           const retention = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? raw as WireRecord : null
+          const rawAttempts = value.attempt_requests
+          const attempts = typeof rawAttempts === 'object' && rawAttempts !== null && !Array.isArray(rawAttempts) ? rawAttempts as WireRecord : null
           return <>
             {retention !== null && <dl className="fact-grid">
               <Fact label="Idempotency response retention" value={typeof retention.retention_days === 'number' ? `${retention.retention_days} days` : 'Unavailable'} />
               <Fact label="Responses pruned" value={typeof retention.pruned === 'number' ? String(retention.pruned) : 'Unavailable'} />
               <Fact label="Last retention error" value={typeof retention.last_error === 'string' ? retention.last_error : 'None'} />
+            </dl>}
+            {attempts !== null && <dl className="fact-grid">
+              <Fact label="Request snapshot retention" value={typeof attempts.retention_days === 'number' ? `${attempts.retention_days} days` : 'Unavailable'} />
+              <Fact label="Minimum snapshots per Agent" value={typeof attempts.minimum_per_agent === 'number' ? String(attempts.minimum_per_agent) : 'Unavailable'} />
+              <Fact label="Request snapshots pruned" value={typeof attempts.pruned === 'number' ? String(attempts.pruned) : 'Unavailable'} />
+              <Fact label="Last snapshot retention error" value={typeof attempts.last_error === 'string' ? attempts.last_error : 'None'} />
             </dl>}
             <Disclosure label="Complete storage statistics"><pre className="operation-data">{JSON.stringify(value, null, 2)}</pre></Disclosure>
           </>
