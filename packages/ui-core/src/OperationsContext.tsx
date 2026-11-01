@@ -1,9 +1,9 @@
 import type { LensApiClient } from '@lens/api-client'
-import type { AgentDetail, BatchReadResponse, Page, WireRecord } from '@lens/contracts-types'
+import type { AgentDetail, BatchReadResponse, ConfigOptions, Page, WireRecord } from '@lens/contracts-types'
 import { Button, Checkbox, Input, NativeSelect, Textarea } from '@mantine/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { EyeOff, GitBranch, RotateCcw, ShieldCheck } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Disclosure, EmptyState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { ResizableSplit } from './ResizableSplit.js'
@@ -18,11 +18,7 @@ import {
   useOperationQuery
 } from './OperationsPrimitives.js'
 
-type OverrideTarget = WireRecord & {
-  readonly can_create: boolean
-  readonly source_digest: string
-  readonly target_key: string
-}
+type OverrideTarget = WireRecord & { readonly kind: string; readonly source_id: string }
 
 const PROJECTION_STAGES = ['tool_result_budget', 'snip', 'microcompact', 'context_collapse'] as const
 
@@ -44,17 +40,17 @@ export function OperationsContext({
   const [forkModel, setForkModel] = useState('')
   const [forkEffort, setForkEffort] = useState('')
   const [targetGroupId, setTargetGroupId] = useState('')
-  const [targetKind, setTargetKind] = useState<'turn_group' | 'context_item' | 'message_part' | 'call'>('context_item')
+  const [targetKind, setTargetKind] = useState<'agent' | 'message' | 'result'>('agent')
   const [targetKey, setTargetKey] = useState('')
-  const [sourceDigest, setSourceDigest] = useState('')
-  const [overrideMode, setOverrideMode] = useState<'replace' | 'append_note'>('replace')
   const [overrideBody, setOverrideBody] = useState('')
+  const [editOverride, setEditOverride] = useState<{ readonly id: string; readonly revision: number; readonly text: string } | null>(null)
   const [selectedOverrideId, setSelectedOverrideId] = useState<string | null>(null)
   const [batchText, setBatchText] = useState('')
 
   const trimmedAgent = agentId.trim()
   const agentQuery = useOperationQuery<AgentDetail>(client, 'AG-01', { agent_id: trimmedAgent }, {}, trimmedAgent.length > 0)
   const contextRevision = agentQuery.data?.data.session.context_revision ?? null
+  const optionsQuery = useOperationQuery<ConfigOptions>(client, 'CORE-15', {}, {}, trimmedAgent.length > 0)
 
   const contextItemsQuery = useOperationQuery<Page<WireRecord>>(
     client, 'CTX-01', { agent_id: trimmedAgent }, { limit: 100, direction: 'forward' }, trimmedAgent.length > 0
@@ -68,15 +64,12 @@ export function OperationsContext({
   const decisionsQuery = useOperationQuery<Page<WireRecord>>(
     client, 'CORE-17', { agent_id: trimmedAgent }, { limit: 100 }, trimmedAgent.length > 0
   )
-  const targetsQuery = useOperationQuery<Page<OverrideTarget>>(
-    client, 'CTX-03', { agent_id: trimmedAgent },
-    { limit: 100, turn_group_id: targetGroupId.trim() }, trimmedAgent.length > 0 && targetGroupId.trim().length > 0
-  )
+  const targetsQuery = useOperationQuery<readonly OverrideTarget[]>(client, 'CTX-03', { agent_id: trimmedAgent }, {}, trimmedAgent.length > 0)
 
   const overrides = overridesQuery.data?.data.items ?? []
-  const activeOverrideId = selectedOverrideId !== null && overrides.some((item) => fieldText(item.context_override_id) === selectedOverrideId)
+  const activeOverrideId = selectedOverrideId !== null && overrides.some((item) => fieldText(item.id) === selectedOverrideId)
     ? selectedOverrideId
-    : (overrides[0]?.context_override_id !== undefined ? fieldText(overrides[0].context_override_id) : null)
+    : (overrides[0]?.id !== undefined ? fieldText(overrides[0].id) : null)
   const overrideDetailQuery = useOperationQuery<WireRecord>(
     client, 'CTX-06', { context_override_id: activeOverrideId ?? '' }, {}, activeOverrideId !== null
   )
@@ -96,16 +89,22 @@ export function OperationsContext({
         ...(input.query === undefined ? {} : { query: input.query })
       })
     },
-    onSuccess: () => void queryClient.invalidateQueries()
+    onSuccess: (_response, input) => {
+      if (input.routeId === 'CTX-07') setEditOverride(null)
+      void queryClient.invalidateQueries()
+    }
   })
 
-  useEffect(() => {
-    if (selectedOverride !== undefined) {
-      setOverrideMode(fieldText(selectedOverride.mode) === 'append_note' ? 'append_note' : 'replace')
-      setOverrideBody(fieldText(selectedOverride.body_text))
-    }
-  }, [selectedOverride])
-
+  const targetData = Array.isArray(targetsQuery.data?.data) ? targetsQuery.data.data : []
+  const candidates = [...new Map(targetData.filter(item => item !== null && typeof item === 'object' && item.kind === targetKind && typeof item.source_id === 'string'
+    && (item.locked !== true || item.kind === 'message' && item.role === 'system')).map(item => [item.source_id, item])).values()]
+  const selectedTarget = candidates.find(item => item.source_id === targetKey)
+  const effectiveTarget = targetKind === 'agent' ? trimmedAgent : selectedTarget?.source_id ?? ''
+  const overrideRevision = typeof selectedOverride?.revision === 'number' ? selectedOverride.revision : null
+  const edit = editOverride?.id === activeOverrideId ? editOverride : null
+  const editText = edit?.text ?? fieldText(selectedOverride?.instructions)
+  const staleEdit = edit !== null && edit.revision !== overrideRevision
+  const supportsCreateCas = optionsQuery.data?.data.context_override_cas_supported === true
   const busy = action.isPending || contextRevision === null
   return (
     <ResizableSplit className="operations-panel operations-panel--split" initialSize={336} maxSize={544} minSize={288} storageKey="operations-context">
@@ -115,7 +114,7 @@ export function OperationsContext({
         </header>
         <form className="operation-toolbar" onSubmit={(event) => event.preventDefault()}>
           <label><span>Agent ID</span>
-            <Input onChange={(event) => setAgentId(event.target.value)} placeholder="agent:…" value={agentId} />
+            <Input onChange={(event) => { setAgentId(event.target.value); setTargetKey(''); setSelectedOverrideId(null); setEditOverride(null) }} placeholder="agent:…" value={agentId} />
           </label>
         </form>
         {!trimmedAgent && <EmptyState>Enter an Agent ID.</EmptyState>}
@@ -141,8 +140,8 @@ export function OperationsContext({
         <h4 className="selection-heading">Overrides</h4>
         <SelectionList
           emptyLabel="No ContextOverrides on this page."
-          getId={(item) => fieldText(item.context_override_id)}
-          getTitle={(item) => `${fieldText(item.target_kind)} · ${fieldText(item.mode)}`}
+          getId={(item) => fieldText(item.id)}
+          getTitle={(item) => `${fieldText(item.target_kind)} · ${compactId(fieldText(item.target_id))}`}
           items={overrides}
           onSelect={setSelectedOverrideId}
           selectedId={activeOverrideId}
@@ -237,38 +236,33 @@ export function OperationsContext({
         </section>
 
         <section className="operation-card operation-card--wide">
-          <header><div><h3>Create override</h3><p>Select a valid CTX-03 target to copy its source digest.</p></div></header>
+          <header><div><h3>Create override</h3></div></header>
           <form className="inline-form" onSubmit={(event) => event.preventDefault()}>
-            <label><span>TurnGroup ID</span><Input onChange={(event) => setTargetGroupId(event.target.value)} required value={targetGroupId} /></label>
             <label><span>Target kind</span>
-              <NativeSelect onChange={(event) => setTargetKind(event.target.value as typeof targetKind)} value={targetKind}>
-                {['turn_group', 'context_item', 'message_part', 'call'].map((item) => <option key={item} value={item}>{item}</option>)}
+              <NativeSelect aria-label="Override target kind" onChange={(event) => { setTargetKind(event.target.value as typeof targetKind); setTargetKey('') }} value={targetKind}>
+                {['agent', 'message', 'result'].map((item) => <option key={item} value={item}>{item}</option>)}
               </NativeSelect>
             </label>
-            <label><span>Target key</span><Input onChange={(event) => setTargetKey(event.target.value)} required value={targetKey} /></label>
-            <label><span>Source digest</span><Input onChange={(event) => setSourceDigest(event.target.value)} required value={sourceDigest} /></label>
-            <label><span>Mode</span>
-              <NativeSelect onChange={(event) => setOverrideMode(event.target.value as typeof overrideMode)} value={overrideMode}>
-                <option value="replace">replace</option>
-                <option value="append_note">append_note</option>
-              </NativeSelect>
-            </label>
-            <label><span>Replacement or note text</span><Textarea onChange={(event) => setOverrideBody(event.target.value)} required rows={4} value={overrideBody} /></label>
+            {targetKind !== 'agent' && <SelectionList
+              emptyLabel={targetsQuery.isPending ? 'Loading targets…' : 'No active targets.'}
+              getId={item => item.source_id}
+              getTitle={item => `${item.kind} · #${fieldText(item.ordinal)} · ${fieldText(item.role)}`}
+              items={candidates} onSelect={setTargetKey} selectedId={targetKey} title="Override targets" />}
+            <Textarea label="Override instructions" onChange={(event) => setOverrideBody(event.currentTarget.value)} required rows={4} value={overrideBody} />
+            <details><summary>Preview</summary><pre className="operation-data">{overrideBody}{selectedTarget === undefined ? '' : `\n\n${fieldText(selectedTarget.content).slice(0, 4000)}`}</pre></details>
+            {optionsQuery.isSuccess && !supportsCreateCas && <p role="status">This Core cannot check the Context revision when creating an override.</p>}
             <div className="action-row">
               <Button
                 variant="filled"
-                disabled={busy || targetKey.trim().length === 0 || sourceDigest.trim().length === 0 || overrideBody.trim().length === 0}
+                disabled={busy || !optionsQuery.isSuccess || effectiveTarget.length === 0 || overrideBody.trim().length === 0}
                 onClick={() => action.mutate({
                   routeId: 'CTX-05',
                   body: {
                     agent_id: trimmedAgent,
-                    body_text: overrideBody,
-                    expected_context_revision: contextRevision,
-                    mode: overrideMode,
-                    source_digest: sourceDigest.trim(),
-                    target_key: targetKey.trim(),
+                    instructions: overrideBody,
+                    ...(supportsCreateCas ? { expected_context_revision: contextRevision } : {}),
+                    target_id: effectiveTarget,
                     target_kind: targetKind,
-                    turn_group_id: targetGroupId.trim()
                   }
                 })}
                 type="button"
@@ -277,18 +271,8 @@ export function OperationsContext({
               </Button>
             </div>
           </form>
+          {optionsQuery.error !== null && <ErrorDetail error={normalizeError(optionsQuery.error)} />}
           {targetsQuery.error !== null && <ErrorDetail error={normalizeError(targetsQuery.error)} />}
-          {targetGroupId.trim().length > 0 && (
-            <SelectionList
-              emptyLabel={targetsQuery.isPending ? 'Loading targets…' : 'No override targets.'}
-              getId={(item) => `${fieldText(item.target_kind)}:${fieldText(item.target_key)}`}
-              getTitle={(item) => `${item.target_kind}:${item.target_key}${item.can_create ? '' : ' (blocked)'}`}
-              items={targetsQuery.data?.data.items ?? []}
-              onSelect={() => undefined}
-              selectedId=""
-              title="Override targets"
-            />
-          )}
         </section>
 
         {activeOverrideId !== null && selectedOverride !== undefined && (
@@ -304,17 +288,18 @@ export function OperationsContext({
                 Delete
               </Button>
             </header>
-            <label><span>Mode</span>
-              <NativeSelect onChange={(event) => setOverrideMode(event.target.value as typeof overrideMode)} value={overrideMode}>
-                <option value="replace">replace</option>
-                <option value="append_note">append_note</option>
-              </NativeSelect>
-            </label>
-            <label><span>Text</span><Textarea onChange={(event) => setOverrideBody(event.target.value)} rows={5} value={overrideBody} /></label>
+            {selectedOverride.target_kind === 'artifact' && <p role="status">Artifact overrides are not applied to the current Context projection.</p>}
+            <Textarea label="Edit override instructions" onChange={event => {
+              if (overrideRevision === null) return
+              const text = event.currentTarget.value
+              setEditOverride(previous => ({ id: activeOverrideId, revision: previous?.id === activeOverrideId ? previous.revision : overrideRevision, text }))
+            }} rows={5} value={editText} />
+            {staleEdit && <p role="status">This override changed while you were editing. Reload before saving.</p>}
+            {staleEdit && <Button size="compact-sm" variant="subtle" onClick={() => setEditOverride(null)}>Reload override</Button>}
             <Button
               variant="filled"
-              disabled={busy || overrideBody.trim().length === 0}
-              onClick={() => action.mutate({ routeId: 'CTX-07', path: { context_override_id: activeOverrideId }, body: { body_text: overrideBody, expected_revision: Number(selectedOverride.revision), mode: overrideMode } })}
+              disabled={busy || staleEdit || overrideRevision === null || editText.trim().length === 0}
+              onClick={() => action.mutate({ routeId: 'CTX-07', path: { context_override_id: activeOverrideId }, body: { instructions: editText, expected_revision: edit?.revision ?? overrideRevision } })}
               type="button"
             >
               Save override
