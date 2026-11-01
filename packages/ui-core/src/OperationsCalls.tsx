@@ -4,13 +4,15 @@ import type {
   CallDetail,
   CallSummary,
   CapabilityCatalogEntry,
+  ConfigOptions,
   Page,
   ResultDocument,
+  ShellCatalog,
   WorkspaceSummary
 } from '@lens/contracts-types'
-import { Button, NativeSelect, Textarea } from '@mantine/core'
+import { ActionIcon, Button, NativeSelect, SegmentedControl, Textarea, TextInput, Tooltip } from '@mantine/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Check, Download, Play, X } from 'lucide-react'
+import { Check, Download, Play, RefreshCw, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Disclosure, EmptyState, LoadingState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
@@ -277,7 +279,20 @@ function DirectCallForm({
   const capabilities = catalog.data?.data.items ?? []
   const [capabilityId, setCapabilityId] = useState('')
   const [argumentsText, setArgumentsText] = useState('{}')
+  const [commandMode, setCommandMode] = useState<'direct' | 'shell'>('direct')
+  const [shellSelection, setShellSelection] = useState<{ readonly projectId: string; readonly workspaceId: string; readonly id: string } | null>(null)
+  const [script, setScript] = useState('')
+  const [cwd, setCwd] = useState('')
   const directCall = useDirectCall(client)
+  const options = useOperationQuery<ConfigOptions>(client, 'CORE-15')
+  const shellAvailable = capabilityId === 'terminal_command_run' && options.data?.data.shell_discovery_supported === true
+  const shellMode = shellAvailable && commandMode === 'shell'
+  const projectId = workspaces.find(workspace => workspace.workspace_id === workspaceId)?.project_id ?? ''
+  const shellQuery = useOperationQuery<unknown>(client, 'WSP-06', { project_id: projectId, workspace_id: workspaceId ?? '' }, {}, shellMode)
+  const shellCatalog = shellQuery.data === undefined ? null : parseShellCatalog(shellQuery.data.data)
+  const selectedShell = shellSelection?.projectId === projectId && shellSelection.workspaceId === workspaceId
+    ? shellCatalog?.shells.find(shell => shell.id === shellSelection.id) ?? null
+    : null
 
   let parsedArguments: Record<string, unknown> | null = null
   let argumentsError: string | null = null
@@ -288,6 +303,11 @@ function DirectCallForm({
   } catch (error) {
     argumentsError = error instanceof Error ? error.message : 'Invalid JSON.'
   }
+  const callArguments = shellMode
+    ? selectedShell !== null && script.trim().length > 0 && !shellQuery.isFetching && shellQuery.error === null
+      ? { shell_id: selectedShell.id, command: script, ...(cwd.length > 0 ? { cwd } : {}) }
+      : null
+    : parsedArguments
 
   return (
     <section className="operation-card operation-card--wide">
@@ -300,9 +320,9 @@ function DirectCallForm({
         className="inline-form"
         onSubmit={(event) => {
           event.preventDefault()
-          if (parsedArguments === null || capabilityId.length === 0 || workspaceId === null) return
+          if (callArguments === null || capabilityId.length === 0 || workspaceId === null) return
           directCall.mutate(
-            { arguments: parsedArguments, capabilityId, workspaceId },
+            { arguments: callArguments, capabilityId, workspaceId },
             { onSuccess: () => void queryClient.invalidateQueries() }
           )
         }}
@@ -312,7 +332,10 @@ function DirectCallForm({
           <NativeSelect
             disabled={directCall.isPending || workspaces.length === 0}
             onChange={(event) => {
-              if (event.target.value.length > 0) onWorkspaceSelected(event.target.value)
+              if (event.target.value.length > 0) {
+                setShellSelection(null)
+                onWorkspaceSelected(event.target.value)
+              }
             }}
             required
             value={workspaceId ?? ''}
@@ -334,13 +357,50 @@ function DirectCallForm({
             ))}
           </NativeSelect>
         </label>
-        <label>
-          <span>Arguments</span>
-          <Textarea onChange={(event) => setArgumentsText(event.target.value)} rows={5} spellCheck={false} value={argumentsText} />
-        </label>
-        {argumentsError !== null && <p className="settings-note">{argumentsError}</p>}
+        {shellAvailable && (
+          <SegmentedControl
+            aria-label="Command mode"
+            data={[{ value: 'direct', label: 'Direct arguments' }, { value: 'shell', label: 'Shell script' }]}
+            onChange={(value) => setCommandMode(value as 'direct' | 'shell')}
+            value={commandMode}
+          />
+        )}
+        {shellMode ? (
+          <>
+            <label>
+              <span>Shell</span>
+              <NativeSelect
+                disabled={shellQuery.isFetching || shellCatalog === null}
+                onChange={(event) => setShellSelection(workspaceId === null ? null : { projectId, workspaceId, id: event.target.value })}
+                required
+                value={selectedShell?.id ?? ''}
+              >
+                <option value="">Select a Shell</option>
+                {shellCatalog?.shells.map(shell => <option key={shell.id} value={shell.id}>{shell.kind}: {shell.executable}</option>)}
+              </NativeSelect>
+            </label>
+            <div className="action-row">
+              <Tooltip label="Refresh Shells"><ActionIcon aria-label="Refresh Shells" disabled={shellQuery.isFetching || projectId.length === 0 || workspaceId === null} onClick={() => void shellQuery.refetch()} type="button" variant="default"><RefreshCw size={15} /></ActionIcon></Tooltip>
+            </div>
+            {shellQuery.isFetching && <LoadingState>Loading Shells…</LoadingState>}
+            {shellQuery.error !== null && <ErrorDetail error={normalizeError(shellQuery.error)} />}
+            {shellQuery.data !== undefined && shellCatalog === null && <p className="settings-note">The Shell catalog is invalid.</p>}
+            {shellCatalog?.truncated === true && <p className="settings-note">The Shell catalog is incomplete.</p>}
+            {shellCatalog !== null && shellCatalog.shells.length === 0 && <p className="settings-note">No Shells found on this Workspace Executor.</p>}
+            <label><span>Script</span><Textarea onChange={(event) => setScript(event.target.value)} rows={5} spellCheck={false} value={script} /></label>
+            <label><span>Working directory (optional)</span><TextInput onChange={(event) => setCwd(event.target.value)} value={cwd} /></label>
+          </>
+        ) : (
+          <>
+            <label>
+              <span>Arguments</span>
+              <Textarea onChange={(event) => setArgumentsText(event.target.value)} rows={5} spellCheck={false} value={argumentsText} />
+            </label>
+            {argumentsError !== null && <p className="settings-note">{argumentsError}</p>}
+          </>
+        )}
         <div className="action-row">
-          <Button variant="filled" disabled={directCall.isPending || parsedArguments === null || capabilityId.length === 0 || workspaceId === null} type="submit">
+          <Button variant="filled" disabled={directCall.isPending || callArguments === null || capabilityId.length === 0 || workspaceId === null} type="submit">
             {directCall.isPending ? 'Calling…' : 'Run direct Call'}
           </Button>
         </div>
@@ -351,6 +411,21 @@ function DirectCallForm({
       )}
     </section>
   )
+}
+
+function parseShellCatalog(value: unknown): ShellCatalog | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
+  const catalog = value as Record<string, unknown>
+  if (!Array.isArray(catalog.shells) || catalog.shells.length > 32 || typeof catalog.truncated !== 'boolean') return null
+  for (const shell of catalog.shells as unknown[]) {
+    if (typeof shell !== 'object' || shell === null || Array.isArray(shell)) return null
+    const entry = shell as Record<string, unknown>
+    if (typeof entry.id !== 'string' || typeof entry.kind !== 'string'
+      || !/^(powershell|windows-powershell|bash|sh):[0-9a-f]{20}$/u.test(entry.id)
+      || !entry.id.startsWith(`${entry.kind}:`) || typeof entry.executable !== 'string'
+      || entry.executable.length === 0 || entry.executable.length > 4096 || entry.executable.includes('\0')) return null
+  }
+  return value as ShellCatalog
 }
 
 function Fact({ label, value }: { readonly label: string; readonly value: string }) {

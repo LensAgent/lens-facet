@@ -101,6 +101,7 @@ export const ROUTES = [
   route('WSP-03', 'GET', '/api/v1/projects/:project_id/workspaces/:workspace_id', 'project', 'Workspace detail', 'Read a Workspace and its ordered folder paths.'),
   route('WSP-04', 'PATCH', '/api/v1/projects/:project_id/workspaces/:workspace_id', 'project', 'Update Workspace', 'Update Workspace metadata and paths with revision CAS.', { bodyTemplate: { name: '', paths: [], expected_revision: 0 } }),
   route('WSP-05', 'DELETE', '/api/v1/projects/:project_id/workspaces/:workspace_id', 'project', 'Delete Workspace', 'Delete an unused non-default Workspace with revision CAS.', { queryTemplate: revision }),
+  route('WSP-06', 'GET', '/api/v1/projects/:project_id/workspaces/:workspace_id/shells', 'project', 'Workspace Shells', 'List executable Shell presets on the Workspace Executor.'),
   route('TASK-01', 'GET', '/api/v1/tasks', 'task', 'Task list', 'Page active, archived or all Tasks.', { queryTemplate: { ...page, archive: 'active' } }),
   route('TASK-02', 'POST', '/api/v1/tasks', 'task', 'Create Task', 'Create a Task container.', { bodyTemplate: { title: '' } }),
   route('TASK-03', 'GET', '/api/v1/tasks/:task_id', 'task', 'Task detail', 'Task and aggregate Agent/Run counts.'),

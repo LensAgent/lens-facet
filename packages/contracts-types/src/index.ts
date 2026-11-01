@@ -4,9 +4,9 @@ export const CONTRACT_METADATA = Object.freeze({
   generated_at: '2026-08-25T11:26:00Z',
   contract_version: 'frontend-http-v1',
   // Includes Agent plan, pairing, access, managed configuration, task audit, revert preview and Project Skill routes added after source_commit.
-  explicit_route_count: 133,
+  explicit_route_count: 134,
   required_route_count: 1,
-  total_route_count: 134,
+  total_route_count: 135,
   error_code_count: 115
 })
 
@@ -57,6 +57,11 @@ export interface WorkspaceSummary extends WireRecord {
   readonly created_at: Rfc3339Utc
   readonly updated_at: Rfc3339Utc
   readonly revision: Revision
+}
+
+export interface ShellCatalog extends WireRecord {
+  readonly shells: readonly { readonly id: string; readonly kind: 'powershell' | 'windows-powershell' | 'bash' | 'sh'; readonly executable: string }[]
+  readonly truncated: boolean
 }
 
 export interface ProjectDetail extends WireRecord {
@@ -571,6 +576,7 @@ export interface ConfigOptions extends WireRecord {
   readonly catalog_revision: string
   readonly user_prompts_supported?: boolean
   readonly idle_compaction_supported?: boolean
+  readonly shell_discovery_supported?: boolean
   readonly models: readonly ConfigOptionModel[]
   readonly model_profiles: readonly ConfigOptionModelProfile[]
   readonly roles: readonly ConfigOptionRole[]
