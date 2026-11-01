@@ -1193,6 +1193,26 @@ pre {
   gap: var(--space-xs);
 }
 
+.file-revert__choices,
+.file-revert__group {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-xs);
+  overflow-wrap: anywhere;
+}
+
+.file-revert__group {
+  margin-top: var(--space-md);
+  padding-top: var(--space-sm);
+  border-top: var(--rule-thin) solid var(--color-rule);
+}
+
+.file-revert__group h4,
+.file-revert__group p,
+.file-revert__group ul {
+  margin: 0;
+}
+
 .composer--chat {
   width: 100%;
   margin-top: var(--space-sm);

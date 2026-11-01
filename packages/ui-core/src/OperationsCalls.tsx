@@ -28,6 +28,7 @@ import {
 } from './OperationsPrimitives.js'
 import { useCapabilityCatalog } from './capability-catalog.js'
 import { useDirectCall } from './direct-call.js'
+import { FileRevert } from './FileRevert.js'
 
 type CallFilter = 'ALL' | CallSummary['state']
 type SourceFilter = 'ALL' | CallSummary['source']
@@ -134,6 +135,7 @@ export function OperationsCalls({
       </section>
 
       <div className="operation-stack">
+        <FileRevert key={client.scopeKey} client={client} calls={calls} workspaces={workspaces} />
         <QueryCard query={detailQuery} subtitle={activeId === null ? 'Select a Call.' : compactId(activeId)} title="Call inspector">
           {(value) => (
             <>

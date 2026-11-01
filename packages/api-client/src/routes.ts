@@ -161,6 +161,7 @@ export const ROUTES = [
   route('CALL-05', 'POST', '/api/v1/calls/:call_id/reject', 'call', 'Reject Call', 'Reject a WAITING_USER Call with revision CAS.', { bodyTemplate: revision }),
   route('CALL-06', 'POST', '/api/v1/calls/:call_id/cancel', 'call', 'Cancel Call', 'Cancel an eligible Call with revision CAS.', { bodyTemplate: revision }),
   route('CALL-07', 'POST', '/api/v1/calls/:call_id/answer', 'call', 'Answer Call', 'Submit a structured answer to a WAITING_USER `ask_user` Call, with revision CAS.', { bodyTemplate: { expected_revision: 0, answer: {} } }),
+  route('CALL-08', 'POST', '/api/v1/calls/revert-preview', 'call', 'Preview file revert', 'Read the current file-history simulation for Calls in one Workspace.', { bodyTemplate: { call_ids: [] } }),
   route('RES-01', 'GET', '/api/v1/results/:result_id', 'result', 'Result detail', 'Read normalized Result content and Artifact references.'),
   route('RES-02', 'POST', '/api/v1/results/:result_id/include', 'result', 'Include Result', 'Include a Result in Agent Context with Context revision CAS.', { bodyTemplate: { agent_id: '', expected_context_revision: 0 } }),
   route('CORE-31', 'GET', '/api/v1/artifacts', 'artifact', 'Artifact metadata list', 'Page safe Artifact metadata with ownership filters.', { queryTemplate: { ...page, ownership: 'all' } }),
