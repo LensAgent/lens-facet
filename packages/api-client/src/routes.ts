@@ -81,6 +81,8 @@ export const ROUTES = [
   route('CFG-01', 'GET', '/api/v1/config', 'config', 'Config document', 'Current config document, file digest and validation state.'),
   route('CFG-02', 'POST', '/api/v1/config/validate', 'config', 'Validate config draft', 'Validate a JSONC config draft without writing it.', { bodyTemplate: { content: '' } }),
   route('CFG-03', 'PUT', '/api/v1/config', 'config', 'Validate and replace config', 'Validate a candidate JSONC document, then atomically replace it using the current file digest.', { bodyTemplate: { content: '', expected_file_digest: 'sha256:...' } }),
+  route('CAT-01', 'GET', '/api/v1/config/model-catalogs/:provider_id', 'config', 'Provider model catalog', 'Read the last successful Provider model listing.'),
+  route('CAT-02', 'POST', '/api/v1/config/model-catalogs/:provider_id/refresh', 'config', 'Refresh Provider models', 'Request and cache the configured Provider model listing.', { bodyTemplate: {} }),
   route('CAP-01', 'GET', '/api/v1/capabilities', 'capability', 'Capability catalog', 'Search the safe capability catalog.', { queryTemplate: page }),
   route('EXEC-01', 'GET', '/api/v1/executors', 'project', 'Executor list', 'Configured execution endpoints and default Workspace paths.'),
   route('PRJ-01', 'GET', '/api/v1/projects', 'project', 'Project list', 'Page active, archived or all Projects.', { queryTemplate: { ...page, archive: 'active' } }),

@@ -11,6 +11,7 @@ import { ResizableSplit } from './ResizableSplit.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { ConfigApplyStatus, ConfigWarnings, ModelBudgetFacts } from './config-diagnostics.js'
 import { WebSearchFacts } from './SettingsWeb.js'
+import { ProviderModelDiscovery } from './ProviderModelDiscovery.js'
 
 const CONFIG_QUERY_KEY = ['lens-settings', 'config']
 const CONFIG_OPTIONS_QUERY_KEY = ['lens-settings', 'config-options']
@@ -120,7 +121,7 @@ export function SettingsModels({ client }: { readonly client: LensApiClient }) {
           {selectedProvider !== null && (
             <section className="settings-model-project">
               <ProviderEditor client={client} document={document} provider={selectedProvider} onSaved={() => undefined} />
-              <ModelCatalog client={client} document={document} provider={selectedProvider} options={options} />
+              <ModelCatalog key={selectedProvider.providerId} client={client} document={document} provider={selectedProvider} options={options} />
             </section>
           )}
         </ResizableSplit>
@@ -259,6 +260,7 @@ function ProviderEditor({
 
 function ModelCatalog({ client, document, provider, options }: { readonly client: LensApiClient; readonly document: ConfigDocument; readonly provider: ParsedProvider; readonly options: ConfigOptions | undefined }) {
   const [adding, setAdding] = useState(false)
+  const [candidateModelId, setCandidateModelId] = useState('')
   const [refreshing, setRefreshing] = useState(false)
   const queryClient = useQueryClient()
   const refresh = async (): Promise<void> => {
@@ -271,35 +273,39 @@ function ModelCatalog({ client, document, provider, options }: { readonly client
     <div className="settings-model-catalog">
       <header className="settings-subheading-row">
         <div><span className="settings-kicker">Provider catalog</span><h3>{provider.providerId} models</h3></div>
-        <div className="action-row"><Button type="button" variant="subtle" leftSection={<RefreshCw size={14} />} loading={refreshing} onClick={() => void refresh()}>Refresh</Button><Button type="button" leftSection={<Plus size={15} />} onClick={() => setAdding((value) => !value)}>Add model</Button></div>
+        <div className="action-row"><Button type="button" variant="subtle" leftSection={<RefreshCw size={14} />} loading={refreshing} onClick={() => void refresh()}>Refresh</Button><Button type="button" leftSection={<Plus size={15} />} onClick={() => { setCandidateModelId(''); setAdding((value) => !value) }}>Add model</Button></div>
       </header>
-      {adding && <ModelEditor client={client} document={document} provider={provider} options={options} onSaved={() => setAdding(false)} />}
+      {options?.provider_model_catalog_supported === true && ['@ai-sdk/openai', '@ai-sdk/openai-compatible'].includes(provider.adapter) &&
+        <ProviderModelDiscovery key={provider.providerId} client={client} providerId={provider.providerId}
+          configuredIds={provider.models.map(model => model.modelId)} onSelect={id => { setCandidateModelId(id); setAdding(true) }} />}
+      {adding && <ModelEditor key={`${provider.providerId}:${candidateModelId}`} client={client} document={document} provider={provider} options={options}
+        initialModelId={candidateModelId} onSaved={() => { setAdding(false); setCandidateModelId('') }} />}
       {provider.models.length === 0 && !adding ? <EmptyState>No models are configured for this provider.</EmptyState> : provider.models.map((model) => <ModelEditor key={model.modelId} client={client} document={document} provider={provider} model={model} options={options} onSaved={() => undefined} />)}
     </div>
   )
 }
 
-function ModelEditor({ client, document, provider, model, options, onSaved }: { readonly client: LensApiClient; readonly document: ConfigDocument; readonly provider: ParsedProvider; readonly model?: ParsedModel; readonly options: ConfigOptions | undefined; readonly onSaved: () => void }) {
+function ModelEditor({ client, document, provider, model, options, onSaved, initialModelId = '' }: { readonly client: LensApiClient; readonly document: ConfigDocument; readonly provider: ParsedProvider; readonly model?: ParsedModel; readonly options: ConfigOptions | undefined; readonly onSaved: () => void; readonly initialModelId?: string }) {
   const queryClient = useQueryClient()
   const isNew = model === undefined
-  const [modelId, setModelId] = useState(model?.modelId ?? '')
+  const [modelId, setModelId] = useState(model?.modelId ?? initialModelId)
   const [contextWindowTokens, setContextWindowTokens] = useState(model?.contextWindowTokens === null || model === undefined ? '' : String(model.contextWindowTokens))
   const [contextTouched, setContextTouched] = useState(false)
   const [harnessProfile, setHarnessProfile] = useState(model?.harnessProfile ?? '')
   const [usageReliable, setUsageReliable] = useState(booleanChoice(model?.usageReliable))
   const [cacheSupported, setCacheSupported] = useState(booleanChoice(model?.cacheSupported))
   const [nativeWebSearch, setNativeWebSearch] = useState(booleanChoice(booleanOrNull(model?.raw.nativeWebSearch)))
-  const [reasoningEfforts, setReasoningEfforts] = useState(effortsText(model?.raw.reasoningEfforts) || (effortsText(provider.raw.reasoningEfforts) ? '' : 'none, low, medium, high'))
+  const [reasoningEfforts, setReasoningEfforts] = useState(effortsText(model?.raw.reasoningEfforts) || (effortsText(provider.raw.reasoningEfforts).length > 0 || initialModelId.length > 0 ? '' : 'none, low, medium, high'))
   useEffect(() => {
-    setModelId(model?.modelId ?? '')
+    setModelId(model?.modelId ?? initialModelId)
     setContextWindowTokens(model?.contextWindowTokens === null || model === undefined ? '' : String(model.contextWindowTokens))
     setContextTouched(false)
     setHarnessProfile(model?.harnessProfile ?? '')
     setUsageReliable(booleanChoice(model?.usageReliable))
     setCacheSupported(booleanChoice(model?.cacheSupported))
     setNativeWebSearch(booleanChoice(booleanOrNull(model?.raw.nativeWebSearch)))
-    setReasoningEfforts(effortsText(model?.raw.reasoningEfforts) || (effortsText(provider.raw.reasoningEfforts) ? '' : 'none, low, medium, high'))
-  }, [model, provider.raw.reasoningEfforts])
+    setReasoningEfforts(effortsText(model?.raw.reasoningEfforts) || (effortsText(provider.raw.reasoningEfforts).length > 0 || initialModelId.length > 0 ? '' : 'none, low, medium, high'))
+  }, [initialModelId, model, provider.raw.reasoningEfforts])
 
   const reference = `${provider.providerId}/${modelId.trim()}`
   const modelOption = options?.models?.find((entry) => entry.model_reference === reference)
