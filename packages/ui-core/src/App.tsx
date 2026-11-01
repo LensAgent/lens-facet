@@ -72,9 +72,10 @@ import { useProjectSwitch } from './use-project-switch.js'
 import { ErrorBoundary } from './ErrorBoundary.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { FacetThemeProvider } from './theme.js'
+import { message, useMessages, type MessageKey, type Messages } from './messages.js'
 
-type NavItem = { readonly icon: typeof Activity; readonly id: Surface; readonly label: string }
-type NavGroup = { readonly id: string; readonly label: string; readonly items: readonly NavItem[] }
+type NavItem = { readonly icon: typeof Activity; readonly id: Surface; readonly label: MessageKey }
+type NavGroup = { readonly id: string; readonly label: MessageKey; readonly items: readonly NavItem[] }
 
 /**
  * The Control Center opens on primary sections and a way in to the rest. Seventeen entries under three
@@ -85,43 +86,43 @@ type NavGroup = { readonly id: string; readonly label: string; readonly items: r
  * point is to fold the depth away, not to lose the grouping once it is unfolded.
  */
 const PRIMARY_ITEMS: readonly NavItem[] = [
-  { icon: SlidersHorizontal, id: 'settings-general', label: 'General' },
-  { icon: Cpu, id: 'settings-models', label: 'Models' },
-  { icon: Plug, id: 'settings-mcp', label: 'MCP' },
-  { icon: ScrollText, id: 'runtime-audit', label: 'Audit' }
+  { icon: SlidersHorizontal, id: 'settings-general', label: 'general' },
+  { icon: Cpu, id: 'settings-models', label: 'models' },
+  { icon: Plug, id: 'settings-mcp', label: 'mcp' },
+  { icon: ScrollText, id: 'runtime-audit', label: 'audit' }
 ]
 
 const ADVANCED_GROUPS: readonly NavGroup[] = [
   {
     id: 'runtime',
-    label: 'Runtime',
+    label: 'runtime',
     items: [
-      { icon: LayoutDashboard, id: 'runtime-dashboard', label: 'Dashboard' },
-      { icon: ListChecks, id: 'runtime-tasks', label: 'Tasks' },
-      { icon: Users, id: 'runtime-agents', label: 'Agents' },
-      { icon: Activity, id: 'runtime-calls', label: 'Calls' },
-      { icon: History, id: 'runtime-history', label: 'History' },
-      { icon: Braces, id: 'runtime-context', label: 'Context' },
-      { icon: Inbox, id: 'runtime-results', label: 'Results' },
-      { icon: Gauge, id: 'runtime-runtime', label: 'Runtime' }
+      { icon: LayoutDashboard, id: 'runtime-dashboard', label: 'dashboard' },
+      { icon: ListChecks, id: 'runtime-tasks', label: 'tasks' },
+      { icon: Users, id: 'runtime-agents', label: 'agents' },
+      { icon: Activity, id: 'runtime-calls', label: 'calls' },
+      { icon: History, id: 'runtime-history', label: 'history' },
+      { icon: Braces, id: 'runtime-context', label: 'context' },
+      { icon: Inbox, id: 'runtime-results', label: 'results' },
+      { icon: Gauge, id: 'runtime-runtime', label: 'runtime' }
     ]
   },
   {
     id: 'settings',
-    label: 'Settings',
+    label: 'settings',
     items: [
-      { icon: UserRound, id: 'settings-roles', label: 'Runtime Roles' },
-      { icon: ShieldCheck, id: 'settings-policy', label: 'Policy' },
-      { icon: Wrench, id: 'settings-tools', label: 'Tools' },
-      { icon: Code2, id: 'settings-lsp', label: 'LSP' }
+      { icon: UserRound, id: 'settings-roles', label: 'runtimeRoles' },
+      { icon: ShieldCheck, id: 'settings-policy', label: 'policy' },
+      { icon: Wrench, id: 'settings-tools', label: 'tools' },
+      { icon: Code2, id: 'settings-lsp', label: 'lsp' }
     ]
   },
   {
     id: 'diagnostics',
-    label: 'Diagnostics',
+    label: 'diagnostics',
     items: [
-      { icon: BookOpen, id: 'diagnostics-api', label: 'APIs' },
-      { icon: ScrollText, id: 'diagnostics-logs', label: 'Logs' }
+      { icon: BookOpen, id: 'diagnostics-api', label: 'apis' },
+      { icon: ScrollText, id: 'diagnostics-logs', label: 'logs' }
     ]
   }
 ]
@@ -169,6 +170,8 @@ function AppContent({
 }) {
   const queryClient = useQueryClient()
   const preferences = usePreferences()
+  const t = useMessages()
+  useEffect(() => { document.documentElement.lang = preferences.language === 'zh-CN' ? 'zh-CN' : 'en' }, [preferences.language])
   const sidebarResize = useResizableSize({ direction: 'horizontal', initialSize: 288, minSize: 240, maxSize: 384, storageKey: 'app-sidebar' })
   const view = useNavigation((state) => state.surface)
   const selectedProjectId = useNavigation((state) => state.projectId)
@@ -224,10 +227,10 @@ function AppContent({
         '--facet-main-min-width': '28rem'
       } as CSSProperties}
     >
-      <Tooltip label="Open navigation">
-        <Burger className="facet-mobile-menu" aria-label="Open navigation" onClick={() => setSidebarOpen(true)} opened={sidebarOpen} />
+      <Tooltip label={t.openNavigation}>
+        <Burger className="facet-mobile-menu" aria-label={t.openNavigation} onClick={() => setSidebarOpen(true)} opened={sidebarOpen} />
       </Tooltip>
-      {sidebarOpen && <UnstyledButton className="sidebar-scrim" type="button" aria-label="Close navigation" onClick={() => setSidebarOpen(false)} />}
+      {sidebarOpen && <UnstyledButton className="sidebar-scrim" type="button" aria-label={t.closeNavigation} onClick={() => setSidebarOpen(false)} />}
       <AppShell.Navbar className={sidebarOpen ? 'sidebar is-open' : 'sidebar'}>
         <header className="brand">
           <div className="brand__mark">LF</div>
@@ -235,8 +238,8 @@ function AppContent({
             <strong>Lens Facet</strong>
             <span>Preview</span>
           </div>
-          <Tooltip label="Close navigation">
-            <ActionIcon className="facet-sidebar-close" aria-label="Close navigation" onClick={() => setSidebarOpen(false)}>
+          <Tooltip label={t.closeNavigation}>
+            <ActionIcon className="facet-sidebar-close" aria-label={t.closeNavigation} onClick={() => setSidebarOpen(false)}>
               <X size={17} />
             </ActionIcon>
           </Tooltip>
@@ -253,16 +256,16 @@ function AppContent({
               type="button"
               variant={view === 'new' ? 'filled' : 'default'}
             >
-              New Task
+              {t.newTask}
             </Button>
           </div>
 
           <div className="rail-heading">
-            <p className="rail-heading__label">Projects</p>
+            <p className="rail-heading__label">{t.projects}</p>
             <div className="rail-heading__actions">
-              <Tooltip label={searchOpen ? 'Hide search' : 'Search projects'}>
+              <Tooltip label={searchOpen ? t.hideSearch : t.searchProjects}>
                 <ActionIcon
-                  aria-label={searchOpen ? 'Hide project search' : 'Search projects'}
+                  aria-label={searchOpen ? t.hideProjectSearch : t.searchProjects}
                   aria-pressed={searchOpen}
                   onClick={() => {
                     setSearchOpen((current) => !current)
@@ -276,14 +279,14 @@ function AppContent({
               </Tooltip>
               <Menu position="bottom-end" withinPortal>
                 <Menu.Target>
-                  <Tooltip label="Project list options">
-                    <ActionIcon aria-label="Project list options" size="sm" variant="subtle">
+                  <Tooltip label={t.projectListOptions}>
+                    <ActionIcon aria-label={t.projectListOptions} size="sm" variant="subtle">
                       <SlidersHorizontal size={15} />
                     </ActionIcon>
                   </Tooltip>
                 </Menu.Target>
                 <Menu.Dropdown>
-                  <Menu.Label>Show</Menu.Label>
+                  <Menu.Label>{t.show}</Menu.Label>
                   {/* `PRJ-01` serves all three, so each option is a real Server-side filter. */}
                   {(['active', 'all', 'archived'] as const).map((mode) => (
                     <Menu.Item
@@ -291,14 +294,14 @@ function AppContent({
                       leftSection={archiveMode === mode ? <Check size={13} /> : <span className="rail-heading__tick" />}
                       onClick={() => setArchiveMode(mode)}
                     >
-                      {mode === 'active' ? 'Active projects' : mode === 'all' ? 'Active and archived' : 'Archived only'}
+                      {mode === 'active' ? t.activeProjects : mode === 'all' ? t.activeAndArchived : t.archivedOnly}
                     </Menu.Item>
                   ))}
                 </Menu.Dropdown>
               </Menu>
-              <Tooltip label="Create a Project from an authorized server directory">
+              <Tooltip label={t.createProject}>
                 <ActionIcon
-                  aria-label="New Project"
+                  aria-label={t.newProject}
                   disabled={phase !== 'synced'}
                   onClick={() => setCreateProjectOpen(true)}
                   size="sm"
@@ -311,7 +314,7 @@ function AppContent({
           </div>
           {searchOpen && (
             <TextInput
-              aria-label="Search project"
+              aria-label={t.searchProject}
               autoFocus
               className="session-rail__search-input"
               leftSection={<Search size={14} />}
@@ -322,7 +325,7 @@ function AppContent({
                 setSearch('')
                 setSearchOpen(false)
               }}
-              placeholder="Search project"
+              placeholder={t.searchProject}
               type="search"
               value={search}
             />
@@ -352,7 +355,7 @@ function AppContent({
           isActive={isControlCenterView(view)}
           onOpenControlCenter={() => navigate(isControlCenterView(view) ? view : CONTROL_CENTER_HOME)}
         />
-        <ResizeHandle className="sidebar__resize-handle" direction="horizontal" label="Resize navigation" {...sidebarResize} />
+        <ResizeHandle className="sidebar__resize-handle" direction="horizontal" label={t.resizeNavigation} {...sidebarResize} />
       </AppShell.Navbar>
 
       <AppShell.Main className="session-main">
@@ -657,10 +660,11 @@ function SidebarFooter({
   readonly onOpenControlCenter: () => void
 }) {
   const phase = useStore(connectionStore, (state) => state.phase)
+  const t = useMessages()
   return (
     <div className="sidebar-status">
       <PairCredentials client={client} reconnect={reconnect} />
-      <div><Cable size={15} /><span>{phaseLabel(phase)}</span></div>
+      <div><Cable size={15} /><span>{phaseLabel(phase, t)}</span></div>
       <Code title={client.identity.clientId}>{compact(client.identity.clientId, 24)}</Code>
       <Button
         fullWidth
@@ -669,7 +673,7 @@ function SidebarFooter({
         onClick={onOpenControlCenter}
         variant={isActive ? 'filled' : 'subtle'}
       >
-        Control center
+        {t.controlCenter}
       </Button>
     </div>
   )
@@ -693,6 +697,7 @@ function ControlCenterShell({
   readonly onNavigate: (surface: Surface) => void
 }) {
   const preferences = usePreferences()
+  const t = useMessages()
   // A view inside Advanced always shows its section, whatever the stored choice says. Otherwise a deep
   // link to Logs, or a Back that returns to where the reader was, renders a page whose own nav entry
   // is folded away and no entry looks current.
@@ -700,11 +705,11 @@ function ControlCenterShell({
   return (
     <div className="control-center">
       <header className="control-center-header">
-        <Button leftSection={<ChevronRight size={14} className="control-center-header__back" />} onClick={onBack} variant="subtle">Back to session</Button>
-        <span>Control center</span>
+        <Button leftSection={<ChevronRight size={14} className="control-center-header__back" />} onClick={onBack} variant="subtle">{t.backToSession}</Button>
+        <span>{t.controlCenter}</span>
       </header>
       <ResizableSplit className="control-center-body" initialSize={208} maxSize={288} minSize={168} storageKey="control-center-nav">
-        <nav className="control-center-nav" aria-label="Control center sections">
+        <nav className="control-center-nav" aria-label={t.controlCenterSections}>
           <div className="control-center-nav__group">
             {PRIMARY_ITEMS.map((item) => (
               <ControlCenterNavItem activeView={activeView} item={item} key={item.id} onNavigate={onNavigate} />
@@ -717,11 +722,11 @@ function ControlCenterShell({
             type="button"
           >
             {advancedOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-            <span>Advanced</span>
+            <span>{t.advanced}</span>
           </UnstyledButton>
           {advancedOpen && ADVANCED_GROUPS.map((group) => (
-            <div className="control-center-nav__group" key={group.id} role="group" aria-label={group.label}>
-              <div className="control-center-nav__group-label">{group.label}</div>
+            <div className="control-center-nav__group" key={group.id} role="group" aria-label={t[group.label]}>
+              <div className="control-center-nav__group-label">{t[group.label]}</div>
               {group.items.map((item) => (
                 <ControlCenterNavItem activeView={activeView} item={item} key={item.id} onNavigate={onNavigate} />
               ))}
@@ -744,6 +749,7 @@ function ControlCenterNavItem({
   readonly onNavigate: (surface: Surface) => void
 }) {
   const Icon = item.icon
+  const t = useMessages()
   return (
     <UnstyledButton
       aria-current={activeView === item.id ? 'page' : undefined}
@@ -751,7 +757,7 @@ function ControlCenterNavItem({
       onClick={() => onNavigate(item.id)}
       type="button"
     >
-      <Icon size={15} /><span>{item.label}</span>
+      <Icon size={15} /><span>{t[item.label]}</span>
     </UnstyledButton>
   )
 }
@@ -762,17 +768,19 @@ function SettingsPage({ children }: { readonly children: ReactNode }) {
 
 function ConnectionBanner({ sync }: { readonly sync: SyncController }) {
   const phase = useStore(connectionStore, (state) => state.phase)
+  const t = useMessages()
+  const { language } = usePreferences()
   const detail = useStore(connectionStore, (state) => state.detail)
   const retry = useStore(connectionStore, (state) => state.nextRetryAt)
   const errorCode = useStore(connectionStore, (state) => state.lastError?.code)
   if (phase === 'synced') return null
   if (phase === 'pair-gate') {
     return (
-      <Alert color="yellow" icon={<ShieldCheck size={20} />} title={pairingGuidance(typeof errorCode === 'string' ? errorCode : '')?.title ?? 'Pairing required'}>
+      <Alert color="yellow" icon={<ShieldCheck size={20} />} title={pairingGuidance(typeof errorCode === 'string' ? errorCode : '')?.title ?? t.pairingRequired}>
         <Group align="flex-end" justify="space-between" wrap="wrap">
           <p>{detail}</p>
           <Group gap="xs">
-            <Button leftSection={<RefreshCw size={15} />} onClick={() => sync.reconnect()} variant="light">Retry</Button>
+            <Button leftSection={<RefreshCw size={15} />} onClick={() => sync.reconnect()} variant="light">{t.retry}</Button>
           </Group>
         </Group>
       </Alert>
@@ -782,20 +790,20 @@ function ConnectionBanner({ sync }: { readonly sync: SyncController }) {
     <Alert
       color={phase === 'error' ? 'red' : 'blue'}
       icon={phase === 'error' ? <CircleAlert size={20} /> : <Activity size={20} />}
-      title={phaseLabel(phase)}
+      title={phaseLabel(phase, t)}
     >
       <Group align="flex-end" justify="space-between" wrap="wrap">
-        <p>{detail}{retry === null ? '' : ` Next retry ${new Date(retry).toLocaleTimeString()}.`}</p>
-        <Button leftSection={<RefreshCw size={15} />} onClick={() => sync.reconnect()} size="xs" variant="light">Reconnect</Button>
+        <p>{detail}{retry === null ? '' : ` ${message(t.nextRetry, { time: new Intl.DateTimeFormat(language === 'zh-CN' ? 'zh-CN' : 'en', { timeStyle: 'medium' }).format(new Date(retry)) })}`}</p>
+        <Button leftSection={<RefreshCw size={15} />} onClick={() => sync.reconnect()} size="xs" variant="light">{t.reconnect}</Button>
       </Group>
     </Alert>
   )
 }
 
-function phaseLabel(phase: string): string {
+function phaseLabel(phase: string, t: Messages): string {
   return ({
-    disconnected: 'Disconnected', health: 'Health check', ready: 'Ready check', subscribing: 'Subscribing',
-    snapshot: 'Snapshot', synced: 'Synchronized', resyncing: 'Resynchronizing', 'pair-gate': 'PairGate', error: 'Error'
+    disconnected: t.disconnected, health: t.health, ready: t.ready, subscribing: t.subscribing,
+    snapshot: t.snapshot, synced: t.synced, resyncing: t.resyncing, 'pair-gate': t.pairGate, error: t.error
   } as Record<string, string>)[phase] ?? phase
 }
 

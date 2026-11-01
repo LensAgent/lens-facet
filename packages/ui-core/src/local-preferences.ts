@@ -25,8 +25,7 @@ export interface LocalPreferences {
  *
  * The old `defaultPermission` value may remain in existing localStorage records, but
  * it is ignored. New Task creation uses the selected server-owned Policy preset.
- * - `language` does not change UI text yet. The localization contract is a future
- *   requirement.
+ * - `language` selects the client dictionary. Some screens are not translated yet.
  * - `enterBehavior` currently submits through the existing `AG-02` message flow.
  *   Queue and interrupt semantics require a backend contract and are future
  *   requirements.

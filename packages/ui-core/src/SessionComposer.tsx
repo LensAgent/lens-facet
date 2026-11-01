@@ -13,6 +13,7 @@ import { slashMenuBlocksSubmit, useSlashCommand, type SlashCategoryConfig, type 
 import { SlashMenu } from './SlashMenu.js'
 import { deriveTitleFromPrompt } from './session-title.js'
 import { useTaskList } from './task-list.js'
+import { message as formatMessage, useMessages } from './messages.js'
 
 /**
  * Raised once `TASK-02` (Task create) has already succeeded, whether the failure that
@@ -68,6 +69,7 @@ export function SessionComposer({
   readonly onTaskSelected: (projectId: string, taskId: string) => void
 }) {
   const phase = useStore(connectionStore, (state) => state.phase)
+  const t = useMessages()
   const queryClient = useQueryClient()
   const [message, setMessageState] = useState(() => getDraft(NEW_SESSION_DRAFT_KEY))
   const setMessage = (value: string): void => {
@@ -92,7 +94,7 @@ export function SessionComposer({
     setPreferences({ modelReasoningEffort: value })
   }
   const [selectedPolicyPreset, setSelectedPolicyPreset] = useState<string | null>(null)
-  const { enterBehavior } = usePreferences()
+  const { enterBehavior, language } = usePreferences()
 
   const configOptionsQuery = useQuery({
     queryKey: queryKeys.route(client.scopeKey, 'CORE-15', {}, {}),
@@ -123,29 +125,29 @@ export function SessionComposer({
   }, [configOptions])
 
   const topCommands = useMemo<readonly SlashTopCommandConfig[]>(() => [
-    { id: 'model', label: '/model', description: 'Choose the model for this new task' },
-    { id: 'provider', label: '/provider', description: 'Choose a configured provider' },
-    { id: 'task', label: '/task', description: 'Switch to an existing task' }
-  ], [])
+    { id: 'model', label: '/model', description: t.chooseModelForTask },
+    { id: 'provider', label: '/provider', description: t.chooseProvider },
+    { id: 'task', label: '/task', description: t.switchTask }
+  ], [t])
 
   const categories = useMemo<readonly SlashCategoryConfig[]>(() => [
     {
       id: 'model',
-      label: 'Choose a model',
+      label: t.chooseModel,
       items: (configOptionsQuery.data?.data.models ?? []).map((option) => ({
         id: option.model_reference,
         label: option.model_reference,
-        description: option.context_window_tokens === null ? undefined : `${option.context_window_tokens.toLocaleString()} tokens`
+        description: option.context_window_tokens === null ? undefined : formatMessage(t.tokenCount, { count: new Intl.NumberFormat(language === 'zh-CN' ? 'zh-CN' : 'en').format(option.context_window_tokens) })
       })),
       onPick: (item) => setSelectedModel(item.id)
     },
     {
       id: 'provider',
-      label: 'Choose a provider',
+      label: t.chooseProviderTitle,
       items: Array.from(providerModels.entries()).map(([providerId, references]) => ({
         id: providerId,
         label: providerId,
-        description: references.length === 1 ? references[0] : `${references.length} models`
+        description: references.length === 1 ? references[0] : formatMessage(t.modelCount, { count: String(references.length) })
       })),
       onPick: (item) => {
         const references = providerModels.get(item.id)
@@ -154,14 +156,14 @@ export function SessionComposer({
     },
     {
       id: 'task',
-      label: 'Switch to a task',
+      label: t.switchTaskTitle,
       items: (taskListQuery.data?.data.items ?? []).map((task) => ({ id: task.task_id, label: task.title })),
       onPick: (item) => {
         const task = taskListQuery.data?.data.items?.find((candidate) => candidate.task_id === item.id)
         if (task !== undefined) onTaskSelected(task.project_id, task.task_id)
       }
     }
-  ], [configOptionsQuery.data, providerModels, taskListQuery.data, onTaskSelected])
+  ], [configOptionsQuery.data, providerModels, taskListQuery.data, onTaskSelected, language, t])
 
   const slash = useSlashCommand({ message, setMessage, topCommands, categories })
 
@@ -242,10 +244,10 @@ export function SessionComposer({
   const efforts = activeModel?.allowed_reasoning_efforts ?? []
   const effortLabel = selectedEffort ?? activeModel?.default_reasoning_effort ?? null
   const placeholder = phase !== 'synced'
-    ? 'Waiting for connection…'
+    ? t.waitingConnection
     : projectId === null
-      ? 'Create or choose a project to start'
-      : 'What should Lens do?'
+      ? t.chooseProjectToStart
+      : t.promptPlaceholder
 
   return (
     <div className="session-landing">
@@ -294,9 +296,9 @@ export function SessionComposer({
           />
           <div className="composer__bar">
             {/* Opens the same "/" menu the keyboard does, so the button adds no second mechanism. */}
-            <Tooltip label="Insert a command">
+            <Tooltip label={t.insertCommand}>
               <ActionIcon
-                aria-label="Insert a command"
+                aria-label={t.insertCommand}
                 className="composer__bar-add"
                 disabled={phase !== 'synced'}
                 onClick={() => setMessage(message.length === 0 || message.endsWith(' ') ? `${message}/` : `${message} /`)}
@@ -309,37 +311,37 @@ export function SessionComposer({
 
             <Popover position="top-start" withinPortal>
               <Popover.Target>
-                <Tooltip label="Initial instructions">
-                  <ActionIcon aria-label="Initial instructions" color={initialPrompt.trim().length > 0 ? 'blue' : 'gray'}
+                <Tooltip label={t.initialInstructions}>
+                  <ActionIcon aria-label={t.initialInstructions} color={initialPrompt.trim().length > 0 ? 'blue' : 'gray'}
                     disabled={phase !== 'synced' || create.isPending} size="md" variant="subtle">
                     <FileText size={16} />
                   </ActionIcon>
                 </Tooltip>
               </Popover.Target>
               <Popover.Dropdown style={{ width: 'min(360px, calc(100vw - 32px))' }}>
-                <Textarea label="Initial instructions" minRows={4} value={initialPrompt}
+                <Textarea label={t.initialInstructions} minRows={4} value={initialPrompt}
                   disabled={create.isPending} onChange={event => setInitialPrompt(event.currentTarget.value)} />
-                <details><summary>Preview</summary><pre className="operation-data">{initialPrompt.trim() || 'No initial instructions.'}</pre></details>
+                <details><summary>{t.preview}</summary><pre className="operation-data">{initialPrompt.trim() || t.noInitialInstructions}</pre></details>
                 <Button type="button" variant="subtle" leftSection={<RotateCcw size={15} />}
-                  disabled={initialPrompt.length === 0 || create.isPending} onClick={() => setInitialPrompt('')}>Use default</Button>
+                  disabled={initialPrompt.length === 0 || create.isPending} onClick={() => setInitialPrompt('')}>{t.useDefault}</Button>
               </Popover.Dropdown>
             </Popover>
 
             <Menu position="top-start" withinPortal>
               <Menu.Target>
                 <UnstyledButton
-                  aria-label="Policy preset"
+                  aria-label={t.policyPreset}
                   className="composer__chip"
                   disabled={policyPresets.length === 0}
                 >
                   <ShieldCheck size={14} />
-                  {policyPreset ?? 'No policy preset'}
+                  {policyPreset ?? t.noPolicyPreset}
                   <ChevronDown size={13} />
                 </UnstyledButton>
               </Menu.Target>
               <Menu.Dropdown>
-                <Menu.Label>Policy preset</Menu.Label>
-                {policyPresets.length === 0 && <Menu.Item disabled>No policy presets available</Menu.Item>}
+                <Menu.Label>{t.policyPreset}</Menu.Label>
+                {policyPresets.length === 0 && <Menu.Item disabled>{t.noPolicyPresets}</Menu.Item>}
                 {policyPresets.map((preset) => (
                   <Menu.Item key={preset.name} onClick={() => setSelectedPolicyPreset(preset.name)}>
                     {preset.name}
@@ -351,21 +353,21 @@ export function SessionComposer({
             <div className="composer__bar-end">
               <Menu position="top-end" withinPortal>
                 <Menu.Target>
-                  <UnstyledButton aria-label="Model" className="composer__chip composer__chip--quiet">
-                    {selectedModel ?? 'Project default model'}
+                  <UnstyledButton aria-label={t.model} className="composer__chip composer__chip--quiet">
+                    {selectedModel ?? t.projectDefaultModel}
                     {effortLabel !== null && <span className="composer__effort">{effortLabel}</span>}
                     <ChevronDown size={13} />
                   </UnstyledButton>
                 </Menu.Target>
                 <Menu.Dropdown>
-                  <Menu.Label>Model</Menu.Label>
+                  <Menu.Label>{t.model}</Menu.Label>
                   <Menu.Item
                     onClick={() => {
                       setSelectedModel(null)
                       setSelectedEffort(null)
                     }}
                   >
-                    Project default
+                    {t.projectDefault}
                   </Menu.Item>
                   {models.map((option) => (
                     <Menu.Item
@@ -379,7 +381,7 @@ export function SessionComposer({
                     </Menu.Item>
                   ))}
                   {efforts.length > 0 && <Menu.Divider />}
-                  {efforts.length > 0 && <Menu.Label>Reasoning effort</Menu.Label>}
+                  {efforts.length > 0 && <Menu.Label>{t.reasoningEffort}</Menu.Label>}
                   {efforts.map((effort) => (
                     <Menu.Item key={effort} onClick={() => setSelectedEffort(effort)}>
                       {effort}
@@ -387,9 +389,9 @@ export function SessionComposer({
                   ))}
                 </Menu.Dropdown>
               </Menu>
-              <Tooltip label="Start task">
+              <Tooltip label={t.startTask}>
                 <ActionIcon
-                  aria-label="Start task"
+                  aria-label={t.startTask}
                   className="composer__send"
                   disabled={disabled}
                   loading={create.isPending}
