@@ -3,6 +3,10 @@ name: Release package
 on:
   workflow_dispatch:
     inputs:
+      skip_contract:
+        description: Explicitly skip paired component contract validation
+        type: boolean
+        default: false
       publish:
         description: Publish package to npm
         type: boolean
@@ -23,12 +27,14 @@ concurrency:
 
 jobs:
   contract:
+    if: inputs.skip_contract != true
     uses: ./.github/workflows/contract.yml
     secrets:
       CROSS_REPO_READ_TOKEN: ${{ secrets.CROSS_REPO_READ_TOKEN }}
     with:
       core_revision: ${{ inputs.core_revision }}
   publish:
+    if: ${{ !cancelled() && (needs.contract.result == 'success' || (inputs.skip_contract == true && needs.contract.result == 'skipped')) }}
     name: Publish @lensagent/facet
     needs: contract
     runs-on: ubuntu-latest
