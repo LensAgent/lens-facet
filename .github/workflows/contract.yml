@@ -2,6 +2,10 @@ name: Core contract
 
 on:
   workflow_call:
+    secrets:
+      CROSS_REPO_READ_TOKEN:
+        description: Read-only token for paired private Lens repositories
+        required: true
     inputs:
       core_revision:
         description: Full Core commit SHA to validate with this Facet revision
@@ -41,6 +45,8 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: LensAgent/lens-core
+          token: ${{ secrets.CROSS_REPO_READ_TOKEN }}
+          persist-credentials: false
           ref: ${{ env.CORE_REVISION }}
           path: core
       - name: Record paired revisions
