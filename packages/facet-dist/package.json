@@ -32,7 +32,8 @@
     "index.js",
     "index.d.ts",
     "config/facet.example.jsonc",
-    "README.md"
+    "README.md",
+    "NOTICE"
   ],
   "publishConfig": {
     "access": "public"
