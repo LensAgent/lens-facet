@@ -94,36 +94,26 @@
   .cover-art { left: 65%; }
   .task-find input { width: 115px; }
 }
-.ink-composer {
-  textarea {
-    display: block; width: 100%; min-width: 0; resize: vertical; max-height: 40vh;
-    padding: 8px; background: transparent; border: 0; color: var(--color-ink);
-    font: 400 1rem/1.6 var(--font-body);
-    &:focus-visible { outline: 0; }
-  }
-  .ink-tools {
-    display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 10px;
-    select {
-      min-width: 0; max-width: min(100%, 16rem); height: 34px; padding-inline: 6px;
-      @include squircle(11px);
-      color: var(--color-ink-muted); background: var(--wash); border: 0; font-size: 12px;
-    }
-    .ink-pick { display: flex; min-width: 0; max-width: 100%; align-items: center; gap: 5px; color: var(--color-ink-muted); }
-  }
-  .ink-send {
-    display: grid; place-items: center; width: 38px; height: 38px; margin-inline-start: auto;
-    @include squircle(14px);
-    border: 0; background: var(--teal); color: var(--mantine-primary-color-contrast);
-    &:disabled { background: var(--wash); color: var(--color-ink-muted); }
-  }
+
+.brief-page { width: min(1100px, 100%); align-self: center; padding: clamp(24px,5vw,62px) clamp(16px,4vw,48px); overflow: auto; }
+.brief-heading h1 { margin: 0 0 24px; font: 620 clamp(28px,3vw,42px)/1.2 var(--font-display); letter-spacing: -.05em; }
+.brief-layout { display: grid; grid-template-columns: minmax(0,1fr) minmax(210px,.4fr); align-items: start; gap: 22px; }
+.brief-editor, .brief-options { min-width: 0; padding: clamp(17px,2.4vw,28px); @include squircle(26px); }
+.brief-editor { position: relative; background: var(--panel); border: 1px solid var(--color-rule); }
+.brief-editor > label, .brief-options h2 { font-size: 17px; font-weight: 650; }
+.brief-editor > textarea {
+  width: 100%; display: block; margin: 16px 0; resize: vertical; min-height: 150px;
+  border: 0; background: transparent; color: var(--color-ink); font: 16px/1.65 var(--font-body);
 }
-.ink-instructions {
-  display: grid; gap: 10px; padding-top: 14px; margin-top: 14px;
-  border-top: 1px solid var(--color-rule); font-size: 13px;
-  textarea { border: 1px solid var(--color-rule); @include squircle(12px); margin-top: 6px; }
-  pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-  button {
-    justify-self: start; border: 1px solid var(--color-rule); padding: 6px 12px;
-    @include squircle(12px); background: var(--panel); color: var(--color-ink);
-  }
-}
+.brief-editor .slash-menu { position: static; max-height: 15rem; overflow-y: auto; }
+.brief-editor .slash-menu__item { color: var(--color-ink); background: var(--panel); border: 0; }
+.brief-editor .slash-menu__item.is-active { background: var(--selected); }
+.brief-actions { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--color-rule); padding-top: 16px; }
+.submit-brief, .brief-disclosure { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 6px 14px; border: 0; @include squircle(14px); }
+.submit-brief { background: var(--teal); color: var(--mantine-primary-color-contrast); font-weight: 650; &:disabled { background: var(--wash); color: var(--color-ink-muted); } }
+.brief-options { display: grid; gap: 16px; background: var(--wash); h2 { margin: 0; } }
+.brief-options > label, .ink-instructions label { display: grid; gap: 6px; font-size: 13px; font-weight: 550; }
+.brief-options select, .ink-instructions textarea { width: 100%; min-width: 0; padding: 8px; @include squircle(12px); border: 1px solid var(--color-rule); background: var(--panel); color: var(--color-ink); }
+.brief-disclosure { background: var(--panel); color: var(--color-ink); justify-content: start; svg:last-child { margin-left: auto; } }
+.ink-instructions { display: grid; gap: 12px; pre { white-space: pre-wrap; overflow-wrap: anywhere; } }
+@media (max-width: 700px) { .brief-layout { grid-template-columns: 1fr; } }

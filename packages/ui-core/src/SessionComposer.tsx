@@ -256,7 +256,7 @@ export function SessionComposer({
 
   return (
     <>
-      <VueSurface className="session-landing" node={h(TaskComposer, {
+      <VueSurface className="brief-page" node={h(TaskComposer, {
         t, text: message, placeholder, locked: phase !== 'synced' || create.isPending,
         pending: create.isPending, disabled, slash, enterBehavior,
         models: models.map(option => option.model_reference), model: selectedModel,
