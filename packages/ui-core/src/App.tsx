@@ -1,3 +1,4 @@
+import ProjectDirectory from './ProjectDirectory.vue'
 import ControlNavigation from './ControlNavigation.vue'
 import { useCreateTaskSession } from './use-create-task-session.js'
 import { VueSurface } from './VueSurface.js'
@@ -189,11 +190,13 @@ function AppContent({
   const search = useNavigation((state) => state.search)
   const projectOpen = useNavigation((state) => state.projectModalOpen)
   const setSearch = useNavigation((state) => state.setSearch)
+  const [managingProjects, setManagingProjects] = useState(false)
   const [archiveMode, setArchiveMode] = useState<'active' | 'archived' | 'all'>('active')
   const setSessionTab = useNavigation((state) => state.setTab)
   const setSelectedAgentId = useNavigation((state) => state.selectAgent)
 
   const projectsQuery = useProjectList(client)
+  const library = useProjectList(client, view === 'projects' ? archiveMode : 'active')
   const projects = projectsQuery.data?.data.items ?? []
   const selectedProject = projects.find((project) => project.project_id === selectedProjectId) ?? null
   const activeProjectId = selectedProject?.project_id ?? null
@@ -283,12 +286,13 @@ function AppContent({
             compose: () => navigation().startNewTask(), openTask, files: id => openProject(id)
           })} />}
           {view === 'projects' && <section className="desk-scroll"><div className="project-library">
-            <header className="page-heading"><h1>{t.projects}</h1><Button onClick={() => setCreateProjectOpen(true)} disabled={phase !== 'synced'}>{t.newProject}</Button></header>
-            <div className="library-tools"><input type="search" aria-label={t.searchProjects} placeholder={t.searchProjects} value={search} onChange={e => setSearch(e.target.value)} />
-              <select aria-label={t.projectListOptions} value={archiveMode} onChange={e => setArchiveMode(e.target.value as typeof archiveMode)}>
-                <option value="active">{t.activeProjects}</option><option value="all">{t.activeAndArchived}</option><option value="archived">{t.archivedOnly}</option>
-              </select></div>
-          <TaskTree
+            <VueSurface node={h(ProjectDirectory, { t, items: library.data?.data.items ?? [], locale: preferences.language,
+              search, archive: archiveMode, managing: managingProjects, connected: phase === 'synced', loading: library.isPending,
+              failed: library.isError, retry: () => { void library.refetch() }, setSearch, setArchive: setArchiveMode,
+              manage: () => setManagingProjects(value => !value), create: () => setCreateProjectOpen(true),
+              open: id => { activateProject(id, true); navigate('new') }
+            })} />
+          {managingProjects && <TaskTree
             archiveMode={archiveMode}
             client={client}
             search={search}
@@ -299,7 +303,7 @@ function AppContent({
             onSelect={openTask}
             onSelectProject={(projectId) => activateProject(projectId, true)}
             onSelectWorkspace={selectWorkspace}
-          />
+          />}
           </div></section>}
           {view === 'compose' && activeProjectId && (
             <SessionComposer
