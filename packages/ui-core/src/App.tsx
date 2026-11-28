@@ -1,3 +1,4 @@
+import ControlNavigation from './ControlNavigation.vue'
 import { useCreateTaskSession } from './use-create-task-session.js'
 import { VueSurface } from './VueSurface.js'
 import { h } from 'vue'
@@ -12,7 +13,6 @@ import { ActionIcon, Alert, Badge, Button, Code, Group, Tooltip, UnstyledButton 
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity,
-  ChevronDown,
   ChevronRight,
   CircleAlert,
   Code2,
@@ -62,7 +62,6 @@ import { SettingsModels } from './SettingsModels.js'
 import { SettingsPolicy } from './SettingsPolicy.js'
 import { SettingsTools } from './SettingsTools.js'
 import { LogsTabs } from './LogsTabs.js'
-import { ResizableSplit } from './ResizableSplit.js'
 import { TaskTree } from './TaskTree.js'
 import { CreateRemoteProject } from './CreateRemoteProject.js'
 import { ProjectModal } from './ProjectModal.js'
@@ -578,64 +577,20 @@ function ControlCenterShell({
   // link to Logs, or a Back that returns to where the reader was, renders a page whose own nav entry
   // is folded away and no entry looks current.
   const advancedOpen = preferences.advancedNavOpen || ADVANCED_SURFACES.has(activeView)
-  return (
-    <div className="control-center">
-      <header className="control-center-header">
-        <Button leftSection={<ChevronRight size={14} className="control-center-header__back" />} onClick={onBack} variant="subtle">{t.backToSession}</Button>
-        <span>{t.controlCenter}</span>
-      </header>
-      <ResizableSplit className="control-center-body" initialSize={208} maxSize={288} minSize={168} storageKey="control-center-nav">
-        <nav className="control-center-nav" aria-label={t.controlCenterSections}>
-          <div className="control-center-nav__group">
-            {PRIMARY_ITEMS.map((item) => (
-              <ControlCenterNavItem activeView={activeView} item={item} key={item.id} onNavigate={onNavigate} />
-            ))}
-          </div>
-          <UnstyledButton
-            aria-expanded={advancedOpen}
-            className="control-center-nav__item control-center-nav__advanced"
-            onClick={() => setPreferences({ advancedNavOpen: !preferences.advancedNavOpen })}
-            type="button"
-          >
-            {advancedOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-            <span>{t.advanced}</span>
-          </UnstyledButton>
-          {advancedOpen && ADVANCED_GROUPS.map((group) => (
-            <div className="control-center-nav__group" key={group.id} role="group" aria-label={t[group.label]}>
-              <div className="control-center-nav__group-label">{t[group.label]}</div>
-              {group.items.map((item) => (
-                <ControlCenterNavItem activeView={activeView} item={item} key={item.id} onNavigate={onNavigate} />
-              ))}
-            </div>
-          ))}
-        </nav>
-        <div className="control-center-content">{children}</div>
-      </ResizableSplit>
-    </div>
-  )
-}
-
-function ControlCenterNavItem({
-  activeView,
-  item,
-  onNavigate
-}: {
-  readonly activeView: Surface
-  readonly item: NavItem
-  readonly onNavigate: (surface: Surface) => void
-}) {
-  const Icon = item.icon
-  const t = useMessages()
-  return (
-    <UnstyledButton
-      aria-current={activeView === item.id ? 'page' : undefined}
-      className={activeView === item.id ? 'control-center-nav__item is-active' : 'control-center-nav__item'}
-      onClick={() => onNavigate(item.id)}
-      type="button"
-    >
-      <Icon size={15} /><span>{t[item.label]}</span>
-    </UnstyledButton>
-  )
+  const destination = (item: NavItem) => ({ id: item.id, title: t[item.label] })
+  return <section className="control-center studio-controls">
+    <VueSurface node={h(ControlNavigation, {
+      view: activeView, title: t.controlCenter, backLabel: t.backToSession,
+      advancedLabel: t.advanced, expanded: advancedOpen,
+      primary: PRIMARY_ITEMS.map(destination),
+      groups: ADVANCED_GROUPS.map(group => ({ title: t[group.label], items: group.items.map(destination) })),
+      back: onBack, toggle: () => {
+        if (ADVANCED_SURFACES.has(activeView)) onNavigate(CONTROL_CENTER_HOME)
+        setPreferences({ advancedNavOpen: !advancedOpen })
+      }, navigate: onNavigate
+    })} />
+    <div className="studio-control-body">{children}</div>
+  </section>
 }
 
 function SettingsPage({ children }: { readonly children: ReactNode }) {
