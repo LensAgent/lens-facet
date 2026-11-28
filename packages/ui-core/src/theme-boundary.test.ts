@@ -182,78 +182,34 @@ describe('token roles', () => {
     })
   }
 
-  it('keeps a selected row lighter than the surface it sits on', () => {
-    // Mantine builds a dark-scheme `*-light` as `darken(shade 9, 0.5)`. With a primary whose shade
-    // 9 is already dark that lands below the panel colour, so the selected Project row rendered
-    // darker than the rail around it. Selection has to read as raised, not recessed.
-    //
-    // The check resolves whatever `--color-sidebar-active` actually points at, applying Mantine's
-    // own dark-scheme rule, so it fails both for a too-dark palette shade and for pointing the
-    // alias back at a `*-light` variant.
-    const pkg = readdirSync(join(repoRoot, 'node_modules', '.pnpm')).find((entry) => entry.startsWith('@mantine+core@'))
-    const mantineCss = pkg === undefined ? '' : readFileSync(join(repoRoot, 'node_modules', '.pnpm', pkg, 'node_modules', '@mantine', 'core', 'styles.css'), 'utf8')
-    const palette = [...(/slate:\s*\[([^\]]*)\]/u.exec(theme)?.[1] ?? '').matchAll(/'(#[0-9a-fA-F]{6})'/gu)].map((match) => match[1] ?? '')
-    expect(palette.length, 'read the primary palette from theme.tsx').toBe(10)
+  function themeColour(scheme: string, alias: string): string {
+    const target = new RegExp(alias + ':\\s*var\\((--mantine-[a-z0-9-]+)\\)', 'u').exec(tokens)?.[1]
+    const block = new RegExp(scheme + ':\\s*\\{([^}]*)\\}', 'u').exec(theme)?.[1] ?? ''
+    const colour = new RegExp("'" + target + "':\\s*'(#[0-9a-f]{6})'", 'u').exec(block)?.[1]
+    if (!colour) throw new Error('Could not resolve ' + scheme + ' ' + alias)
+    return colour
+  }
 
-    const darken = (value: string, amount: number): string => '#' + [1, 3, 5]
-      .map((offset) => Math.round(Number.parseInt(value.slice(offset, offset + 2), 16) * (1 - amount)))
-      .map((channel) => channel.toString(16).padStart(2, '0'))
-      .join('')
-    const relative = (value: string): number => {
-      const channels = [1, 3, 5].map((offset) => Number.parseInt(value.slice(offset, offset + 2), 16) / 255)
-        .map((channel) => (channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4))
-      return 0.2126 * (channels[0] ?? 0) + 0.7152 * (channels[1] ?? 0) + 0.0722 * (channels[2] ?? 0)
-    }
+  const luminance = (value: string): number => {
+    const channels = [1, 3, 5].map((offset) => Number.parseInt(value.slice(offset, offset + 2), 16) / 255)
+      .map((channel) => (channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * (channels[0] ?? 0) + 0.7152 * (channels[1] ?? 0) + 0.0722 * (channels[2] ?? 0)
+  }
 
-    /** The dark-scheme colour a Facet alias ends up painting. */
-    function darkValue(alias: string): string {
-      const target = new RegExp(`${alias}:\\s*var\\((--mantine-[a-z0-9-]+)\\)`, 'u').exec(tokens)?.[1] ?? ''
-      if (target === '--mantine-color-selected-surface') {
-        const index = Number(/dark:\s*\{[^}]*selected-surface': slate\[(\d)\]/u.exec(theme)?.[1] ?? '-1')
-        return palette[index] ?? ''
-      }
-      // Mantine's own derivation, which is what made the original value too dark.
-      if (target === '--mantine-primary-color-light') return darken(palette[9] ?? '', 0.5)
-      if (target === '--mantine-primary-color-light-hover') return darken(palette[9] ?? '', 0.3)
-      return new RegExp(`${target}:\\s*(#[0-9a-fA-F]{6})`, 'u').exec(mantineCss)?.[1] ?? ''
-    }
-
-    const panel = /--mantine-color-dark-6:\s*(#[0-9a-fA-F]{6})/u.exec(mantineCss)?.[1] ?? ''
-    expect(panel, 'resolved the panel shade').toMatch(/^#[0-9a-fA-F]{6}$/u)
+  it('keeps dark selected rows lighter than the surrounding panel', () => {
     for (const alias of ['--color-sidebar-active', '--color-chat-user']) {
-      const value = darkValue(alias)
-      expect(value, `${alias} resolves to a colour`).toMatch(/^#[0-9a-fA-F]{6}$/u)
-      expect(relative(value), `${alias} (${value}) against the panel (${panel})`).toBeGreaterThan(relative(panel))
+      expect(luminance(themeColour('dark', alias))).toBeGreaterThan(luminance(themeColour('dark', '--color-surface-inset')))
     }
   })
-
-  it('keeps text aliases above the WCAG AA ratio on every Facet surface', () => {
-    const pkg = readdirSync(join(repoRoot, 'node_modules', '.pnpm')).find((entry) => entry.startsWith('@mantine+core@'))
-    const mantineCss = pkg === undefined ? '' : readFileSync(join(repoRoot, 'node_modules', '.pnpm', pkg, 'node_modules', '@mantine', 'core', 'styles.css'), 'utf8')
-    const hex = new Map([...mantineCss.matchAll(/(--mantine-color-(?:dark|gray)-\d):\s*(#[0-9a-fA-F]{6})/gu)].map((m) => [m[1] ?? '', m[2] ?? '']))
-    // Dark scheme: `body` is dark-7, `default` dark-6, `default-hover` dark-5; `text` is dark-0
-    // and `--mantine-color-muted-text` comes from the resolver in theme.tsx.
-    const surfaces = { body: hex.get('--mantine-color-dark-7'), panel: hex.get('--mantine-color-dark-6'), inset: hex.get('--mantine-color-dark-5') }
-    const texts = { ink: hex.get('--mantine-color-dark-0'), muted: hex.get(`--mantine-color-dark-${/dark\[(\d)\]/u.exec(theme)?.[1] ?? '1'}`) }
-    expect(Object.values({ ...surfaces, ...texts }).every((value) => value !== undefined), 'resolved every shade').toBe(true)
-
-    const luminance = (value: string): number => {
-      const channels = [1, 3, 5].map((offset) => Number.parseInt(value.slice(offset, offset + 2), 16) / 255)
-        .map((channel) => (channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4))
-      return 0.2126 * (channels[0] ?? 0) + 0.7152 * (channels[1] ?? 0) + 0.0722 * (channels[2] ?? 0)
-    }
-    const ratio = (a: string, b: string): number => {
-      const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number]
-      return (high + 0.05) / (low + 0.05)
-    }
-
-    const failures: string[] = []
-    for (const [textName, text] of Object.entries(texts)) {
-      for (const [surfaceName, surface] of Object.entries(surfaces)) {
-        const value = ratio(text ?? '#000000', surface ?? '#000000')
-        if (value < 4.5) failures.push(`${textName} on ${surfaceName}: ${value.toFixed(2)}:1`)
+  for (const scheme of ['light', 'dark']) {
+    it('keeps text readable on ' + scheme + ' surfaces', () => {
+      for (const ink of ['--color-ink', '--color-ink-muted']) {
+        for (const surface of ['--color-paper', '--color-surface-raised', '--color-surface-inset', '--color-sidebar-active']) {
+          const a = luminance(themeColour(scheme, ink))
+          const b = luminance(themeColour(scheme, surface))
+          expect((Math.max(a, b) + .05) / (Math.min(a, b) + .05), ink + ' on ' + surface).toBeGreaterThanOrEqual(4.5)
+        }
       }
-    }
-    expect(failures).toEqual([])
-  })
+    })
+  }
 })

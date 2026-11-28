@@ -6,9 +6,10 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { startLocationSync } from './location.js'
 import './styles.css'
+import './workspace.scss'
 
 // Bumped by hand when a change needs to be confirmed as loaded in a browser.
-const BUILD_MARKER = 'phaseB-c-2026-09-05'
+const BUILD_MARKER = 'teal-ink-workspace'
 
 async function main(): Promise<void> {
   const identityStorage = 'lens-facet.browser-fingerprint'
@@ -40,7 +41,7 @@ async function main(): Promise<void> {
   // indistinguishable from a current one, which makes "am I looking at stale code?"
   // unanswerable. No HTTP: api-client owns network access (webui-implementation.md).
   document.documentElement.dataset.facetBuild = BUILD_MARKER
-  document.title = `Lens Facet · ${BUILD_MARKER}`
+  document.title = 'Lens Facet'
   const root = document.getElementById('root')
   if (root === null) throw new Error('Missing #root element.')
   createRoot(root).render(

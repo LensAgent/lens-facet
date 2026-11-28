@@ -1,7 +1,7 @@
 import { usePreferences } from './local-preferences.js'
 
 const english = {
-  language: 'Language', appearance: 'Appearance', light: 'Light', dark: 'Dark', system: 'System',
+  workbenchLabel: 'Workspace', noMatches: 'No matches.', language: 'Language', appearance: 'Appearance', light: 'Light', dark: 'Dark', system: 'System',
   enterBehavior: 'Enter key behavior', enterSend: 'Enter sends · Shift+Enter for newline',
   enterNewline: 'Enter inserts a newline · Cmd/Ctrl+Enter sends',
   openNavigation: 'Open navigation', closeNavigation: 'Close navigation', resizeNavigation: 'Resize navigation',
@@ -87,7 +87,7 @@ type MessageKey = keyof typeof english
 type Messages = Readonly<Record<MessageKey, string>>
 
 const chinese: Messages = {
-  language: '语言', appearance: '外观', light: '浅色', dark: '深色', system: '跟随系统',
+  workbenchLabel: '工作台', noMatches: '没有匹配项。', language: '语言', appearance: '外观', light: '浅色', dark: '深色', system: '跟随系统',
   enterBehavior: '回车键行为', enterSend: '回车发送 · Shift+回车换行',
   enterNewline: '回车换行 · Cmd/Ctrl+回车发送',
   openNavigation: '打开导航', closeNavigation: '关闭导航', resizeNavigation: '调整导航宽度',

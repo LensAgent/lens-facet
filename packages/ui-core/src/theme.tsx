@@ -4,32 +4,14 @@ import { useMediaQuery } from '@mantine/hooks'
 import type { ReactNode } from 'react'
 import { usePreferences } from './local-preferences.js'
 
-/**
- * The single theme definition point for Facet — see
- * docs/architecture/ui-component-system-decision.md item 2.
- *
- * Everything visual is declared here so that Facet CSS never needs a parallel token
- * set. Mantine redefines its own CSS variables per `[data-mantine-color-scheme]`, so
- * light and dark come from this one layer and no appearance-branched colour rules are
- * needed anywhere else.
- *
- * Density is deliberately tighter than Mantine's defaults: this is a runtime
- * workbench where an operator reads state, not a marketing page. Controls default to
- * the small end of the scale and the spacing/type ramps are pulled in to match.
- *
- * Green is reserved for product identity and healthy state (`design.md`), so it is
- * registered as `signal` and is *not* the primary colour — a primary green would make
- * every button read as a health indicator. Primary is a restrained cool neutral.
- */
 const theme = createTheme({
-  primaryColor: 'slate',
-  primaryShade: { light: 7, dark: 5 },
+  primaryColor: 'inkTeal',
+  autoContrast: true,
+  primaryShade: { light: 7, dark: 4 },
   colors: {
-    // Cool neutral primary: present enough to read as the action colour, quiet enough
-    // not to compete with status colour for meaning.
-    slate: [
-      '#eef1f6', '#dde3ec', '#b8c4d6', '#91a3c0', '#7186ad',
-      '#5d739f', '#526a9a', '#425887', '#394e79', '#2d426b'
+    inkTeal: [
+      '#e0f2ee', '#c7ebe5', '#92dcd5', '#60cfc7', '#39c5bb',
+      '#28968e', '#18756f', '#12645f', '#154e49', '#1d3835'
     ],
     // Product identity and healthy state only.
     signal: [
@@ -38,15 +20,15 @@ const theme = createTheme({
     ]
   },
   defaultRadius: 'sm',
-  radius: { xs: '2px', sm: '4px', md: '6px', lg: '8px', xl: '12px' },
+  radius: { xs: '8px', sm: '12px', md: '16px', lg: '22px', xl: '30px' },
   scale: 1,
   fontSizes: { xs: '0.75rem', sm: '0.8125rem', md: '0.875rem', lg: '1rem', xl: '1.125rem' },
   lineHeights: { xs: '1.3', sm: '1.35', md: '1.45', lg: '1.5', xl: '1.55' },
   spacing: { xs: '0.5rem', sm: '0.625rem', md: '0.875rem', lg: '1.25rem', xl: '1.75rem' },
-  fontFamily: '"Segoe UI", "Noto Sans", system-ui, sans-serif',
+  fontFamily: '"Inter", "Segoe UI", "Noto Sans", system-ui, sans-serif',
   fontFamilyMonospace: '"Cascadia Code", "SFMono-Regular", Consolas, monospace',
   headings: {
-    fontFamily: '"Arial Narrow", "Roboto Condensed", "Segoe UI", sans-serif',
+    fontFamily: '"Inter", "Segoe UI", sans-serif',
     fontWeight: '600',
     sizes: {
       h1: { fontSize: '1.375rem', lineHeight: '1.3' },
@@ -110,22 +92,27 @@ const theme = createTheme({
  * live here rather than in tokens.css. `tokens.css` aliases `--color-ink-muted` and
  * `--color-sidebar-active` to these.
  */
-const cssVariablesResolver: CSSVariablesResolver = (current) => {
-  // `slate` is declared in this file's `createTheme` call, so it is always present; the index
-  // signature on MantineTheme.colors cannot express that.
-  const slate = current.colors.slate ?? current.colors.blue
-  return {
+const cssVariablesResolver: CSSVariablesResolver = () => ({
   variables: {},
   light: {
-    '--mantine-color-muted-text': current.colors.gray[7],
-    '--mantine-color-selected-surface': slate[1]
+    '--mantine-color-body': '#faf9f5',
+    '--mantine-color-default': '#fffefa',
+    '--mantine-color-default-hover': '#f0efe8',
+    '--mantine-color-default-border': '#dedcd2',
+    '--mantine-color-text': '#151715',
+    '--mantine-color-muted-text': '#62635c',
+    '--mantine-color-selected-surface': '#e0f2ee'
   },
   dark: {
-    '--mantine-color-muted-text': current.colors.dark[1],
-    '--mantine-color-selected-surface': slate[8]
+    '--mantine-color-body': '#191a18',
+    '--mantine-color-default': '#242422',
+    '--mantine-color-default-hover': '#30312e',
+    '--mantine-color-default-border': '#42433d',
+    '--mantine-color-text': '#faf9f5',
+    '--mantine-color-muted-text': '#b4b3aa',
+    '--mantine-color-selected-surface': '#1d3835'
   }
-  }
-}
+})
 
 export function FacetThemeProvider({ children }: { readonly children: ReactNode }) {
   const preferences = usePreferences()

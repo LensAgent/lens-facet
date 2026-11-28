@@ -1,10 +1,11 @@
+import vue from '@vitejs/plugin-vue'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
 const proxyTarget = process.env.VITE_LENS_PROXY_TARGET ?? 'http://127.0.0.1:4317'
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [vue(), react()],
   server: {
     port: 4173,
     strictPort: false,

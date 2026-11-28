@@ -1,16 +1,16 @@
+import { h } from 'vue'
+import { VueSurface } from './VueSurface.js'
+import TaskComposer from './TaskComposer.vue'
 import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
 import type { ConfigOptions, SessionCreateResponse, TaskSummary } from '@lens/contracts-types'
 import { connectionStore, queryKeys } from '@lens/domain'
-import { ActionIcon, Badge, Button, Checkbox, Menu, Popover, Textarea, Tooltip, UnstyledButton } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowUp, ChevronDown, FileText, Plus, RotateCcw, ShieldCheck } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useStore } from 'zustand'
 import { getDraft, NEW_SESSION_DRAFT_KEY, NEW_SESSION_INSTRUCTIONS_DRAFT_KEY, setDraft } from './draft-store.js'
-import { getPreferences, setPreferences, shouldSubmitOnEnter, usePreferences } from './local-preferences.js'
+import { getPreferences, setPreferences, usePreferences } from './local-preferences.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { slashMenuBlocksSubmit, useSlashCommand, type SlashCategoryConfig, type SlashTopCommandConfig } from './slash-command.js'
-import { SlashMenu } from './SlashMenu.js'
 import { deriveTitleFromPrompt } from './session-title.js'
 import { useTaskList } from './task-list.js'
 import { message as formatMessage, useMessages } from './messages.js'
@@ -255,169 +255,22 @@ export function SessionComposer({
       : t.promptPlaceholder
 
   return (
-    <div className="session-landing">
-      <div className="session-landing__hero">
-        <div className="session-landing__mark">LF</div>
-        <h1>Lens Facet</h1>
-        <Badge color="gray" radius="sm" size="sm" variant="light">Preview</Badge>
-      </div>
-      <div className="composer-wrap">
-        {slash.isOpen && (
-          <SlashMenu
-            items={slash.items}
-            activeIndex={slash.activeIndex}
-            stageLabel={slash.stageLabel}
-            onHover={slash.setActiveIndex}
-            onSelect={slash.select}
-          />
-        )}
-        <div className="composer">
-          <Textarea
-            className="composer__field"
-            minRows={3}
-            placeholder={placeholder}
-            value={message}
-            disabled={phase !== 'synced' || create.isPending}
-            onChange={(event) => setMessage(event.target.value)}
-            onKeyDown={(event) => {
-              if (slash.onKeyDown({
-                key: event.key,
-                isComposing: event.nativeEvent.isComposing,
-                keyCode: event.nativeEvent.keyCode,
-                preventDefault: () => event.preventDefault()
-              })) return
-              if (shouldSubmitOnEnter({
-                key: event.key,
-                shiftKey: event.shiftKey,
-                metaKey: event.metaKey,
-                ctrlKey: event.ctrlKey,
-                isComposing: event.nativeEvent.isComposing,
-                keyCode: event.nativeEvent.keyCode
-              }, enterBehavior)) {
-                event.preventDefault()
-                submit()
-              }
-            }}
-          />
-          <div className="composer__bar">
-            {/* Opens the same "/" menu the keyboard does, so the button adds no second mechanism. */}
-            <Tooltip label={t.insertCommand}>
-              <ActionIcon
-                aria-label={t.insertCommand}
-                className="composer__bar-add"
-                disabled={phase !== 'synced'}
-                onClick={() => setMessage(message.length === 0 || message.endsWith(' ') ? `${message}/` : `${message} /`)}
-                size="md"
-                variant="subtle"
-              >
-                <Plus size={16} />
-              </ActionIcon>
-            </Tooltip>
-
-            <Popover position="top-start" withinPortal>
-              <Popover.Target>
-                <Tooltip label={t.initialInstructions}>
-                  <ActionIcon aria-label={t.initialInstructions} color={!suppressInitial && (initialPrompt.trim().length > 0 || configOptions?.initial_prompt_default_version != null) ? 'blue' : 'gray'}
-                    disabled={phase !== 'synced' || create.isPending} size="md" variant="subtle">
-                    <FileText size={16} />
-                  </ActionIcon>
-                </Tooltip>
-              </Popover.Target>
-              <Popover.Dropdown style={{ width: 'min(360px, calc(100vw - 32px))' }}>
-                <Textarea label={t.initialInstructions} minRows={4} value={initialPrompt}
-                  disabled={create.isPending || suppressInitial} onChange={event => setInitialPrompt(event.currentTarget.value)} />
-                {configOptions?.initial_prompt_defaults_supported === true && <Checkbox mt="sm" label={t.suppressInitialDefault}
-                  checked={suppressInitial} disabled={create.isPending} onChange={event => setSuppressInitialDefault(event.currentTarget.checked)} />}
-                <details><summary>{t.preview}</summary><pre className="operation-data">{suppressInitial ? t.noInitialInstructions
-                  : initialPrompt.trim() || (configOptions?.initial_prompt_default_version == null ? t.noInitialInstructions
-                    : formatMessage(t.configuredInitialVersion, { version: String(configOptions.initial_prompt_default_version) }))}</pre></details>
-                <Button type="button" variant="subtle" leftSection={<RotateCcw size={15} />}
-                  disabled={initialPrompt.length === 0 && !suppressInitial || create.isPending}
-                  onClick={() => { setInitialPrompt(''); setSuppressInitialDefault(false) }}>{t.useDefault}</Button>
-              </Popover.Dropdown>
-            </Popover>
-
-            <Menu position="top-start" withinPortal>
-              <Menu.Target>
-                <UnstyledButton
-                  aria-label={t.policyPreset}
-                  className="composer__chip"
-                  disabled={policyPresets.length === 0}
-                >
-                  <ShieldCheck size={14} />
-                  {policyPreset ?? t.noPolicyPreset}
-                  <ChevronDown size={13} />
-                </UnstyledButton>
-              </Menu.Target>
-              <Menu.Dropdown>
-                <Menu.Label>{t.policyPreset}</Menu.Label>
-                {policyPresets.length === 0 && <Menu.Item disabled>{t.noPolicyPresets}</Menu.Item>}
-                {policyPresets.map((preset) => (
-                  <Menu.Item key={preset.name} onClick={() => setSelectedPolicyPreset(preset.name)}>
-                    {preset.name}
-                  </Menu.Item>
-                ))}
-              </Menu.Dropdown>
-            </Menu>
-
-            <div className="composer__bar-end">
-              <Menu position="top-end" withinPortal>
-                <Menu.Target>
-                  <UnstyledButton aria-label={t.model} className="composer__chip composer__chip--quiet">
-                    {selectedModel ?? t.projectDefaultModel}
-                    {effortLabel !== null && <span className="composer__effort">{effortLabel}</span>}
-                    <ChevronDown size={13} />
-                  </UnstyledButton>
-                </Menu.Target>
-                <Menu.Dropdown>
-                  <Menu.Label>{t.model}</Menu.Label>
-                  <Menu.Item
-                    onClick={() => {
-                      setSelectedModel(null)
-                      setSelectedEffort(null)
-                    }}
-                  >
-                    {t.projectDefault}
-                  </Menu.Item>
-                  {models.map((option) => (
-                    <Menu.Item
-                      key={option.model_reference}
-                      onClick={() => {
-                        setSelectedModel(option.model_reference)
-                        setSelectedEffort(null)
-                      }}
-                    >
-                      {option.model_reference}
-                    </Menu.Item>
-                  ))}
-                  {efforts.length > 0 && <Menu.Divider />}
-                  {efforts.length > 0 && <Menu.Label>{t.reasoningEffort}</Menu.Label>}
-                  {efforts.map((effort) => (
-                    <Menu.Item key={effort} onClick={() => setSelectedEffort(effort)}>
-                      {effort}
-                    </Menu.Item>
-                  ))}
-                </Menu.Dropdown>
-              </Menu>
-              <Tooltip label={t.startTask}>
-                <ActionIcon
-                  aria-label={t.startTask}
-                  className="composer__send"
-                  disabled={disabled}
-                  loading={create.isPending}
-                  onClick={submit}
-                  radius="xl"
-                  size="lg"
-                >
-                  <ArrowUp size={18} />
-                </ActionIcon>
-              </Tooltip>
-            </div>
-          </div>
-        </div>
-      </div>
+    <>
+      <VueSurface className="session-landing" node={h(TaskComposer, {
+        t, text: message, placeholder, locked: phase !== 'synced' || create.isPending,
+        pending: create.isPending, disabled, slash, enterBehavior,
+        models: models.map(option => option.model_reference), model: selectedModel,
+        efforts, effort: effortLabel, policies: policyPresets.map(option => option.name), policy: policyPreset,
+        instructions: initialPrompt, canSuppress: configOptions?.initial_prompt_defaults_supported === true,
+        suppress: suppressInitial, preview: suppressInitial ? t.noInitialInstructions : initialPrompt.trim()
+          || (configOptions?.initial_prompt_default_version == null ? t.noInitialInstructions
+            : formatMessage(t.configuredInitialVersion, { version: String(configOptions.initial_prompt_default_version) })),
+        setText: setMessage, setInstructions: setInitialPrompt, setSuppress: setSuppressInitialDefault,
+        setModel: value => { setSelectedModel(value); setSelectedEffort(null) },
+        setEffort: setSelectedEffort, setPolicy: setSelectedPolicyPreset, submit
+      })} />
       {submitError !== null && <ErrorDetail error={submitError} />}
-    </div>
+    </>
   )
 }
 

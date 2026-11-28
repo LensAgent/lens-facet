@@ -1,9 +1,10 @@
+import { WorkspaceLayout } from './WorkspaceLayout.js'
 import { PairCredentials } from './PairCredentials.js'
 import { ManagedConfigEditor, StrongTrustOnly } from './ManagedConfigEditor.js'
 import { normalizeError, pairingGuidance, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
 import { connectionStore, queryKeys, type SyncController } from '@lens/domain'
 import type { SessionDetail, TaskDetail, WorkspaceSummary } from '@lens/contracts-types'
-import { ActionIcon, Alert, AppShell, Badge, Burger, Button, Code, Group, Menu, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
+import { ActionIcon, Alert, Badge, Button, Code, Group, Tooltip, UnstyledButton } from '@mantine/core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity,
@@ -26,16 +27,11 @@ import {
   Plug,
   RefreshCw,
   ScrollText,
-  Check,
-  CirclePlus,
-  FolderPlus,
-  Search,
   ShieldCheck,
   SlidersHorizontal,
   UserRound,
   Users,
-  Wrench,
-  X
+  Wrench
 } from 'lucide-react'
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { useStore } from 'zustand'
@@ -194,9 +190,6 @@ function AppContent({
   const sidebarOpen = useNavigation((state) => state.sidebarOpen)
   const setSidebarOpen = useNavigation((state) => state.setSidebarOpen)
   const setSearch = useNavigation((state) => state.setSearch)
-  // Search is a toggle rather than a permanent field: the rail header holds a name and three
-  // actions, so the input only occupies a row while it is in use.
-  const [searchOpen, setSearchOpen] = useState(search.length > 0)
   const [archiveMode, setArchiveMode] = useState<'active' | 'archived' | 'all'>('active')
   const setSessionTab = useNavigation((state) => state.setTab)
   const setSelectedAgentId = useNavigation((state) => state.selectAgent)
@@ -224,121 +217,16 @@ function AppContent({
   })
 
   return (
-    <AppShell
-      className="app-shell"
-      layout="alt"
-      mode="static"
-      navbar={{ width: sidebarResize.size, breakpoint: '52rem', collapsed: { mobile: !sidebarOpen } }}
-      padding={0}
-      style={{
-        '--facet-sidebar-width': `${sidebarResize.size}px`,
-        '--facet-sidebar-min-width': `${sidebarResize.minSize}px`,
-        '--facet-main-min-width': '28rem'
-      } as CSSProperties}
-    >
-      <Tooltip label={t.openNavigation}>
-        <Burger className="facet-mobile-menu" aria-label={t.openNavigation} onClick={() => setSidebarOpen(true)} opened={sidebarOpen} />
-      </Tooltip>
-      {sidebarOpen && <UnstyledButton className="sidebar-scrim" type="button" aria-label={t.closeNavigation} onClick={() => setSidebarOpen(false)} />}
-      <AppShell.Navbar className={sidebarOpen ? 'sidebar is-open' : 'sidebar'}>
-        <header className="brand">
-          <div className="brand__mark">LF</div>
-          <div>
-            <strong>Lens Facet</strong>
-            <span>Preview</span>
-          </div>
-          <Tooltip label={t.closeNavigation}>
-            <ActionIcon className="facet-sidebar-close" aria-label={t.closeNavigation} onClick={() => setSidebarOpen(false)}>
-              <X size={17} />
-            </ActionIcon>
-          </Tooltip>
-        </header>
-
-        <div className="session-rail">
-          <div className="sidebar-nav sidebar-nav--primary">
-            <Button
-              fullWidth
-              justify="center"
-              leftSection={<CirclePlus size={16} />}
-              onClick={() => navigation().startNewTask()}
-              radius="md"
-              type="button"
-              variant={view === 'new' ? 'filled' : 'default'}
-            >
-              {t.newTask}
-            </Button>
-          </div>
-
-          <div className="rail-heading">
-            <p className="rail-heading__label">{t.projects}</p>
-            <div className="rail-heading__actions">
-              <Tooltip label={searchOpen ? t.hideSearch : t.searchProjects}>
-                <ActionIcon
-                  aria-label={searchOpen ? t.hideProjectSearch : t.searchProjects}
-                  aria-pressed={searchOpen}
-                  onClick={() => {
-                    setSearchOpen((current) => !current)
-                    if (searchOpen) setSearch('')
-                  }}
-                  size="sm"
-                  variant="subtle"
-                >
-                  <Search size={15} />
-                </ActionIcon>
-              </Tooltip>
-              <Menu position="bottom-end" withinPortal>
-                <Menu.Target>
-                  <Tooltip label={t.projectListOptions}>
-                    <ActionIcon aria-label={t.projectListOptions} size="sm" variant="subtle">
-                      <SlidersHorizontal size={15} />
-                    </ActionIcon>
-                  </Tooltip>
-                </Menu.Target>
-                <Menu.Dropdown>
-                  <Menu.Label>{t.show}</Menu.Label>
-                  {/* `PRJ-01` serves all three, so each option is a real Server-side filter. */}
-                  {(['active', 'all', 'archived'] as const).map((mode) => (
-                    <Menu.Item
-                      key={mode}
-                      leftSection={archiveMode === mode ? <Check size={13} /> : <span className="rail-heading__tick" />}
-                      onClick={() => setArchiveMode(mode)}
-                    >
-                      {mode === 'active' ? t.activeProjects : mode === 'all' ? t.activeAndArchived : t.archivedOnly}
-                    </Menu.Item>
-                  ))}
-                </Menu.Dropdown>
-              </Menu>
-              <Tooltip label={t.createProject}>
-                <ActionIcon
-                  aria-label={t.newProject}
-                  disabled={phase !== 'synced'}
-                  onClick={() => setCreateProjectOpen(true)}
-                  size="sm"
-                  variant="subtle"
-                >
-                  <FolderPlus size={15} />
-                </ActionIcon>
-              </Tooltip>
-            </div>
-          </div>
-          {searchOpen && (
-            <TextInput
-              aria-label={t.searchProject}
-              autoFocus
-              className="session-rail__search-input"
-              leftSection={<Search size={14} />}
-              onChange={(event) => setSearch(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key !== 'Escape') return
-                event.preventDefault()
-                setSearch('')
-                setSearchOpen(false)
-              }}
-              placeholder={t.searchProject}
-              type="search"
-              value={search}
-            />
-          )}
+    <WorkspaceLayout
+      controls={{
+        t, sidebarWidth: sidebarResize.size, open: sidebarOpen, search, archive: archiveMode,
+        canCreate: phase === 'synced', projectName,
+        page: isControlCenterView(view) ? t.controlCenter : view === 'new' ? t.workbenchLabel : t.tasks,
+        setOpen: setSidebarOpen, setSearch, setArchive: setArchiveMode,
+        createProject: () => setCreateProjectOpen(true), newTask: () => navigation().startNewTask(),
+        showSettings: () => navigate(isControlCenterView(view) ? view : CONTROL_CENTER_HOME)
+      }}
+      tree={<>
           {createProjectOpen && <CreateRemoteProject client={client} projects={projects} onClose={() => setCreateProjectOpen(false)} onCreated={project => {
             setCreateProjectOpen(false)
             void queryClient.invalidateQueries()
@@ -356,18 +244,14 @@ function AppContent({
             onSelectProject={(projectId) => activateProject(projectId, true)}
             onSelectWorkspace={selectWorkspace}
           />
-        </div>
-
-        <SidebarFooter
-          client={client}
-          reconnect={() => sync.reconnect()}
-          isActive={isControlCenterView(view)}
-          onOpenControlCenter={() => navigate(isControlCenterView(view) ? view : CONTROL_CENTER_HOME)}
-        />
+      </>}
+      footer={<>
+        <SidebarFooter client={client} reconnect={() => sync.reconnect()} />
         <ResizeHandle className="sidebar__resize-handle" direction="horizontal" label={t.resizeNavigation} {...sidebarResize} />
-      </AppShell.Navbar>
+      </>}
+    >
 
-      <AppShell.Main className={backgroundUrl === null ? 'session-main' : 'session-main session-main--image'}
+      <main className={backgroundUrl === null ? 'session-main' : 'session-main session-main--image'}
         style={backgroundUrl === null ? undefined : {
           '--facet-background-image': `url("${backgroundUrl}")`,
           '--facet-background-opacity': String((Number.isFinite(preferences.backgroundOpacity) ? Math.min(10, Math.max(0, preferences.backgroundOpacity)) : 5) / 100)
@@ -438,7 +322,7 @@ function AppContent({
             />
           )}
         </div>
-      </AppShell.Main>
+      </main>
 
       {projectOpen && (
         <ProjectModal
@@ -455,7 +339,7 @@ function AppContent({
           }}
         />
       )}
-    </AppShell>
+    </WorkspaceLayout>
   )
 }
 
@@ -666,34 +550,15 @@ function SessionOverview({
   )
 }
 
-function SidebarFooter({
-  client,
-  reconnect,
-  isActive,
-  onOpenControlCenter
-}: {
-  readonly client: LensApiClient
-  readonly reconnect: () => void
-  readonly isActive: boolean
-  readonly onOpenControlCenter: () => void
-}) {
-  const phase = useStore(connectionStore, (state) => state.phase)
+function SidebarFooter({ client, reconnect }: { client: LensApiClient; reconnect: () => void }) {
+  const phase = useStore(connectionStore, state => state.phase)
   const t = useMessages()
   return (
-    <div className="sidebar-status">
-      <PairCredentials client={client} reconnect={reconnect} />
-      <div><Cable size={15} /><span>{phaseLabel(phase, t)}</span></div>
+    <details className="ink-connection">
+      <summary><Cable size={16} /><span>{phaseLabel(phase, t)}</span><ChevronDown size={14} /></summary>
       <Code title={client.identity.clientId}>{compact(client.identity.clientId, 24)}</Code>
-      <Button
-        fullWidth
-        justify="flex-start"
-        leftSection={<LayoutDashboard size={16} />}
-        onClick={onOpenControlCenter}
-        variant={isActive ? 'filled' : 'subtle'}
-      >
-        {t.controlCenter}
-      </Button>
-    </div>
+      <PairCredentials client={client} reconnect={reconnect} />
+    </details>
   )
 }
 
