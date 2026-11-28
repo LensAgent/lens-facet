@@ -1,3 +1,7 @@
+import { h } from 'vue'
+import ConversationReply from './ConversationReply.vue'
+import { VueSurface } from './VueSurface.js'
+import { useMessages } from './messages.js'
 import { LensApiError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
 import { AgentPlanPanel } from './AgentPlanPanel.js'
 import {
@@ -11,16 +15,16 @@ import {
   type SideQuestion
 } from '@lens/contracts-types'
 import { connectionStore } from '@lens/domain'
-import { ActionIcon, Badge, Button, Code, Loader, Menu, Textarea, Tooltip, UnstyledButton, VisuallyHidden } from '@mantine/core'
+import { Badge, Button, Code, Loader, Textarea, VisuallyHidden } from '@mantine/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowUp, Ban, Check, ChevronDown, CircleAlert, RotateCcw, Wrench, X } from 'lucide-react'
+import { Ban, Check, CircleAlert, RotateCcw, Wrench, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type UIEvent } from 'react'
 import { useStore } from 'zustand'
 import { orderContextPagesAscending } from './chat-history.js'
 import { isNearBottom } from './chat-scroll.js'
 import { captureMessageAnchor, CHAT_WINDOW_SHIFT, CHAT_WINDOW_SIZE, messageWindow, restoreMessageAnchor, type MessageScrollAnchor } from './chat-window.js'
 import { getDraft, setDraft } from './draft-store.js'
-import { usePreferences, shouldSubmitOnEnter } from './local-preferences.js'
+import { usePreferences } from './local-preferences.js'
 import { compactId } from './OperationsPrimitives.js'
 import { Disclosure, EmptyState, LoadingState } from './presentation.js'
 import { Markdown } from './Markdown.js'
@@ -210,6 +214,7 @@ export function ChatView({
   }
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID())
   const [sideMode, setSideMode] = useState(false)
+  const t = useMessages()
   const { enterBehavior } = usePreferences()
   useEffect(() => setIdempotencyKey(crypto.randomUUID()), [text, sideMode])
   const sidePrefix = /^\/btw(?:\s|$)/u.test(text)
@@ -555,84 +560,14 @@ export function ChatView({
             onSelect={slash.select}
           />
         )}
-        <div className="composer composer--chat">
-          <Textarea
-            className="composer__field"
-            minRows={2}
-            placeholder={synced ? (sideMode ? 'Ask a side question' : 'Message Lens') : 'Waiting for connection…'}
-            value={text}
-            disabled={!synced || send.isPending}
-            onChange={(event) => setText(event.target.value)}
-            onKeyDown={(event) => {
-              if (slash.onKeyDown({
-                key: event.key,
-                isComposing: event.nativeEvent.isComposing,
-                keyCode: event.nativeEvent.keyCode,
-                preventDefault: () => event.preventDefault()
-              })) return
-              if (shouldSubmitOnEnter({
-                key: event.key,
-                shiftKey: event.shiftKey,
-                metaKey: event.metaKey,
-                ctrlKey: event.ctrlKey,
-                isComposing: event.nativeEvent.isComposing,
-                keyCode: event.nativeEvent.keyCode
-              }, enterBehavior)) {
-                event.preventDefault()
-                if (!disabled) send.mutate()
-              }
-            }}
-          />
-          <div className="composer__bar">
-            <Menu position="top-start" withinPortal>
-              <Menu.Target>
-                <UnstyledButton
-                  aria-label="Model for this Agent"
-                  className="composer__chip"
-                  disabled={changeModel.isPending || agentDetail === null}
-                >
-                  {agentModel ?? 'Agent model'}
-                  {agentEffort !== null && <span className="composer__effort">{agentEffort}</span>}
-                  <ChevronDown size={13} />
-                </UnstyledButton>
-              </Menu.Target>
-              <Menu.Dropdown>
-                <Menu.Label>Model for this Agent</Menu.Label>
-                {models.map((option) => (
-                  <Menu.Item
-                    key={option.model_reference}
-                    onClick={() => changeModel.mutate({ model_reference: option.model_reference })}
-                  >
-                    {option.model_reference}
-                  </Menu.Item>
-                ))}
-                {efforts.length > 0 && <Menu.Divider />}
-                {efforts.length > 0 && <Menu.Label>Reasoning effort</Menu.Label>}
-                {efforts.map((effort) => (
-                  <Menu.Item key={effort} onClick={() => changeModel.mutate({ model_reasoning_effort: effort })}>
-                    {effort}
-                  </Menu.Item>
-                ))}
-              </Menu.Dropdown>
-            </Menu>
-            <div className="composer__bar-end">
-              {sideMode && <Button disabled={send.isPending} onClick={() => setSideMode(false)} size="compact-xs" variant="subtle">Side question <X size={13} /></Button>}
-              <Tooltip label={sendingSideQuestion ? 'Ask side question' : 'Send message'}>
-                <ActionIcon
-                  aria-label={sendingSideQuestion ? 'Ask side question' : 'Send message'}
-                  className="composer__send"
-                  disabled={disabled}
-                  loading={send.isPending}
-                  onClick={() => send.mutate()}
-                  radius="xl"
-                  size="lg"
-                >
-                  <ArrowUp size={18} />
-                </ActionIcon>
-              </Tooltip>
-            </div>
-          </div>
-        </div>
+        <VueSurface node={h(ConversationReply, {
+          t, text, synced, pending: send.isPending, disabled, side: sideMode, asking: sendingSideQuestion,
+          model: agentModel, models: models.map(item => item.model_reference), effort: agentEffort, efforts,
+          modelLocked: changeModel.isPending || agentDetail === null, enterBehavior, slash, write: setText,
+          send: () => { if (!disabled) send.mutate() }, exitSide: () => setSideMode(false),
+          selectModel: value => changeModel.mutate({ model_reference: value }),
+          selectEffort: value => changeModel.mutate({ model_reasoning_effort: value })
+        })} />
         {changeModel.error !== null && <ErrorDetail error={normalizeError(changeModel.error)} />}
       </div>
     </div>
