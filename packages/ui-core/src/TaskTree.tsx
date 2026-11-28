@@ -1,19 +1,18 @@
-import type { ConfigOptions, SessionSummary, TaskSummary, ProjectSummary, WorkspaceSummary } from '@lens/contracts-types'
+import { useCreateTaskSession } from './use-create-task-session.js'
+import type { SessionSummary, TaskSummary, ProjectSummary, WorkspaceSummary } from '@lens/contracts-types'
 import { normalizeError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
 import { ActionIcon, Button, HoverCard, Menu, Modal, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
 import { ChevronDown, ChevronRight, ChevronUp, Folder, Plus, FolderPlus, MessageCircle, MessageSquare, MoreHorizontal, Pencil, Pin, Settings, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query'
-import { connectionStore, queryKeys } from '@lens/domain'
+import { connectionStore } from '@lens/domain'
 import { useStore } from 'zustand'
-import { dedupeName, deriveFolderName } from './folder-naming.js'
+import { deriveFolderName } from './folder-naming.js'
 import { CreateRemoteProject, useExecutors } from './CreateRemoteProject.js'
 import { moveWorkspace, orderWorkspaces } from './workspace-order.js'
 import { sessionStatusLabel, useTaskSessions } from './session-list.js'
-import { NEW_SESSION_TITLE } from './session-title.js'
 import { projectTasksQuery, useProjectDetail, useProjectList, useProjectWorkspaces, type ArchiveMode } from './project-list.js'
 import { getPreferences, setPreferences, usePreferences } from './local-preferences.js'
-import { resolveModelPreference } from './session-model-preference.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { ProjectSkills } from './ProjectSkills.js'
 import { ProjectDepth } from './ProjectDepth.js'
@@ -609,40 +608,9 @@ function TaskTreeTask({
   // meant to separate them fell off the end. "New session" is short enough to survive truncation and
   // says the one thing true of a Session with no messages yet. Naming it after its subject is the
   // reader's job once there is a subject, and the rail's rename does that.
-  const createSession = useMutation({
-    mutationFn: async (): Promise<SessionSummary> => {
-      const preferences = getPreferences()
-      // Checked against the connected backend before it is sent. The remembered model is a browser
-      // preference and outlives any config change, so it can name a Provider this Core does not have --
-      // and Core answers the whole request with `MODEL_NOT_FOUND` rather than ignoring the field, which
-      // makes the Task impossible to start over a value the reader cannot see.
-      const options = await queryClient.ensureQueryData({
-        queryKey: queryKeys.route(client.scopeKey, 'CORE-15', {}, {}),
-        queryFn: async () => client.request<ConfigOptions>({ route: requireRoute('CORE-15') })
-      })
-      const resolved = resolveModelPreference(preferences, options.data.models)
-      // Forgotten, not just skipped: leaving it stored would fail the next Session the same way, and the
-      // composer would keep showing a model this backend cannot serve.
-      if (resolved.discarded) {
-        setPreferences({ modelReference: resolved.modelReference, modelReasoningEffort: resolved.modelReasoningEffort })
-      }
-      const response = await client.request<{ readonly session: SessionSummary }>({
-        route: requireRoute('SES-02'),
-        path: { task_id: task.task_id },
-        body: {
-          title: dedupeName(NEW_SESSION_TITLE, sessions.map((session) => session.title)),
-          ...(resolved.modelReference === null ? {} : { model_reference: resolved.modelReference }),
-          ...(resolved.modelReasoningEffort === null ? {} : { model_reasoning_effort: resolved.modelReasoningEffort })
-        },
-        idempotencyKey: crypto.randomUUID()
-      })
-      return response.data.session
-    },
-    onSuccess: (session) => {
-      void queryClient.invalidateQueries()
-      setExpanded(true)
-      onSelect(projectId, task.task_id, session.session_id)
-    }
+  const createSession = useCreateTaskSession(client, task.task_id, sessions, session => {
+    setExpanded(true)
+    onSelect(projectId, task.task_id, session.session_id)
   })
 
   // Renaming happens in the row, because the rail is where a reader notices a Task carries the

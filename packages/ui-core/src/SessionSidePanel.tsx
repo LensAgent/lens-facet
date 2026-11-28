@@ -1,7 +1,8 @@
+import { useMessages } from './messages.js'
 import type { LensApiClient } from '@lens/api-client'
 import type { Page, SessionSnapshot, SessionTimelineEntry } from '@lens/contracts-types'
 import { connectionStore, queryKeys } from '@lens/domain'
-import { Badge, Button, Code, Input, NativeSelect, Tabs, Tooltip } from '@mantine/core'
+import { Badge, Button, Code, Input, NativeSelect } from '@mantine/core'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { Braces, CircleDot, History, ListTree, Users, Wrench } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -31,19 +32,15 @@ const SESSION_TABS: ReadonlyArray<{ readonly id: SessionTab; readonly icon: Luci
 ]
 
 export function SessionTabBar({ activeTab, onChange }: { readonly activeTab: SessionTab; readonly onChange: (tab: SessionTab) => void }) {
-  return (
-    <div className="session-tabs">
-      <Tabs className="session-tabs-root" onChange={(value) => value !== null && onChange(value as SessionTab)} value={activeTab}>
-        <Tabs.List aria-label="Session views">
-          {SESSION_TABS.map(({ id, icon: Icon, label, hint }) => (
-            <Tooltip key={id} label={hint}>
-              <Tabs.Tab leftSection={<Icon size={15} />} value={id}>{label}</Tabs.Tab>
-            </Tooltip>
-          ))}
-        </Tabs.List>
-      </Tabs>
-    </div>
-  )
+  const t = useMessages()
+  return <nav className="conversation-views" aria-label={t.inspectSession}>
+    <button type="button" aria-current={activeTab === 'chat' ? 'page' : undefined} onClick={() => onChange('chat')}><CircleDot size={16} />{t.conversation}</button>
+    <label><ListTree size={16} /><select value={activeTab === 'chat' ? '' : activeTab} aria-label={t.inspectSession}
+      onChange={e => onChange(e.target.value as SessionTab)}>
+      <option value="" disabled>{t.inspectSession}</option>
+      {SESSION_TABS.filter(item => item.id !== 'chat').map(item => <option value={item.id} key={item.id}>{item.label}</option>)}
+    </select></label>
+  </nav>
 }
 
 export function SessionTabContent({

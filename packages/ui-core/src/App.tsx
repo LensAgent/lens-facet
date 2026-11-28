@@ -1,3 +1,4 @@
+import { useCreateTaskSession } from './use-create-task-session.js'
 import { VueSurface } from './VueSurface.js'
 import { h } from 'vue'
 import WorkspaceHome from './WorkspaceHome.vue'
@@ -402,6 +403,8 @@ function SessionOverview({
   // Only the no-Session view lists a Task's Sessions. Once one is open the rail already shows the
   // set, so this stays unfetched rather than paying for a page nothing renders.
   const taskSessionsQuery = useTaskSessions(client, sessionId === null ? taskId : null)
+  const t = useMessages()
+  const createSession = useCreateTaskSession(client, taskId, taskSessionsQuery.data?.data.items ?? [], session => onSelectSession(session.session_id))
   const preferences = usePreferences()
 
   if (phase !== 'synced') return <div className="session-landing"><p>Waiting for a synchronized connection.</p></div>
@@ -417,20 +420,16 @@ function SessionOverview({
         <div className="session-breadcrumb" aria-label="Current location">
           <span>{projectName ?? 'Project'}</span><ChevronRight size={13} /><strong>{task.title}</strong>
         </div>
-        <div className="task-empty-view__icon"><ListChecks size={20} /></div>
-        <h1>{task.title}</h1>
-        <p>
-          {sessions.length === 0
-            ? 'This Task has no Session yet.'
-            : sessions.length === 1
-              ? 'This Task holds one Session.'
-              : `This Task holds ${sessions.length} Sessions.`}
-        </p>
+        <header className="page-heading"><h1>{task.title}</h1>
+          <Button loading={createSession.isPending} disabled={!taskSessionsQuery.isSuccess} onClick={() => createSession.mutate()}>{t.newConversation}</Button>
+        </header>
+        {createSession.error && <ErrorDetail error={normalizeError(createSession.error)} />}
+        <h2>{t.conversation}</h2>
         <div className="task-empty-view__sessions">
           {taskSessionsQuery.isPending && <p className="task-empty-view__note">Loading Sessions...</p>}
           {taskSessionsQuery.error !== null && <ErrorDetail error={normalizeError(taskSessionsQuery.error)} />}
           {!taskSessionsQuery.isPending && taskSessionsQuery.error === null && sessions.length === 0 && (
-            <p className="task-empty-view__note">Use + on this Task in the navigation rail to start one.</p>
+            <p className="task-empty-view__note">{t.noConversations}</p>
           )}
           {sessions.map((session, index) => (
             <UnstyledButton
@@ -464,7 +463,7 @@ function SessionOverview({
             onClick={() => onOpenProject(taskWorkspace?.workspace_id)}
             variant="subtle"
           >
-            Project files
+            {t.files}
           </Button>
         </Tooltip>
       </section>
@@ -489,7 +488,7 @@ function SessionOverview({
           <div className="session-breadcrumb" aria-label="Current location">
             <span>{projectName ?? 'Project'}</span>
             <ChevronRight size={13} />
-            <span>{taskTitle}</span>
+            <button className="breadcrumb-link" onClick={() => onSwitchTask(detail.session.project_id, taskId)}>{taskTitle}</button>
             <ChevronRight size={13} />
             <strong>{detail.session.title}</strong>
           </div>
@@ -533,10 +532,10 @@ function SessionOverview({
       </header>
       <SessionTabBar activeTab={sessionTab} onChange={onChangeTab} />
       <div
-        aria-labelledby={`session-tab-${sessionTab}`}
+        aria-label={sessionTab === 'chat' ? t.conversation : t.inspectSession}
         className="session-overview__body"
         id="session-tabpanel"
-        role="tabpanel"
+        role="region"
       >
         <div className="session-overview__main">
           {sessionTab === 'chat' && activeAgentId !== null && (
