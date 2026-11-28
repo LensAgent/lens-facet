@@ -14,6 +14,9 @@ const base = {
 describe('location', () => {
   it('addresses each surface', () => {
     expect(writeLocation(base)).toBe('/')
+    for (const surface of ['compose', 'projects'] as const) {
+      expect(readLocation(writeLocation({ ...base, projectId: 'p1', surface }))).toMatchObject({ projectId: 'p1', surface })
+    }
     expect(writeLocation({ ...base, projectId: 'p1' })).toBe('/p/p1')
     expect(writeLocation({ ...base, surface: 'task', projectId: 'p1', taskId: 't1' })).toBe('/p/p1/t/t1')
     expect(writeLocation({ ...base, surface: 'task', projectId: 'p1', taskId: 't1', sessionId: 's1' }))

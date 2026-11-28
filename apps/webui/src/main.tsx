@@ -1,6 +1,6 @@
 import { LensApiClient, createBrowserFingerprint, createBrowserIdentity } from '@lens/api-client'
 import { connectionStore, SyncController } from '@lens/domain'
-import { App } from '@lens/ui-core'
+import { App, mountWorkspace, WorkspaceHost } from '@lens/ui-core'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -44,16 +44,18 @@ async function main(): Promise<void> {
   document.title = 'Lens Facet'
   const root = document.getElementById('root')
   if (root === null) throw new Error('Missing #root element.')
-  createRoot(root).render(
-    <StrictMode>
-      <QueryClientProvider client={queryClient}>
-        <App
-          client={client}
-          sync={sync}
-        />
-      </QueryClientProvider>
-    </StrictMode>
-  )
+  const unmount = mountWorkspace(root, host => {
+    const panels = createRoot(host.content)
+    panels.render(
+      <StrictMode>
+        <WorkspaceHost.Provider value={host}>
+          <QueryClientProvider client={queryClient}><App client={client} sync={sync} /></QueryClientProvider>
+        </WorkspaceHost.Provider>
+      </StrictMode>
+    )
+    return () => panels.unmount()
+  })
+  import.meta.hot?.dispose(unmount)
 }
 
 function sameReadRoute(changed: string, cached: string): boolean {

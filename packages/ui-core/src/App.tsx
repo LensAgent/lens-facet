@@ -1,3 +1,6 @@
+import { VueSurface } from './VueSurface.js'
+import { h } from 'vue'
+import WorkspaceHome from './WorkspaceHome.vue'
 import { WorkspaceLayout } from './WorkspaceLayout.js'
 import { PairCredentials } from './PairCredentials.js'
 import { ManagedConfigEditor, StrongTrustOnly } from './ManagedConfigEditor.js'
@@ -8,7 +11,6 @@ import { ActionIcon, Alert, Badge, Button, Code, Group, Tooltip, UnstyledButton 
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity,
-  Cable,
   ChevronDown,
   ChevronRight,
   CircleAlert,
@@ -59,11 +61,11 @@ import { SettingsModels } from './SettingsModels.js'
 import { SettingsPolicy } from './SettingsPolicy.js'
 import { SettingsTools } from './SettingsTools.js'
 import { LogsTabs } from './LogsTabs.js'
-import { ResizableSplit, ResizeHandle, useResizableSize } from './ResizableSplit.js'
+import { ResizableSplit } from './ResizableSplit.js'
 import { TaskTree } from './TaskTree.js'
 import { CreateRemoteProject } from './CreateRemoteProject.js'
 import { ProjectModal } from './ProjectModal.js'
-import { useProjectList, useProjectWorkspaces } from './project-list.js'
+import { useProjectList, useProjectTasks, useProjectWorkspaces } from './project-list.js'
 import { useProjectSwitch } from './use-project-switch.js'
 import { ErrorBoundary } from './ErrorBoundary.js'
 import { ErrorDetail } from './RouteRunner.js'
@@ -177,7 +179,6 @@ function AppContent({
     return () => URL.revokeObjectURL(url)
   }, [background.image])
   useEffect(() => { document.documentElement.lang = preferences.language === 'zh-CN' ? 'zh-CN' : 'en' }, [preferences.language])
-  const sidebarResize = useResizableSize({ direction: 'horizontal', initialSize: 288, minSize: 240, maxSize: 384, storageKey: 'app-sidebar' })
   const view = useNavigation((state) => state.surface)
   const selectedProjectId = useNavigation((state) => state.projectId)
   const selectedWorkspaceId = useNavigation((state) => state.workspaceId)
@@ -187,8 +188,6 @@ function AppContent({
   const sessionTab = useNavigation((state) => state.tab)
   const search = useNavigation((state) => state.search)
   const projectOpen = useNavigation((state) => state.projectModalOpen)
-  const sidebarOpen = useNavigation((state) => state.sidebarOpen)
-  const setSidebarOpen = useNavigation((state) => state.setSidebarOpen)
   const setSearch = useNavigation((state) => state.setSearch)
   const [archiveMode, setArchiveMode] = useState<'active' | 'archived' | 'all'>('active')
   const setSessionTab = useNavigation((state) => state.setTab)
@@ -198,6 +197,7 @@ function AppContent({
   const projects = projectsQuery.data?.data.items ?? []
   const selectedProject = projects.find((project) => project.project_id === selectedProjectId) ?? null
   const activeProjectId = selectedProject?.project_id ?? null
+  const homeTasks = useProjectTasks(client, view === 'new' ? activeProjectId : null)
   const projectName = selectedProject?.name ?? null
   const workspacesQuery = useProjectWorkspaces(client, activeProjectId)
   const workspaces = workspacesQuery.data?.data.items ?? []
@@ -218,39 +218,17 @@ function AppContent({
 
   return (
     <WorkspaceLayout
-      controls={{
-        t, sidebarWidth: sidebarResize.size, open: sidebarOpen, search, archive: archiveMode,
-        canCreate: phase === 'synced', projectName,
-        page: isControlCenterView(view) ? t.controlCenter : view === 'new' ? t.workbenchLabel : t.tasks,
-        setOpen: setSidebarOpen, setSearch, setArchive: setArchiveMode,
-        createProject: () => setCreateProjectOpen(true), newTask: () => navigation().startNewTask(),
-        showSettings: () => navigate(isControlCenterView(view) ? view : CONTROL_CENTER_HOME)
-      }}
-      tree={<>
-          {createProjectOpen && <CreateRemoteProject client={client} projects={projects} onClose={() => setCreateProjectOpen(false)} onCreated={project => {
-            setCreateProjectOpen(false)
-            void queryClient.invalidateQueries()
-            activateProject(project.project_id, true)
-          }} />}
-          <TaskTree
-            archiveMode={archiveMode}
-            client={client}
-            search={search}
-            selectedSessionId={selectedSessionId}
-            selectedProjectId={selectedProjectId}
-            selectedTaskId={selectedTaskId}
-            selectedWorkspaceId={selectedWorkspaceId}
-            onSelect={openTask}
-            onSelectProject={(projectId) => activateProject(projectId, true)}
-            onSelectWorkspace={selectWorkspace}
-          />
-      </>}
-      footer={<>
-        <SidebarFooter client={client} reconnect={() => sync.reconnect()} />
-        <ResizeHandle className="sidebar__resize-handle" direction="horizontal" label={t.resizeNavigation} {...sidebarResize} />
-      </>}
+      controls={{ t, view, phase: phaseLabel(phase, t), connected: phase === 'synced',
+        home: () => navigate('new'), projects: () => navigate('projects'),
+        settings: () => navigate(isControlCenterView(view) ? view : CONTROL_CENTER_HOME) }}
+      device={<><Code>{client.identity.clientId}</Code><PairCredentials client={client} reconnect={() => sync.reconnect()} /></>}
     >
-
+      {createProjectOpen && <CreateRemoteProject client={client} projects={projects} onClose={() => setCreateProjectOpen(false)} onCreated={project => {
+        setCreateProjectOpen(false)
+        void queryClient.invalidateQueries()
+        activateProject(project.project_id, true)
+        navigate('new')
+      }} />}
       <main className={backgroundUrl === null ? 'session-main' : 'session-main session-main--image'}
         style={backgroundUrl === null ? undefined : {
           '--facet-background-image': `url("${backgroundUrl}")`,
@@ -295,7 +273,35 @@ function AppContent({
               {view === 'diagnostics-logs' && <SettingsPage><LogsTabs /></SettingsPage>}
             </ControlCenterShell>
           )}
-          {view === 'new' && (
+          {(view === 'new' || (view === 'compose' && !activeProjectId)) && <VueSurface className="desk-scroll" node={h(WorkspaceHome, {
+            t, locale: preferences.language, project: selectedProject, tasks: homeTasks.data?.data.items ?? [],
+            projects, workspaces, workspaceId: selectedWorkspaceId, connected: phase === 'synced',
+            loading: projectsQuery.isPending || (!!activeProjectId && homeTasks.isPending),
+            failed: projectsQuery.isError || (!!activeProjectId && homeTasks.isError),
+            retry: () => { void projectsQuery.refetch(); if (activeProjectId) void homeTasks.refetch() },
+            choose: id => activateProject(id, true), create: () => setCreateProjectOpen(true),
+            compose: () => navigation().startNewTask(), openTask, files: id => openProject(id)
+          })} />}
+          {view === 'projects' && <section className="desk-scroll"><div className="project-library">
+            <header className="page-heading"><h1>{t.projects}</h1><Button onClick={() => setCreateProjectOpen(true)} disabled={phase !== 'synced'}>{t.newProject}</Button></header>
+            <div className="library-tools"><input type="search" aria-label={t.searchProjects} placeholder={t.searchProjects} value={search} onChange={e => setSearch(e.target.value)} />
+              <select aria-label={t.projectListOptions} value={archiveMode} onChange={e => setArchiveMode(e.target.value as typeof archiveMode)}>
+                <option value="active">{t.activeProjects}</option><option value="all">{t.activeAndArchived}</option><option value="archived">{t.archivedOnly}</option>
+              </select></div>
+          <TaskTree
+            archiveMode={archiveMode}
+            client={client}
+            search={search}
+            selectedSessionId={selectedSessionId}
+            selectedProjectId={selectedProjectId}
+            selectedTaskId={selectedTaskId}
+            selectedWorkspaceId={selectedWorkspaceId}
+            onSelect={openTask}
+            onSelectProject={(projectId) => activateProject(projectId, true)}
+            onSelectWorkspace={selectWorkspace}
+          />
+          </div></section>}
+          {view === 'compose' && activeProjectId && (
             <SessionComposer
               client={client}
               projectId={activeProjectId}
@@ -547,18 +553,6 @@ function SessionOverview({
         </div>
       </div>
     </section>
-  )
-}
-
-function SidebarFooter({ client, reconnect }: { client: LensApiClient; reconnect: () => void }) {
-  const phase = useStore(connectionStore, state => state.phase)
-  const t = useMessages()
-  return (
-    <details className="ink-connection">
-      <summary><Cable size={16} /><span>{phaseLabel(phase, t)}</span><ChevronDown size={14} /></summary>
-      <Code title={client.identity.clientId}>{compact(client.identity.clientId, 24)}</Code>
-      <PairCredentials client={client} reconnect={reconnect} />
-    </details>
   )
 }
 

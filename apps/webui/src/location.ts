@@ -1,7 +1,6 @@
 import {
   SESSION_TABS,
   navigationStore,
-  surfaceGroup,
   type NavigationState,
   type SessionTab,
   type Surface
@@ -31,6 +30,8 @@ import {
  */
 
 const SECONDARY: ReadonlyMap<string, Surface> = new Map([
+  ['compose', 'compose'],
+  ['projects', 'projects'],
   ['runtime/dashboard', 'runtime-dashboard'],
   ['runtime/tasks', 'runtime-tasks'],
   ['runtime/audit', 'runtime-audit'],
@@ -104,7 +105,7 @@ export function writeLocation(state: Routable): string {
   if (state.surface === 'task' && state.taskId !== null) {
     path.push('t', encodeURIComponent(state.taskId))
     if (state.sessionId !== null) path.push('s', encodeURIComponent(state.sessionId))
-  } else if (surfaceGroup(state.surface) !== 'workbench') {
+  } else if (SECONDARY_PATH.has(state.surface)) {
     const secondary = SECONDARY_PATH.get(state.surface)
     if (secondary !== undefined) path.push(...secondary.split('/'))
   }

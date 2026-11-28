@@ -1,42 +1,43 @@
-import { VueSurface } from './VueSurface.js'
-import { useState, type ReactNode } from 'react'
+import { createContext, useContext, useLayoutEffect, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { h } from 'vue'
+import { createApp, h, shallowRef } from 'vue'
 import WorkspaceFrame from './WorkspaceFrame.vue'
 import type { Messages } from './messages.js'
+import type { Surface } from '@lens/domain'
 
-export type ArchiveMode = 'active' | 'archived' | 'all'
 export interface WorkspaceControls {
   t: Messages
-  sidebarWidth: number
-  open: boolean
-  search: string
-  archive: ArchiveMode
-  canCreate: boolean
-  projectName: string | null
-  page: string
-  setOpen: (open: boolean) => void
-  setSearch: (query: string) => void
-  setArchive: (mode: ArchiveMode) => void
-  createProject: () => void
-  newTask: () => void
-  showSettings: () => void
+  view: Surface
+  phase: string
+  connected: boolean
+  home: () => void
+  projects: () => void
+  settings: () => void
 }
 
-type Regions = { tree: HTMLElement; footer: HTMLElement; content: HTMLElement }
+type Regions = { content: HTMLElement; device: HTMLElement }
+interface LayoutHost extends Regions {
+  publish: (controls: WorkspaceControls) => void
+}
+export const WorkspaceHost = createContext<LayoutHost | null>(null)
 
-// Portals keep the query client, error boundary and Mantine context shared by all feature panels.
-export function WorkspaceLayout({ controls, tree, footer, children }: {
-  controls: WorkspaceControls
-  tree: ReactNode
-  footer: ReactNode
-  children: ReactNode
+export function mountWorkspace(element: HTMLElement, mountPanels: (host: LayoutHost) => () => void) {
+  const model = shallowRef<WorkspaceControls | null>(null)
+  let disposePanels: (() => void) | undefined
+  const app = createApp({
+    render: () => h(WorkspaceFrame, { model: model.value, onReady: (regions: Regions) => {
+      disposePanels = mountPanels({ ...regions, publish: controls => { model.value = controls } })
+    } })
+  })
+  app.mount(element)
+  return () => { disposePanels?.(); app.unmount() }
+}
+
+export function WorkspaceLayout({ controls, device, children }: {
+  controls: WorkspaceControls; device: ReactNode; children: ReactNode
 }) {
-  const [regions, setRegions] = useState<Regions | null>(null)
-  return <>
-    <VueSurface node={h(WorkspaceFrame, { model: controls, onReady: setRegions })} />
-    {regions && createPortal(tree, regions.tree)}
-    {regions && createPortal(footer, regions.footer)}
-    {regions && createPortal(children, regions.content)}
-  </>
+  const host = useContext(WorkspaceHost)
+  if (!host) throw new Error('Workspace host is missing.')
+  useLayoutEffect(() => { host.publish(controls) }, [host, controls])
+  return <>{createPortal(device, host.device)}{children}</>
 }

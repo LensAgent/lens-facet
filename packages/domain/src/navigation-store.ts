@@ -23,7 +23,7 @@ import { useStore } from 'zustand'
 
 /** A destination. `task` is the workbench itself; the rest are secondary surfaces. */
 export type Surface =
-  | 'new' | 'task'
+  | 'new' | 'task' | 'compose' | 'projects'
   | 'runtime-dashboard' | 'runtime-tasks' | 'runtime-agents' | 'runtime-calls'
   | 'runtime-history' | 'runtime-context' | 'runtime-results' | 'runtime-runtime' | 'runtime-audit'
   | 'settings-general' | 'settings-models' | 'settings-roles' | 'settings-policy'
@@ -38,7 +38,7 @@ export const SESSION_TABS: readonly SessionTab[] = ['chat', 'trace', 'context', 
 export type SurfaceGroup = 'workbench' | 'runtime' | 'settings' | 'diagnostics'
 
 export function surfaceGroup(surface: Surface): SurfaceGroup {
-  if (surface === 'new' || surface === 'task') return 'workbench'
+  if (surface === 'new' || surface === 'task' || surface === 'compose' || surface === 'projects') return 'workbench'
   if (surface.startsWith('runtime-')) return 'runtime'
   if (surface.startsWith('settings-')) return 'settings'
   return 'diagnostics'
@@ -146,7 +146,7 @@ export function createNavigationStore(seed: Partial<NavigationState> = {}) {
 
     openSession: (sessionId) => set({ surface: 'task', sessionId, agentId: null, tab: 'chat', sidebarOpen: false }),
 
-    startNewTask: () => set({ surface: 'new', taskId: null, sessionId: null, agentId: null, sidebarOpen: false }),
+    startNewTask: () => set({ surface: 'compose', taskId: null, sessionId: null, agentId: null, sidebarOpen: false }),
 
     go: (surface) => set({ surface, sidebarOpen: false }),
 
