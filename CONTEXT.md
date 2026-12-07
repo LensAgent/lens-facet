@@ -154,7 +154,7 @@ One of `chat`, `trace`, `context`, `agents`, `runs`, or `calls`.
 Dashboard, Tasks, Agents, Calls, History, Context, Results and Runtime views.
 
 **Settings surfaces**  
-General, Models, Runtime Roles, Policy, Tools, MCP and LSP views.
+General, Models, Runtime Roles, Policy, Tools and MCP views.
 
 **Diagnostics surfaces**  
 API and Logs views.

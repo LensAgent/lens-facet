@@ -36,60 +36,9 @@ interface ParsedMcpServer {
   readonly headers: readonly ParsedMcpHeader[]
 }
 
-interface ParsedLspServer {
-  readonly id: string
-  readonly command: string
-  readonly args: string
-  readonly project: string
-  readonly maxFrameBytes: string
-  readonly maxBufferBytes: string
-  readonly initializationOptions: string
-}
-
 const formatting = { formattingOptions: { insertSpaces: true, tabSize: 2, eol: '\n' } }
 
-/**
- * MCP and LSP capability pages (2026-08-21) — configure the two config sections added to the
- * `lens-core` backend alongside its Capability system expansion (8 → 20 entries,
- * verified live): `mcpServers` (real MCP HTTP client, `kind: 'mcp'` Capabilities) and
- * `lspServers` (`kind: 'lsp'`, `lsp_request` Capability). Both are optional
- * `Record<id, config>` maps that start **empty** — unlike Providers/Roles in
- * `SettingsModels.tsx` (fixed pre-existing entries you only edit), these pages need
- * full add/edit/remove of arbitrarily-named entries, still via the same
- * `CFG-01 → CFG-03 validate-and-replace (CAS)` flow.
- *
- * Field scope (per user decision 2026-08-21):
- * - MCP: `endpoint`, `timeoutMs`, `outputLimitBytes` are plain fields; `headers` is a
- *   dynamic add/remove list of header-name → environment-variable-name pairs,
- *   reusing the same `{ env: "VAR" }` `SecretReference` shape `ProviderCard` in
- *   `SettingsModels.tsx` already uses for provider `apiKey`.
- * - LSP: `command`, `project`, `maxFrameBytes`, `maxBufferBytes` are plain fields;
- *   `args` is a one-per-line textarea (→ string array); `initializationOptions` is
- *   arbitrary/untyped JSON (`Type.Unknown()` in the real schema, no fixed shape) —
- *   exposed as a raw JSON textarea, parsed and validated client-side before submit
- *   rather than sent to the server to fail there.
- *
- * Server IDs are validated client-side against the real schema pattern
- * (`^[a-z0-9][a-z0-9._-]{0,63}$`, ≤64 chars, see `config/schema.ts`
- * `McpServerIdSchema`/`LspServerIdSchema`). This is not just a fail-fast nicety:
- * verified live against the real backend (2026-08-21) that the server did **not**
- * actually enforce this pattern on Record keys — a candidate config with an ID like
- * `"Bad ID!"` came back `valid: true` — while it correctly rejects missing required
- * fields and `additionalProperties: false` violations on the same object. This
- * looks like a TypeBox `Type.Record(<pattern-keyed string>, ...)` → JSON Schema gap
- * on the backend (key patterns not translated into enforced `patternProperties`),
- * not something this UI can rely on the server to catch. The client-side check here
- * is therefore the only real enforcement of this constraint today.
- */
-export type SettingsIntegrationSection = 'mcp' | 'lsp'
-
-export function SettingsIntegrations({
-  client,
-  section
-}: {
-  readonly client: LensApiClient
-  readonly section: SettingsIntegrationSection
-}) {
+export function SettingsIntegrations({ client }: { readonly client: LensApiClient }) {
   const configQuery = useQuery({
     queryKey: CONFIG_QUERY_KEY,
     queryFn: async ({ signal }) => client.request<ConfigDocument>({ route: requireRoute('CFG-01'), signal }),
@@ -112,41 +61,29 @@ export function SettingsIntegrations({
   }
 
   const mcpServers = parseMcpServers(document.content)
-  const lspServers = parseLspServers(document.content)
 
   return (
     <div className="settings-section">
       <header className="settings-section__header">
         <div>
           <span className="settings-kicker">Capability</span>
-          <h2>{section === 'mcp' ? 'MCP' : 'LSP'}</h2>
+          <h2>MCP</h2>
           <p className="settings-intro">
-            Configure {section === 'mcp' ? 'MCP servers' : 'LSP servers'} available to <code>lens-core</code>.
+            Configure MCP servers available to <code>lens-core</code>.
           </p>
         </div>
       </header>
 
       <ConfigWarnings document={document} />
 
-      {section === 'mcp' && <>
-        <AddMcpServerForm client={client} document={document} existingIds={mcpServers.map((s) => s.id)} />
-        <h3 className="settings-subheading">MCP Servers</h3>
-        {mcpServers.length === 0 && <EmptyState>No MCP servers are configured.</EmptyState>}
-        {mcpServers.map((server) => (
-          server.transport === 'stdio'
-            ? <StdioMcpServerCard key={server.id} client={client} document={document} server={server} />
-            : <McpServerCard key={server.id} client={client} document={document} server={server} />
-        ))}
-      </>}
-
-      {section === 'lsp' && <>
-        <AddLspServerForm client={client} document={document} existingIds={lspServers.map((s) => s.id)} />
-        <h3 className="settings-subheading">LSP Servers</h3>
-        {lspServers.length === 0 && <EmptyState>No LSP servers are configured.</EmptyState>}
-        {lspServers.map((server) => (
-          <LspServerCard key={server.id} client={client} document={document} server={server} />
-        ))}
-      </>}
+      <AddMcpServerForm client={client} document={document} existingIds={mcpServers.map((s) => s.id)} />
+      <h3 className="settings-subheading">MCP Servers</h3>
+      {mcpServers.length === 0 && <EmptyState>No MCP servers are configured.</EmptyState>}
+      {mcpServers.map((server) => (
+        server.transport === 'stdio'
+          ? <StdioMcpServerCard key={server.id} client={client} document={document} server={server} />
+          : <McpServerCard key={server.id} client={client} document={document} server={server} />
+      ))}
     </div>
   )
 }
@@ -397,159 +334,6 @@ function AddMcpServerForm({
   )
 }
 
-function LspServerCard({
-  client,
-  document,
-  server
-}: {
-  readonly client: LensApiClient
-  readonly document: ConfigDocument
-  readonly server: ParsedLspServer
-}) {
-  const queryClient = useQueryClient()
-  const [command, setCommand] = useState(server.command)
-  const [args, setArgs] = useState(server.args)
-  const [project, setProject] = useState(server.project)
-  const [maxFrameBytes, setMaxFrameBytes] = useState(server.maxFrameBytes)
-  const [maxBufferBytes, setMaxBufferBytes] = useState(server.maxBufferBytes)
-  const [initializationOptions, setInitializationOptions] = useState(server.initializationOptions)
-  useEffect(() => {
-    setCommand(server.command)
-    setArgs(server.args)
-    setProject(server.project)
-    setMaxFrameBytes(server.maxFrameBytes)
-    setMaxBufferBytes(server.maxBufferBytes)
-    setInitializationOptions(server.initializationOptions)
-  }, [server])
-
-  const apply = useMutation({
-    mutationFn: async (): Promise<ConfigDocument> => writeLspServer(client, document, server.id, {
-      command: command.trim(),
-      args,
-      project: project.trim(),
-      maxFrameBytes: maxFrameBytes.trim(),
-      maxBufferBytes: maxBufferBytes.trim(),
-      initializationOptions
-    }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: CONFIG_QUERY_KEY })
-  })
-
-  const remove = useMutation({
-    mutationFn: async (): Promise<ConfigDocument> => removeEntry(client, document, ['lspServers', server.id]),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: CONFIG_QUERY_KEY })
-  })
-
-  const changed = command !== server.command
-    || args !== server.args
-    || project !== server.project
-    || maxFrameBytes !== server.maxFrameBytes
-    || maxBufferBytes !== server.maxBufferBytes
-    || initializationOptions !== server.initializationOptions
-  const invalid = command.trim().length === 0
-
-  return (
-    <div className="settings-provider">
-      <header>
-        <strong>{server.id}</strong>
-      </header>
-      <label>
-        <span>Command</span>
-        <Input value={command} placeholder="typescript-language-server" onChange={(event) => setCommand(event.target.value)} />
-      </label>
-      <label>
-        <span>Args (one per line)</span>
-        <Textarea rows={3} value={args} placeholder={'--stdio'} onChange={(event) => setArgs(event.target.value)} />
-      </label>
-      <label>
-        <span>Project (empty = default)</span>
-        <Input value={project} onChange={(event) => setProject(event.target.value)} />
-      </label>
-      <label>
-        <span>Max frame bytes (empty = default)</span>
-        <Input type="number" min={1024} value={maxFrameBytes} onChange={(event) => setMaxFrameBytes(event.target.value)} />
-      </label>
-      <label>
-        <span>Max buffer bytes (empty = default)</span>
-        <Input type="number" min={4096} value={maxBufferBytes} onChange={(event) => setMaxBufferBytes(event.target.value)} />
-      </label>
-      <label>
-        <span>Initialization options (raw JSON, empty = unset)</span>
-        <Textarea
-          rows={4}
-          value={initializationOptions}
-          placeholder={'{\n  "key": "value"\n}'}
-          onChange={(event) => setInitializationOptions(event.target.value)}
-        />
-      </label>
-      <div className="action-row">
-        <Button type="button" variant="filled" disabled={!changed || invalid || apply.isPending} onClick={() => apply.mutate()}>
-          {apply.isPending ? 'Applying…' : 'Apply'}
-        </Button>
-        <Button type="button" variant="default" disabled={remove.isPending} onClick={() => remove.mutate()}>
-          <Trash2 size={14} /> Remove server
-        </Button>
-      </div>
-      {apply.error !== null && <ErrorDetail error={normalizeError(apply.error)} />}
-      {remove.error !== null && <ErrorDetail error={normalizeError(remove.error)} />}
-      {applySuccessNote(apply)}
-    </div>
-  )
-}
-
-function AddLspServerForm({
-  client,
-  document,
-  existingIds
-}: {
-  readonly client: LensApiClient
-  readonly document: ConfigDocument
-  readonly existingIds: readonly string[]
-}) {
-  const queryClient = useQueryClient()
-  const [id, setId] = useState('')
-  const [command, setCommand] = useState('')
-
-  const create = useMutation({
-    mutationFn: async (): Promise<ConfigDocument> => {
-      const trimmedId = id.trim()
-      validateServerId(trimmedId, existingIds)
-      return writeLspServer(client, document, trimmedId, {
-        command: command.trim(), args: '', project: '', maxFrameBytes: '', maxBufferBytes: '', initializationOptions: ''
-      })
-    },
-    onSuccess: () => {
-      setId('')
-      setCommand('')
-      void queryClient.invalidateQueries({ queryKey: CONFIG_QUERY_KEY })
-    }
-  })
-
-  return (
-    <div className="settings-provider settings-provider--new">
-      <header><strong>Add LSP server</strong></header>
-      <label>
-        <span>Server ID</span>
-        <Input value={id} placeholder="e.g. typescript" onChange={(event) => setId(event.target.value)} />
-      </label>
-      <label>
-        <span>Command</span>
-        <Input value={command} placeholder="typescript-language-server" onChange={(event) => setCommand(event.target.value)} />
-      </label>
-      <div className="action-row">
-        <Button
-          type="button"
-          variant="filled"
-          disabled={id.trim().length === 0 || command.trim().length === 0 || create.isPending}
-          onClick={() => create.mutate()}
-        >
-          <Plus size={14} /> {create.isPending ? 'Adding…' : 'Add server'}
-        </Button>
-      </div>
-      {create.error !== null && <ErrorDetail error={normalizeError(create.error)} />}
-    </div>
-  )
-}
-
 // ---- shared write helpers ----
 
 async function writeMcpServer(
@@ -591,38 +375,6 @@ async function writeMcpServer(
   Object.assign(headers, tokenHeaders(fields.token ?? '', fields.tokenHeaderName ?? 'Authorization'))
   if (Object.keys(headers).length > 0) value.headers = headers
   return writeConfigValue(client, document, ['mcpServers', id], value)
-}
-
-async function writeLspServer(
-  client: LensApiClient,
-  document: ConfigDocument,
-  id: string,
-  fields: {
-    readonly command: string
-    readonly args: string
-    readonly project: string
-    readonly maxFrameBytes: string
-    readonly maxBufferBytes: string
-    readonly initializationOptions: string
-  }
-): Promise<ConfigDocument> {
-  if (fields.command.length === 0) throw new LensApiError({ message: 'A command is required.', code: 'CLIENT_INPUT_INVALID' })
-  const value: Record<string, unknown> = { command: fields.command }
-  const argList = fields.args.split('\n').map((entry) => entry.trim()).filter((entry) => entry.length > 0)
-  if (argList.length > 0) value.args = argList
-  if (fields.project.length > 0) value.project = fields.project
-  const maxFrameBytes = Number.parseInt(fields.maxFrameBytes, 10)
-  if (Number.isInteger(maxFrameBytes) && maxFrameBytes > 0) value.maxFrameBytes = maxFrameBytes
-  const maxBufferBytes = Number.parseInt(fields.maxBufferBytes, 10)
-  if (Number.isInteger(maxBufferBytes) && maxBufferBytes > 0) value.maxBufferBytes = maxBufferBytes
-  if (fields.initializationOptions.trim().length > 0) {
-    try {
-      value.initializationOptions = JSON.parse(fields.initializationOptions)
-    } catch {
-      throw new LensApiError({ message: 'Initialization options must be valid JSON.', code: 'CLIENT_INPUT_INVALID' })
-    }
-  }
-  return writeConfigValue(client, document, ['lspServers', id], value)
 }
 
 async function writeConfigValue(
@@ -710,24 +462,6 @@ function ProtocolSelect({ value, onChange }: { readonly value: 'auto' | 'legacy'
   return <NativeSelect label="Protocol" value={value} onChange={event => onChange(event.currentTarget.value as 'auto' | 'legacy' | '2026-07-28')}
     data={[{ value: 'auto', label: 'Automatic (starts a probe process)' }, { value: 'legacy', label: 'Legacy initialization' },
       { value: '2026-07-28', label: '2026-07-28' }]} />
-}
-
-function parseLspServers(content: string): readonly ParsedLspServer[] {
-  const errors: ParseError[] = []
-  const parsed: unknown = parseJsonc(content, errors, { allowTrailingComma: true })
-  if (typeof parsed !== 'object' || parsed === null) return []
-  const servers = (parsed as Record<string, unknown>).lspServers
-  if (typeof servers !== 'object' || servers === null) return []
-  return Object.entries(servers as Record<string, unknown>).map(([id, value]) => {
-    const record = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>
-    const command = typeof record.command === 'string' ? record.command : ''
-    const args = Array.isArray(record.args) ? record.args.filter((entry): entry is string => typeof entry === 'string').join('\n') : ''
-    const project = typeof record.project === 'string' ? record.project : ''
-    const maxFrameBytes = typeof record.maxFrameBytes === 'number' ? String(record.maxFrameBytes) : ''
-    const maxBufferBytes = typeof record.maxBufferBytes === 'number' ? String(record.maxBufferBytes) : ''
-    const initializationOptions = record.initializationOptions === undefined ? '' : JSON.stringify(record.initializationOptions, null, 2)
-    return { id, command, args, project, maxFrameBytes, maxBufferBytes, initializationOptions }
-  })
 }
 
 function requireRoute(id: string): RouteDefinition {

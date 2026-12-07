@@ -27,7 +27,7 @@ export type Surface =
   | 'runtime-dashboard' | 'runtime-tasks' | 'runtime-agents' | 'runtime-calls'
   | 'runtime-history' | 'runtime-context' | 'runtime-results' | 'runtime-runtime' | 'runtime-audit'
   | 'settings-general' | 'settings-models' | 'settings-roles' | 'settings-policy'
-  | 'settings-tools' | 'settings-mcp' | 'settings-lsp'
+  | 'settings-tools' | 'settings-mcp'
   | 'diagnostics-api' | 'diagnostics-logs'
 
 /** Session workbench tabs. Fixed by webui-implementation.md: exactly these six. */

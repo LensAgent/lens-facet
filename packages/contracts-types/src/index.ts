@@ -7,7 +7,7 @@ export const CONTRACT_METADATA = Object.freeze({
   explicit_route_count: 145,
   required_route_count: 1,
   total_route_count: 146,
-  error_code_count: 115
+  error_code_count: 113
 })
 
 export type Id = string
@@ -590,7 +590,7 @@ export interface ConfigDocument extends WireRecord {
 /** `CAP-01` item shape. See `frontend-api-requirements.md` §3.1. */
 export interface CapabilityCatalogEntry extends WireRecord {
   readonly capability_id: Id
-  readonly kind: 'skill' | 'lsp' | 'tool' | 'function' | 'mcp' | 'command'
+  readonly kind: 'skill' | 'tool' | 'function' | 'mcp' | 'command'
   readonly name: string
   readonly short_description: string
   readonly search_hints: readonly string[]
@@ -947,7 +947,7 @@ export const ERROR_CODES = [
   'PARTITION_CONFLICT', 'MODEL_STREAM_FAILED', 'MODEL_ATTEMPT_CONFLICT',
   'MODEL_CONTEXT_LIMIT', 'MODEL_MEDIA_TOO_LARGE', 'MODEL_TOOL_BLOCK_INVALID',
   'COMPACTION_FAILED', 'CALL_TIMEOUT', 'WORKER_START_FAILED', 'WORKER_EXIT_NONZERO',
-  'WORKER_TIMEOUT', 'WORKER_CANCELLED', 'LSP_SERVER_UNAVAILABLE', 'LSP_PROTOCOL_ERROR',
+  'WORKER_TIMEOUT', 'WORKER_CANCELLED',
   'RESULT_NORMALIZATION_FAILED', 'RESULT_TOO_LARGE',
   'MCP_SERVER_UNAVAILABLE', 'MCP_PROTOCOL_ERROR', 'MCP_TOOL_EXECUTION_FAILED',
   'EXECUTOR_UNAVAILABLE', 'EXECUTOR_UNVERIFIED',

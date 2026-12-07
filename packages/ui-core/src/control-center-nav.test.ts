@@ -47,7 +47,7 @@ describe('control center nav', () => {
     for (const surface of [
       'runtime-dashboard', 'runtime-tasks', 'runtime-agents', 'runtime-calls', 'runtime-history',
       'runtime-context', 'runtime-results', 'runtime-runtime', 'settings-roles', 'settings-policy',
-      'settings-tools', 'settings-lsp', 'diagnostics-api', 'diagnostics-logs'
+      'settings-tools', 'diagnostics-api', 'diagnostics-logs'
     ]) {
       expect(ids, surface).toContain(surface)
     }

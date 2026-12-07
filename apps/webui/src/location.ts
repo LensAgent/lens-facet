@@ -47,7 +47,6 @@ const SECONDARY: ReadonlyMap<string, Surface> = new Map([
   ['settings/policy', 'settings-policy'],
   ['settings/tools', 'settings-tools'],
   ['settings/mcp', 'settings-mcp'],
-  ['settings/lsp', 'settings-lsp'],
   ['diagnostics/api', 'diagnostics-api'],
   ['diagnostics/logs', 'diagnostics-logs']
 ])

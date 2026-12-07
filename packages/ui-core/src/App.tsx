@@ -16,7 +16,6 @@ import {
   Activity,
   ChevronRight,
   CircleAlert,
-  Code2,
   Braces,
   BookOpen,
   Cpu,
@@ -113,8 +112,7 @@ const ADVANCED_GROUPS: readonly NavGroup[] = [
     items: [
       { icon: UserRound, id: 'settings-roles', label: 'runtimeRoles' },
       { icon: ShieldCheck, id: 'settings-policy', label: 'policy' },
-      { icon: Wrench, id: 'settings-tools', label: 'tools' },
-      { icon: Code2, id: 'settings-lsp', label: 'lsp' }
+      { icon: Wrench, id: 'settings-tools', label: 'tools' }
     ]
   },
   {
@@ -271,8 +269,7 @@ function AppContent({
               {view === 'settings-roles' && <SettingsPage><StrongTrustOnly client={client}><SettingsAgents client={client} /></StrongTrustOnly></SettingsPage>}
               {view === 'settings-policy' && <SettingsPage><StrongTrustOnly client={client}><SettingsPolicy client={client} /></StrongTrustOnly></SettingsPage>}
               {view === 'settings-tools' && <SettingsPage><StrongTrustOnly client={client}><SettingsTools client={client} /></StrongTrustOnly></SettingsPage>}
-              {view === 'settings-mcp' && <SettingsPage><StrongTrustOnly client={client}><SettingsIntegrations client={client} section="mcp" /></StrongTrustOnly></SettingsPage>}
-              {view === 'settings-lsp' && <SettingsPage><StrongTrustOnly client={client}><SettingsIntegrations client={client} section="lsp" /></StrongTrustOnly></SettingsPage>}
+              {view === 'settings-mcp' && <SettingsPage><StrongTrustOnly client={client}><SettingsIntegrations client={client} /></StrongTrustOnly></SettingsPage>}
               {view === 'diagnostics-logs' && <SettingsPage><LogsTabs /></SettingsPage>}
             </ControlCenterShell>
           )}
