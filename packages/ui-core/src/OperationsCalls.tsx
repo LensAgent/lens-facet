@@ -280,7 +280,7 @@ function DirectCallForm({
   const [capabilityId, setCapabilityId] = useState('')
   const [argumentsText, setArgumentsText] = useState('{}')
   const [commandMode, setCommandMode] = useState<'direct' | 'shell'>('direct')
-  const [shellSelection, setShellSelection] = useState<{ readonly projectId: string; readonly workspaceId: string; readonly id: string } | null>(null)
+  const [shellSelection, setShellSelection] = useState<{ readonly projectId: string; readonly workspaceId: string; readonly executablePath: string } | null>(null)
   const [script, setScript] = useState('')
   const [cwd, setCwd] = useState('')
   const directCall = useDirectCall(client)
@@ -291,7 +291,7 @@ function DirectCallForm({
   const shellQuery = useOperationQuery<unknown>(client, 'WSP-06', { project_id: projectId, workspace_id: workspaceId ?? '' }, {}, shellMode)
   const shellCatalog = shellQuery.data === undefined ? null : parseShellCatalog(shellQuery.data.data)
   const selectedShell = shellSelection?.projectId === projectId && shellSelection.workspaceId === workspaceId
-    ? shellCatalog?.shells.find(shell => shell.id === shellSelection.id) ?? null
+    ? shellCatalog?.shells.find(shell => shell.executable === shellSelection.executablePath) ?? null
     : null
 
   let parsedArguments: Record<string, unknown> | null = null
@@ -305,7 +305,7 @@ function DirectCallForm({
   }
   const callArguments = shellMode
     ? selectedShell !== null && script.trim().length > 0 && !shellQuery.isFetching && shellQuery.error === null
-      ? { shell_id: selectedShell.id, command: script, ...(cwd.length > 0 ? { cwd } : {}) }
+      ? { shell_executable_path: selectedShell.executable, command: script, ...(cwd.length > 0 ? { cwd } : {}) }
       : null
     : parsedArguments
 
@@ -371,12 +371,12 @@ function DirectCallForm({
               <span>Shell</span>
               <NativeSelect
                 disabled={shellQuery.isFetching || shellCatalog === null}
-                onChange={(event) => setShellSelection(workspaceId === null ? null : { projectId, workspaceId, id: event.target.value })}
+                onChange={(event) => setShellSelection(workspaceId === null ? null : { projectId, workspaceId, executablePath: event.target.value })}
                 required
-                value={selectedShell?.id ?? ''}
+                value={selectedShell?.executable ?? ''}
               >
                 <option value="">Select a Shell</option>
-                {shellCatalog?.shells.map(shell => <option key={shell.id} value={shell.id}>{shell.kind}: {shell.executable}</option>)}
+                {shellCatalog?.shells.map(shell => <option key={shell.executable} value={shell.executable}>{shell.kind}: {shell.executable}</option>)}
               </NativeSelect>
             </label>
             <div className="action-row">
@@ -420,9 +420,8 @@ function parseShellCatalog(value: unknown): ShellCatalog | null {
   for (const shell of catalog.shells as unknown[]) {
     if (typeof shell !== 'object' || shell === null || Array.isArray(shell)) return null
     const entry = shell as Record<string, unknown>
-    if (typeof entry.id !== 'string' || typeof entry.kind !== 'string'
-      || !/^(powershell|windows-powershell|bash|sh):[0-9a-f]{20}$/u.test(entry.id)
-      || !entry.id.startsWith(`${entry.kind}:`) || typeof entry.executable !== 'string'
+    if (typeof entry.kind !== 'string' || !['powershell', 'windows-powershell', 'bash', 'sh'].includes(entry.kind)
+      || typeof entry.executable !== 'string'
       || entry.executable.length === 0 || entry.executable.length > 4096 || entry.executable.includes('\0')) return null
   }
   return value as ShellCatalog
