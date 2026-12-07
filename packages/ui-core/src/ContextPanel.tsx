@@ -170,7 +170,7 @@ function ContextItemDetailView({
           {message !== null && (
             <>
               <div className="context-detail__body-meta">
-                <span>{message.role}</span><span>{message.origin}</span>
+                <span>{typeof message.metadata === 'object' && message.metadata !== null && 'purpose' in message.metadata && message.metadata.purpose === 'runtime_context' ? 'Runtime environment' : message.role}</span><span>{message.origin}</span>
               </div>
               {detail.editable ? (
                 <>

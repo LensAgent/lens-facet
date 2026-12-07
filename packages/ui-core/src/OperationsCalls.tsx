@@ -420,7 +420,7 @@ function parseShellCatalog(value: unknown): ShellCatalog | null {
   for (const shell of catalog.shells as unknown[]) {
     if (typeof shell !== 'object' || shell === null || Array.isArray(shell)) return null
     const entry = shell as Record<string, unknown>
-    if (typeof entry.kind !== 'string' || !['powershell', 'windows-powershell', 'bash', 'sh'].includes(entry.kind)
+    if (typeof entry.kind !== 'string' || !['powershell', 'windows-powershell', 'bash', 'sh', 'custom'].includes(entry.kind)
       || typeof entry.executable !== 'string'
       || entry.executable.length === 0 || entry.executable.length > 4096 || entry.executable.includes('\0')) return null
   }

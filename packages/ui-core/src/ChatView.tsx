@@ -464,12 +464,15 @@ export function ChatView({
         )}
         {visibleMessages.items.map((item, index) => {
           const message = messageById.get(item.source_id)
+          const metadata = message?.metadata
+          const environment = typeof metadata === 'object' && metadata !== null && 'purpose' in metadata && metadata.purpose === 'runtime_context'
+          const label = environment ? 'Runtime environment' : roleLabel(message?.role)
           const body = message?.body_text ?? ''
           return (
             <div key={item.context_item_id} data-context-item-id={item.context_item_id} role="article"
-              aria-label={`${roleLabel(message?.role)}, message ${visibleMessages.start + index + 1} of ${messageItems.length}`}
-              className={`chat-message chat-message--${message?.role ?? 'unknown'}`}>
-              <span className="chat-message__role">{roleLabel(message?.role)}</span>
+              aria-label={`${label}, message ${visibleMessages.start + index + 1} of ${messageItems.length}`}
+              className={`chat-message chat-message--${environment ? 'system' : message?.role ?? 'unknown'}`}>
+              <span className="chat-message__role">{label}</span>
               {/* Only the model writes Markdown. A reader's own text is shown as they typed it: rendering
                   it would eat the asterisks and underscores out of whatever they pasted. */}
               {message?.role === 'assistant' && body.length > 0
@@ -478,7 +481,7 @@ export function ChatView({
               <WebActivityView activity={message?.web} />
               {message?.role === 'assistant' && <MessageExecutionDetails client={client} stepId={messageSourceStep(message)} />}
               {message !== undefined && agentDetail !== null && <MessageFork client={client} agent={agentDetail.agent} item={item} />}
-              {message?.role === 'user' && turnEffectsSupported && typeof item.turn_group_id === 'string' && item.turn_group_id.length > 0
+              {!environment && message?.role === 'user' && turnEffectsSupported && typeof item.turn_group_id === 'string' && item.turn_group_id.length > 0
                 && <MessageEffects client={client} agentId={agentId} turnGroupId={item.turn_group_id} />}
             </div>
           )

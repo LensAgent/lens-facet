@@ -131,7 +131,7 @@ export interface CommunityModelCatalog extends WireRecord {
 }
 
 export interface ShellCatalog extends WireRecord {
-  readonly shells: readonly { readonly kind: 'powershell' | 'windows-powershell' | 'bash' | 'sh'; readonly executable: string }[]
+  readonly shells: readonly { readonly kind: 'powershell' | 'windows-powershell' | 'bash' | 'sh' | 'custom'; readonly executable: string }[]
   readonly truncated: boolean
 }
 
