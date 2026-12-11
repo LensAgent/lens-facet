@@ -1,4 +1,4 @@
-import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
+import { requireRoute, LensApiError, type LensApiClient } from '@lens/api-client'
 import type { ArtifactMetadata, CallDetail, ResultDocument } from '@lens/contracts-types'
 import { useMutation } from '@tanstack/react-query'
 
@@ -104,10 +104,4 @@ async function pollUntilTerminal(client: LensApiClient, callId: string, maxAttem
     await new Promise((resolve) => setTimeout(resolve, 250))
   }
   throw new LensApiError({ message: 'The call did not finish in time.', code: 'CALL_TIMEOUT', retryable: true })
-}
-
-function requireRoute(id: string): RouteDefinition {
-  const route = ROUTE_BY_ID.get(id)
-  if (route === undefined) throw new Error(`Missing ${id} Route Catalog entry.`)
-  return route
 }

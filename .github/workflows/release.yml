@@ -74,7 +74,7 @@ jobs:
       - name: Install BetterLeaks
         run: go install github.com/betterleaks/betterleaks@v1.8.1
       - name: Scan current worktree
-        run: node .github/scripts/betterleaks.mjs
+        run: node scripts/betterleaks.mjs
       - name: Publish package
         if: github.event_name == 'push' || inputs.publish == true
         run: pnpm --filter @lensagent/facet publish --ignore-scripts --access public --no-git-checks

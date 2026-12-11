@@ -51,4 +51,4 @@ jobs:
       - name: Install BetterLeaks
         run: go install github.com/betterleaks/betterleaks@v1.8.1
       - name: Scan current worktree
-        run: node .github/scripts/betterleaks.mjs
+        run: node scripts/betterleaks.mjs

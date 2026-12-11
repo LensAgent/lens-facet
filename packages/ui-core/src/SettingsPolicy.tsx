@@ -1,4 +1,5 @@
-import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
+import { saveConfig } from './save-config.js'
+import { requireRoute, LensApiError, type LensApiClient } from '@lens/api-client'
 import type { CapabilityCatalogEntry, ConfigDocument } from '@lens/contracts-types'
 import { ActionIcon, Badge, Button, Code, Input, Table, Tooltip } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -281,17 +282,12 @@ async function writePolicyValue(client: LensApiClient, document: ConfigDocument,
 async function writeConfigValue(client: LensApiClient, document: ConfigDocument, path: readonly (string | number)[], value: unknown): Promise<ConfigDocument> {
   if (document.content === null) throw new Error('Config content is unavailable.')
   const nextContent = applyEdits(document.content, modify(document.content, [...path], value === null ? undefined : value, FORMATTING))
-  return validateAndWrite(client, document, nextContent)
+  return saveConfig(client, document, nextContent)
 }
 
 async function removeConfigValue(client: LensApiClient, document: ConfigDocument, path: readonly (string | number)[]): Promise<ConfigDocument> {
   if (document.content === null) throw new Error('Config content is unavailable.')
-  return validateAndWrite(client, document, applyEdits(document.content, modify(document.content, [...path], undefined, FORMATTING)))
-}
-
-async function validateAndWrite(client: LensApiClient, document: ConfigDocument, nextContent: string): Promise<ConfigDocument> {
-  const response = await client.request<ConfigDocument>({ route: requireRoute('CFG-03'), body: { content: nextContent, expected_file_digest: document.file_digest } })
-  return response.data
+  return saveConfig(client, document, applyEdits(document.content, modify(document.content, [...path], undefined, FORMATTING)))
 }
 
 async function invalidateConfig(queryClient: ReturnType<typeof useQueryClient>): Promise<void> {
@@ -318,12 +314,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function inputError(message: string): LensApiError {
   return new LensApiError({ message, code: 'CLIENT_INPUT_INVALID' })
-}
-
-function requireRoute(id: string): RouteDefinition {
-  const route = ROUTE_BY_ID.get(id)
-  if (route === undefined) throw new Error(`Missing ${id} Route catalog entry.`)
-  return route
 }
 
 function normalizeError(error: unknown): LensApiError {

@@ -1,4 +1,4 @@
-import { LensApiError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
+import { requireRoute, LensApiError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
 import type { ConfigOptions, ResultDocument, WorkspaceSummary } from '@lens/contracts-types'
 import { queryKeys } from '@lens/domain'
 import { ActionIcon, Alert, Badge, Button, Checkbox, Code, Group, Loader, Modal, NativeSelect, Stack, TextInput, Textarea, Tooltip, UnstyledButton } from '@mantine/core'
@@ -85,7 +85,7 @@ export function ProjectModal({
   const workspacesQuery = useProjectWorkspaces(client, projectId)
   const configOptions = useQuery({
     queryKey: queryKeys.route(client.scopeKey, 'CORE-15', {}, {}),
-    queryFn: ({ signal }) => client.request<ConfigOptions>({ route: requireProjectRoute('CORE-15'), signal }),
+    queryFn: ({ signal }) => client.request<ConfigOptions>({ route: requireRoute('CORE-15'), signal }),
     enabled: projectId !== null
   })
   const snapshotPaging = configOptions.isPending ? null : configOptions.data?.data.directory_snapshot_paging_supported === true
@@ -371,13 +371,13 @@ function WorkspaceTab({
       const paths = parseWorkspacePaths(pathsText)
       if (selected === null) {
         return client.request<WorkspaceSummary>({
-          route: requireProjectRoute('WSP-02'),
+          route: requireRoute('WSP-02'),
           path: { project_id: projectId },
           body: { name: name.trim(), paths, executor_id: executorId, is_default: makeDefault, create_if_missing: createMissing }
         })
       }
       return client.request<WorkspaceSummary>({
-        route: requireProjectRoute('WSP-04'),
+        route: requireRoute('WSP-04'),
         path: { project_id: projectId, workspace_id: selected.workspace_id },
         body: {
           name: name.trim(),
@@ -407,7 +407,7 @@ function WorkspaceTab({
     mutationFn: async () => {
       if (projectId === null || selected === null) throw new Error('No Workspace is selected.')
       return client.request({
-        route: requireProjectRoute('WSP-05'),
+        route: requireRoute('WSP-05'),
         path: { project_id: projectId, workspace_id: selected.workspace_id },
         query: { expected_revision: selected.revision }
       })
@@ -539,12 +539,6 @@ function WorkspaceTab({
 
 function parseWorkspacePaths(value: string): readonly string[] {
   return [...new Set(value.split(/\r?\n/u).map((path) => path.trim()).filter((path) => path.length > 0))]
-}
-
-function requireProjectRoute(id: string) {
-  const route = ROUTE_BY_ID.get(id)
-  if (route === undefined) throw new Error(`Missing ${id} Route Catalog entry.`)
-  return route
 }
 
 function BrowseTab({

@@ -2,7 +2,7 @@ import { h } from 'vue'
 import ConversationReply from './ConversationReply.vue'
 import { VueSurface } from './VueSurface.js'
 import { useMessages } from './messages.js'
-import { LensApiError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
+import { requireRoute, LensApiError, type LensApiClient } from '@lens/api-client'
 import { AgentPlanPanel } from './AgentPlanPanel.js'
 import {
   ACTIVE_RUN_STATUSES,
@@ -754,12 +754,6 @@ function parseStructuredAnswer(value: string): Readonly<Record<string, unknown>>
   } catch {
     return null
   }
-}
-
-function requireRoute(id: string) {
-  const route = ROUTE_BY_ID.get(id)
-  if (route === undefined) throw new Error(`Missing ${id} Route Catalog entry.`)
-  return route
 }
 
 function roleLabel(role: MessageDocument['role'] | undefined): string {

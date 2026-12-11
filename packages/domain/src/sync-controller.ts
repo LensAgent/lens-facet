@@ -259,7 +259,7 @@ export class SyncController {
       // because the controller cannot resynchronize without it and the whole workbench then sits at
       // "waiting for a synchronized connection" until the tab is reloaded.
       for (const change of event.changes) {
-        if (typeof change.read_route === 'string') this.#pendingRoutes.add(normalizeReadRoute(change.read_route))
+        if (typeof change.read_route === 'string') this.#pendingRoutes.add(change.read_route)
         const ownerContextRoute = agentContextRouteFromOwner(change.owner_id)
         if (ownerContextRoute !== null) this.#pendingRoutes.add(ownerContextRoute)
         for (const route of ownershipReadRoutes(change)) this.#pendingRoutes.add(route)
@@ -391,11 +391,6 @@ function errorSnapshot(error: LensApiError): Readonly<Record<string, unknown>> {
     correlation_id: error.correlationId,
     details: error.details
   }
-}
-
-function normalizeReadRoute(route: string): string {
-  if (/^\/api\/v1\/context\/[^/]+$/u.test(route)) return route
-  return route
 }
 
 /**

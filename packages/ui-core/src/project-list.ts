@@ -1,4 +1,4 @@
-import { ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
+import { requireRoute, type LensApiClient } from '@lens/api-client'
 import type { Page, TaskSummary, ProjectSummary, WorkspaceSummary } from '@lens/contracts-types'
 import type { ProjectDetail } from '@lens/contracts-types'
 import { connectionStore, queryKeys } from '@lens/domain'
@@ -90,10 +90,4 @@ export function useProjectWorkspaces(client: LensApiClient, projectId: string | 
     enabled: phase === 'synced' && projectId !== null,
     meta: projectId === null ? {} : { readRoute: `/api/v1/projects/${projectId}/workspaces` }
   })
-}
-
-function requireRoute(id: string) {
-  const route = ROUTE_BY_ID.get(id)
-  if (route === undefined) throw new Error(`Missing ${id} Route Catalog entry.`)
-  return route
 }

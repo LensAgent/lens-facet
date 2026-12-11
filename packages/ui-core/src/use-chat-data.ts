@@ -1,4 +1,4 @@
-import { ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
+import { requireRoute, type LensApiClient } from '@lens/api-client'
 import {
   ACTIVE_RUN_STATUSES,
   type AgentDetail,
@@ -132,10 +132,4 @@ export function useChatData(client: LensApiClient, agentId: string, identity: st
   const turnEffectsSupported = configOptionsQuery.data?.data.turn_effects_supported === true
   return { agentQuery, agentDetail, session, models, sideQuestionsSupported, turnEffectsSupported, activeRun, recentRunsQuery, trackedRun, runIsActive, runDetailQuery,
     activeStepId, stepOutputQuery, stepOutput, contextQuery, messageItems, messageIds, messagesQuery, messageById, waitingCalls, messagesPending }
-}
-
-function requireRoute(id: string) {
-  const route = ROUTE_BY_ID.get(id)
-  if (route === undefined) throw new Error(`Missing ${id} Route Catalog entry.`)
-  return route
 }

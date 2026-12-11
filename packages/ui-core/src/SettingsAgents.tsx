@@ -1,4 +1,5 @@
-import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
+import { saveConfig } from './save-config.js'
+import { requireRoute, LensApiError, type LensApiClient } from '@lens/api-client'
 import type { ConfigDocument, ConfigOptions } from '@lens/contracts-types'
 import { Button, Input, NativeSelect } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -108,7 +109,7 @@ function RuntimeRoleEditor({ client, document, role, options }: { readonly clien
       nextContent = applyEdits(nextContent, modify(nextContent, ['roles', role.role, 'capabilities'], lockedCapabilities ? [] : commaList(capabilities), FORMATTING))
       nextContent = applyEdits(nextContent, modify(nextContent, ['roles', role.role, 'contextStrategy'], nextContext, FORMATTING))
       nextContent = applyEdits(nextContent, modify(nextContent, ['roles', role.role, 'providerRouting'], { retryMaxAttempts: retry, fallback: commaList(fallback) }, FORMATTING))
-      return validateAndWrite(client, document, nextContent)
+      return saveConfig(client, document, nextContent)
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: CONFIG_QUERY_KEY })
@@ -154,13 +155,8 @@ function parseRuntimeRoles(content: string): readonly ParsedRuntimeRole[] {
   })
 }
 
-async function validateAndWrite(client: LensApiClient, document: ConfigDocument, nextContent: string): Promise<ConfigDocument> {
-  const response = await client.request<ConfigDocument>({ route: requireRoute('CFG-03'), body: { content: nextContent, expected_file_digest: document.file_digest } })
-  return response.data
-}
 function commaList(value: string): readonly string[] { return value.split(',').map((entry) => entry.trim()).filter((entry) => entry.length > 0) }
 function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value) }
 function stringValue(value: unknown): string { return typeof value === 'string' ? value : '' }
 function inputError(message: string): LensApiError { return new LensApiError({ message, code: 'CLIENT_INPUT_INVALID' }) }
-function requireRoute(id: string): RouteDefinition { const route = ROUTE_BY_ID.get(id); if (route === undefined) throw new Error(`Missing ${id} Route catalog entry.`); return route }
 function normalizeError(error: unknown): LensApiError { return error instanceof LensApiError ? error : new LensApiError({ message: error instanceof Error ? error.message : 'The operation failed.' }) }

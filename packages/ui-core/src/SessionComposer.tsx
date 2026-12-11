@@ -1,7 +1,7 @@
 import { h } from 'vue'
 import { VueSurface } from './VueSurface.js'
 import TaskComposer from './TaskComposer.vue'
-import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
+import { requireRoute, LensApiError, type LensApiClient } from '@lens/api-client'
 import type { ConfigOptions, SessionCreateResponse, TaskSummary } from '@lens/contracts-types'
 import { connectionStore, queryKeys } from '@lens/domain'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -274,12 +274,6 @@ export function SessionComposer({
   )
 }
 
-
-function requireRoute(id: string): RouteDefinition {
-  const route = ROUTE_BY_ID.get(id)
-  if (route === undefined) throw new Error(`Missing ${id} Route Catalog entry.`)
-  return route
-}
 
 function normalizeUnknownError(error: unknown): LensApiError {
   if (error instanceof LensApiError) return error

@@ -1,4 +1,5 @@
-import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
+import { saveConfig } from './save-config.js'
+import { requireRoute, LensApiError, type LensApiClient } from '@lens/api-client'
 import type { CommunityModelCatalog, ConfigDocument, ConfigOptions } from '@lens/contracts-types'
 import { Badge, Button, Input, NativeSelect, TextInput } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -204,12 +205,11 @@ function ProviderEditor({
       setReasoningEffortsValue(value, reasoningEfforts)
       return writeConfigValue(client, document, ['providers', id], value, provider?.providerId, provider?.raw)
     },
-    onSuccess: (result) => {
+    onSuccess: () => {
       setApiKey('')
       void queryClient.invalidateQueries({ queryKey: CONFIG_QUERY_KEY })
       void queryClient.invalidateQueries({ queryKey: CONFIG_OPTIONS_QUERY_KEY })
       onSaved(providerId.trim())
-      if (result.pending_restart.length > 0) void queryClient.invalidateQueries({ queryKey: CONFIG_QUERY_KEY })
     }
   })
 
@@ -467,18 +467,13 @@ async function writeConfigValue(client: LensApiClient, document: ConfigDocument,
     }
   }
   writeChanged(path, removeKey !== undefined && removeKey !== path[path.length - 1] ? undefined : previous, value)
-  return validateAndWrite(client, document, nextContent)
+  return saveConfig(client, document, nextContent)
 }
 
 async function removeConfigValue(client: LensApiClient, document: ConfigDocument, path: (string | number)[]): Promise<ConfigDocument> {
   const content = document.content
   if (content === null) throw new Error('Config content is unavailable.')
-  return validateAndWrite(client, document, applyEdits(content, modify(content, path, undefined, FORMATTING)))
-}
-
-async function validateAndWrite(client: LensApiClient, document: ConfigDocument, nextContent: string): Promise<ConfigDocument> {
-  const response = await client.request<ConfigDocument>({ route: requireRoute('CFG-03'), body: { content: nextContent, expected_file_digest: document.file_digest } })
-  return response.data
+  return saveConfig(client, document, applyEdits(content, modify(content, path, undefined, FORMATTING)))
 }
 
 function setOptionalBoolean(target: Record<string, unknown>, key: string, choice: BooleanChoice): void { if (choice === 'default') delete target[key]; else target[key] = choice === 'true' }
@@ -497,5 +492,4 @@ function stringValue(value: unknown): string { return typeof value === 'string' 
 function positiveNumber(value: string): number | null { const parsed = Number(value); return value.trim().length > 0 && Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null }
 function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value) }
 function inputError(message: string): LensApiError { return new LensApiError({ message, code: 'CLIENT_INPUT_INVALID' }) }
-function requireRoute(id: string): RouteDefinition { const route = ROUTE_BY_ID.get(id); if (route === undefined) throw new Error(`Missing ${id} Route catalog entry.`); return route }
 function normalizeError(error: unknown): LensApiError { return error instanceof LensApiError ? error : new LensApiError({ message: error instanceof Error ? error.message : 'The operation failed.' }) }

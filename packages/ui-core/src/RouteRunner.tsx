@@ -6,14 +6,14 @@ import {
   type RouteArea,
   type RouteDefinition
 } from '@lens/api-client'
-import { connectionStore, queryKeys } from '@lens/domain'
+import { connectionStore } from '@lens/domain'
 import { ActionIcon, Alert, Button, Input, Textarea, Tooltip, UnstyledButton } from '@mantine/core'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Ban, ChevronLeft, ChevronRight, CircleAlert, Download, Play, RefreshCw, RotateCcw, Square } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from 'zustand'
 import { JsonView } from './JsonView.js'
-import { EmptyState, LoadingState, MethodBadge, StatusBadge } from './presentation.js'
+import { EmptyState, MethodBadge, StatusBadge } from './presentation.js'
 import { ResizableSplit } from './ResizableSplit.js'
 import { RecoveryGuidance } from './recovery-guidance.js'
 
@@ -285,56 +285,6 @@ export function RouteRunner({ client, route }: { readonly client: LensApiClient;
           </div>
         </>
       )}
-    </section>
-  )
-}
-
-export function RouteSummary({
-  client,
-  routeId,
-  title
-}: {
-  readonly client: LensApiClient
-  readonly routeId: string
-  readonly title: string
-}) {
-  const queryClient = useQueryClient()
-  const route = ROUTE_BY_ID.get(routeId)
-  const connectionPhase = useStore(connectionStore, (state) => state.phase)
-  const query = useQuery({
-    queryKey: queryKeys.route(client.scopeKey, routeId, {}, route?.queryTemplate ?? {}),
-    queryFn: async ({ signal }) => {
-      if (route === undefined) throw new Error(`Unknown Route ${routeId}`)
-      return client.request({
-        route,
-        ...(route.queryTemplate === undefined ? {} : { query: route.queryTemplate }),
-        signal
-      })
-    },
-    enabled: route !== undefined && connectionPhase === 'synced',
-    meta: { readRoute: route?.path }
-  })
-  return (
-    <section className="summary-band">
-      <header>
-        <h2>{title}</h2>
-        <Tooltip label={query.isFetching ? 'Cancel' : 'Refresh'}>
-          <ActionIcon
-            aria-label={query.isFetching ? 'Cancel' : 'Refresh'}
-            disabled={connectionPhase !== 'synced'}
-            onClick={() => query.isFetching
-              ? void queryClient.cancelQueries({ queryKey: queryKeys.route(client.scopeKey, routeId, {}, route?.queryTemplate ?? {}) })
-              : void query.refetch()}
-            variant="subtle"
-          >
-            {query.isFetching ? <Square size={14} /> : <RefreshCw size={16} />}
-          </ActionIcon>
-        </Tooltip>
-      </header>
-      {query.error !== null && <ErrorDetail error={query.error instanceof LensApiError ? query.error : new LensApiError({ message: query.error.message })} />}
-      {query.data !== undefined && <JsonView value={query.data.data} label={title} />}
-      {connectionPhase !== 'synced' && <EmptyState>Waiting for synchronized connection.</EmptyState>}
-      {connectionPhase === 'synced' && query.isPending && <LoadingState>Loading</LoadingState>}
     </section>
   )
 }

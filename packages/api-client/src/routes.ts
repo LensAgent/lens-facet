@@ -227,3 +227,9 @@ export const ROUTE_BY_ID = new Map<string, RouteDefinition>(ROUTES.map((item) =>
 export function routesForArea(area: RouteArea): readonly RouteDefinition[] {
   return ROUTES.filter((item) => item.area === area)
 }
+
+export function requireRoute(id: string): RouteDefinition {
+  const route = ROUTE_BY_ID.get(id)
+  if (route === undefined) throw new Error(`Missing ${id} Route Catalog entry.`)
+  return route
+}

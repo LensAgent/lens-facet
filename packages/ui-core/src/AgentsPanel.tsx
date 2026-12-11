@@ -1,11 +1,11 @@
-import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
-import type { AgentSummary, CapabilityAssignmentSummary, Page } from '@lens/contracts-types'
-import { connectionStore, queryKeys } from '@lens/domain'
+import { requireRoute, LensApiError, type LensApiClient } from '@lens/api-client'
+import type { AgentSummary, CapabilityAssignmentSummary } from '@lens/contracts-types'
+import { queryKeys } from '@lens/domain'
 import { Badge, Button, Code, Textarea, TextInput, UnstyledButton } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bot, Plus, RefreshCw } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { useStore } from 'zustand'
+import { useSessionAgents } from './session-agents.js'
 import { EmptyState, LoadingState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { IdleCompactionControl } from './IdleCompactionControl.js'
@@ -13,11 +13,7 @@ import { IdleCompactionControl } from './IdleCompactionControl.js'
 /**
  * Session-scoped Agents & Subagents viewer, with real Capability editing.
  *
- * List: `TASK-04` with no `parent_agent_id` query param returns **all** Agents in
- * the Task (root and sub), not just roots — confirmed in
- * `apps/server/src/modules/store/store.ts:4839-4844` (`taskAgents()` only adds the
- * `parent_agent_id = ?` clause when the parameter is explicitly provided). The tree
- * is built client-side from `parent_agent_id`/`subagent_list`.
+ * Builds the Session Agent tree from SES-08.
  *
  * Editing scope, confirmed against real backend source (not assumed):
  * - `model_reference`, `model_reasoning_effort`, `policy_preset` and `name` are
@@ -32,21 +28,9 @@ import { IdleCompactionControl } from './IdleCompactionControl.js'
  *   the Assigned set), while the Agent is idle.
  */
 export function AgentsPanel({ client, sessionId }: { readonly client: LensApiClient; readonly sessionId: string }) {
-  const phase = useStore(connectionStore, (state) => state.phase)
-  const identity = client.scopeKey
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
-  const query = useQuery({
-    queryKey: queryKeys.route(identity, 'SES-08', { session_id: sessionId }, { limit: 200 }),
-    queryFn: async ({ signal }) => client.request<Page<AgentSummary>>({
-      route: requireRoute('SES-08'),
-      path: { session_id: sessionId },
-      query: { limit: 200 },
-      signal
-    }),
-    enabled: phase === 'synced' && sessionId.length > 0,
-    meta: { readRoute: `/api/v1/sessions/${sessionId}/agents` }
-  })
+  const query = useSessionAgents(client, sessionId)
 
   const agents = query.data?.data.items ?? []
   const byParent = useMemo(() => {
@@ -251,12 +235,6 @@ function AgentDetailView({ client, agent }: { readonly client: LensApiClient; re
       </div>
     </div>
   )
-}
-
-function requireRoute(id: string): RouteDefinition {
-  const route = ROUTE_BY_ID.get(id)
-  if (route === undefined) throw new Error(`Missing ${id} Route Catalog entry.`)
-  return route
 }
 
 function normalizeError(error: unknown): LensApiError {

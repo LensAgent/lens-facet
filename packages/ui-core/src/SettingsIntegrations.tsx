@@ -1,4 +1,5 @@
-import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
+import { saveConfig } from './save-config.js'
+import { requireRoute, LensApiError, type LensApiClient } from '@lens/api-client'
 import type { ConfigDocument } from '@lens/contracts-types'
 import { Button, Input, NativeSelect, SegmentedControl, Textarea } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -386,22 +387,14 @@ async function writeConfigValue(
   const content = document.content
   if (content === null) throw new Error('Config content is unavailable.')
   const nextContent = applyEdits(content, modify(content, path, value, formatting))
-  return validateAndWrite(client, document, nextContent)
+  return saveConfig(client, document, nextContent)
 }
 
 async function removeEntry(client: LensApiClient, document: ConfigDocument, path: (string | number)[]): Promise<ConfigDocument> {
   const content = document.content
   if (content === null) throw new Error('Config content is unavailable.')
   const nextContent = applyEdits(content, modify(content, path, undefined, formatting))
-  return validateAndWrite(client, document, nextContent)
-}
-
-async function validateAndWrite(client: LensApiClient, document: ConfigDocument, nextContent: string): Promise<ConfigDocument> {
-  const response = await client.request<ConfigDocument>({
-    route: requireRoute('CFG-03'),
-    body: { content: nextContent, expected_file_digest: document.file_digest }
-  })
-  return response.data
+  return saveConfig(client, document, nextContent)
 }
 
 function validateServerId(id: string, existingIds: readonly string[]): void {
@@ -462,12 +455,6 @@ function ProtocolSelect({ value, onChange }: { readonly value: 'auto' | 'legacy'
   return <NativeSelect label="Protocol" value={value} onChange={event => onChange(event.currentTarget.value as 'auto' | 'legacy' | '2026-07-28')}
     data={[{ value: 'auto', label: 'Automatic (starts a probe process)' }, { value: 'legacy', label: 'Legacy initialization' },
       { value: '2026-07-28', label: '2026-07-28' }]} />
-}
-
-function requireRoute(id: string): RouteDefinition {
-  const route = ROUTE_BY_ID.get(id)
-  if (route === undefined) throw new Error(`Missing ${id} Route Catalog entry.`)
-  return route
 }
 
 function normalizeError(error: unknown): LensApiError {

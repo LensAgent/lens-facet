@@ -1,4 +1,5 @@
-import { ROUTE_BY_ID, LensApiError, type ApiResponse, type LensApiClient, type RouteDefinition } from '@lens/api-client'
+export { requireRoute } from '@lens/api-client'
+import { requireRoute, LensApiError, type ApiResponse, type LensApiClient } from '@lens/api-client'
 import { connectionStore, queryKeys } from '@lens/domain'
 import { ActionIcon, Tooltip, UnstyledButton } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
@@ -8,12 +9,6 @@ import { useStore } from 'zustand'
 import { EmptyState, LoadingState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { message, useMessages } from './messages.js'
-
-export function requireRoute(id: string): RouteDefinition {
-  const route = ROUTE_BY_ID.get(id)
-  if (route === undefined) throw new Error(`Missing ${id} Route Catalog entry.`)
-  return route
-}
 
 export function normalizeError(error: unknown): LensApiError {
   if (error instanceof LensApiError) return error

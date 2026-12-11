@@ -1,6 +1,6 @@
 import { useCreateTaskSession } from './use-create-task-session.js'
 import type { SessionSummary, TaskSummary, ProjectSummary, WorkspaceSummary } from '@lens/contracts-types'
-import { normalizeError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
+import { requireRoute, normalizeError, type LensApiClient } from '@lens/api-client'
 import { ActionIcon, Button, HoverCard, Menu, Modal, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
 import { ChevronDown, ChevronRight, ChevronUp, Folder, Plus, FolderPlus, MessageCircle, MessageSquare, MoreHorizontal, Pencil, Pin, Settings, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -854,10 +854,4 @@ function toggle(current: ReadonlySet<string>, id: string): ReadonlySet<string> {
   if (next.has(id)) next.delete(id)
   else next.add(id)
   return next
-}
-
-function requireRoute(id: string) {
-  const route = ROUTE_BY_ID.get(id)
-  if (route === undefined) throw new Error(`Missing ${id} Route Catalog entry.`)
-  return route
 }

@@ -1,4 +1,4 @@
-import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
+import { requireRoute, LensApiError, type LensApiClient } from '@lens/api-client'
 import type { ContextItemDetail, ContextItemSummary, MessageDocument, Page } from '@lens/contracts-types'
 import { connectionStore, queryKeys } from '@lens/domain'
 import { Badge, Button, Code, Textarea, UnstyledButton } from '@mantine/core'
@@ -214,12 +214,6 @@ function ContextItemDetailView({
 
 function contextQuery(cursor: string | undefined): Readonly<Record<string, unknown>> {
   return { limit: 50, direction: 'forward', ...(cursor === undefined ? {} : { cursor }) }
-}
-
-function requireRoute(id: string): RouteDefinition {
-  const route = ROUTE_BY_ID.get(id)
-  if (route === undefined) throw new Error(`Missing ${id} Route Catalog entry.`)
-  return route
 }
 
 function normalizeError(error: unknown): LensApiError {

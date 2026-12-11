@@ -1,4 +1,4 @@
-import { ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
+import { requireRoute, type LensApiClient } from '@lens/api-client'
 import type { CapabilityCatalogEntry, Page } from '@lens/contracts-types'
 import { useQuery } from '@tanstack/react-query'
 
@@ -22,10 +22,4 @@ export function useCapabilityCatalog(
     }),
     meta: { readRoute: '/api/v1/capabilities' }
   })
-}
-
-function requireRoute(id: string): RouteDefinition {
-  const route = ROUTE_BY_ID.get(id)
-  if (route === undefined) throw new Error(`Missing ${id} Route Catalog entry.`)
-  return route
 }

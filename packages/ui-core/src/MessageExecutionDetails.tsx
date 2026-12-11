@@ -1,4 +1,4 @@
-import { LensApiError, ROUTE_BY_ID, type LensApiClient, type RouteDefinition } from '@lens/api-client'
+import { requireRoute, LensApiError, type LensApiClient } from '@lens/api-client'
 import type { CallSummary, MessageDocument, Page, StepOutputSnapshot, WireRecord } from '@lens/contracts-types'
 import { navigation, queryKeys } from '@lens/domain'
 import { Button } from '@mantine/core'
@@ -154,9 +154,4 @@ function attemptStatus(item: WireRecord): string {
 }
 function normalizeError(error: unknown): LensApiError {
   return error instanceof LensApiError ? error : new LensApiError({ message: error instanceof Error ? error.message : 'The operation failed.' })
-}
-function requireRoute(id: string): RouteDefinition {
-  const route = ROUTE_BY_ID.get(id)
-  if (route === undefined) throw new Error(`Missing ${id} Route Catalog entry.`)
-  return route
 }
