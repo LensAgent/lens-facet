@@ -1,4 +1,5 @@
-import { LensApiError, type LensApiClient } from '@lens/api-client'
+import type { LensApiClient } from '@lens/api-client'
+import { normalizeError } from './operation-errors.js'
 import { Badge, Code, Table, Tabs } from '@mantine/core'
 import { useState } from 'react'
 import { useCapabilityCatalog } from './capability-catalog.js'
@@ -78,9 +79,4 @@ export function SettingsTools({ client }: { readonly client: LensApiClient }) {
       )}
     </div>
   )
-}
-
-function normalizeError(error: unknown): LensApiError {
-  if (error instanceof LensApiError) return error
-  return new LensApiError({ message: error instanceof Error ? error.message : 'The operation failed.' })
 }

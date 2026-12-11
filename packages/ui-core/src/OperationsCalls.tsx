@@ -1,4 +1,5 @@
-import type { LensApiClient } from '@lens/api-client'
+import { requireRoute, type LensApiClient } from '@lens/api-client'
+import { normalizeError } from './operation-errors.js'
 import type {
   BatchReadResponse,
   CallDetail,
@@ -18,14 +19,13 @@ import { Disclosure, EmptyState, LoadingState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { ResizableSplit } from './ResizableSplit.js'
 import {
+  Fact,
   QueryCard,
   SelectionList,
   compactId,
   downloadArtifact,
   fieldText,
-  normalizeError,
   parseIdList,
-  requireRoute,
   useOperationQuery
 } from './OperationsPrimitives.js'
 import { useCapabilityCatalog } from './capability-catalog.js'
@@ -425,8 +425,4 @@ function parseShellCatalog(value: unknown): ShellCatalog | null {
       || entry.executable.length === 0 || entry.executable.length > 4096 || entry.executable.includes('\0')) return null
   }
   return value as ShellCatalog
-}
-
-function Fact({ label, value }: { readonly label: string; readonly value: string }) {
-  return <div><dt>{label}</dt><dd>{value}</dd></div>
 }

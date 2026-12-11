@@ -1,9 +1,10 @@
 import type { LensApiClient } from '@lens/api-client'
+import { normalizeError } from './operation-errors.js'
 import type { ClientAccess } from '@lens/contracts-types'
 import { Alert, Button, NativeSelect } from '@mantine/core'
 import { useState } from 'react'
 import { JsonView } from './JsonView.js'
-import { normalizeError, useOperationQuery } from './OperationsPrimitives.js'
+import { useOperationQuery } from './OperationsPrimitives.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { useExecutors } from './CreateRemoteProject.js'
 

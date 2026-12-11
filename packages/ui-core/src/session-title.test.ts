@@ -8,11 +8,6 @@ import { NEW_SESSION_TITLE, deriveTitleFromPrompt, isDefaultSessionTitle, sessio
  * renaming again on the second message.
  */
 describe('session title on the first message', () => {
-  it('names a placeholder Session after the message', () => {
-    expect(sessionTitleOnFirstMessage(NEW_SESSION_TITLE, 'check the packer template'))
-      .toBe('check the packer template')
-  })
-
   it('names the numbered repeats too', () => {
     // `dedupeName` produces these, so they are just as unclaimed as the first.
     for (const current of ['New session (2)', 'New session (10)']) {

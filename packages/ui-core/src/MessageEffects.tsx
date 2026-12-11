@@ -1,11 +1,12 @@
 import { LensApiError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
+import { normalizeError } from './operation-errors.js'
 import type { TurnEffect, TurnEffects } from '@lens/contracts-types'
 import { ActionIcon, Alert, Badge, Button, Group, Modal, Tooltip } from '@mantine/core'
 import { useInfiniteQuery, useMutation } from '@tanstack/react-query'
 import { ClipboardList, Eye, RefreshCw } from 'lucide-react'
 import { useState } from 'react'
 import { message, useMessages, type Messages } from './messages.js'
-import { compactId, normalizeError } from './OperationsPrimitives.js'
+import { compactId } from './OperationsPrimitives.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { readHistory } from './FileRevert.js'
 

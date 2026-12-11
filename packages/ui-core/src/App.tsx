@@ -7,38 +7,16 @@ import WorkspaceHome from './WorkspaceHome.vue'
 import { WorkspaceLayout } from './WorkspaceLayout.js'
 import { PairCredentials } from './PairCredentials.js'
 import { ManagedConfigEditor, StrongTrustOnly } from './ManagedConfigEditor.js'
-import { normalizeError, pairingGuidance, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
+import { requireRoute, normalizeError, pairingGuidance, type LensApiClient } from '@lens/api-client'
 import { connectionStore, queryKeys, type SyncController } from '@lens/domain'
 import type { SessionDetail, TaskDetail, WorkspaceSummary } from '@lens/contracts-types'
 import { ActionIcon, Alert, Badge, Button, Code, Group, Tooltip, UnstyledButton } from '@mantine/core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  Activity,
-  ChevronRight,
-  CircleAlert,
-  Braces,
-  BookOpen,
-  Cpu,
-  FolderTree,
-  Gauge,
-  History,
-  Inbox,
-  Info,
-  LayoutDashboard,
-  ListChecks,
-  MessageCircle,
-  Plug,
-  RefreshCw,
-  ScrollText,
-  ShieldCheck,
-  SlidersHorizontal,
-  UserRound,
-  Users,
-  Wrench
-} from 'lucide-react'
+import { Activity, ChevronRight, CircleAlert, FolderTree, Info, MessageCircle, RefreshCw, ShieldCheck } from 'lucide-react'
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { useStore } from 'zustand'
 import { ChatView } from './ChatView.js'
+import { compactId } from './OperationsPrimitives.js'
 import { OperationsApi } from './OperationsApi.js'
 import { OperationsAgents } from './OperationsAgents.js'
 import { OperationsCalls } from './OperationsCalls.js'
@@ -73,8 +51,8 @@ import { FacetThemeProvider } from './theme.js'
 import { message, useMessages, type MessageKey, type Messages } from './messages.js'
 import { useBackground } from './background.js'
 
-type NavItem = { readonly icon: typeof Activity; readonly id: Surface; readonly label: MessageKey }
-type NavGroup = { readonly id: string; readonly label: MessageKey; readonly items: readonly NavItem[] }
+type NavItem = { readonly id: Surface; readonly label: MessageKey }
+type NavGroup = { readonly label: MessageKey; readonly items: readonly NavItem[] }
 
 /**
  * The Control Center opens on primary sections and a way in to the rest. Seventeen entries under three
@@ -85,42 +63,39 @@ type NavGroup = { readonly id: string; readonly label: MessageKey; readonly item
  * point is to fold the depth away, not to lose the grouping once it is unfolded.
  */
 const PRIMARY_ITEMS: readonly NavItem[] = [
-  { icon: SlidersHorizontal, id: 'settings-general', label: 'general' },
-  { icon: Cpu, id: 'settings-models', label: 'models' },
-  { icon: Plug, id: 'settings-mcp', label: 'mcp' },
-  { icon: ScrollText, id: 'runtime-audit', label: 'audit' }
+  { id: 'settings-general', label: 'general' },
+  { id: 'settings-models', label: 'models' },
+  { id: 'settings-mcp', label: 'mcp' },
+  { id: 'runtime-audit', label: 'audit' }
 ]
 
 const ADVANCED_GROUPS: readonly NavGroup[] = [
   {
-    id: 'runtime',
     label: 'runtime',
     items: [
-      { icon: LayoutDashboard, id: 'runtime-dashboard', label: 'dashboard' },
-      { icon: ListChecks, id: 'runtime-tasks', label: 'tasks' },
-      { icon: Users, id: 'runtime-agents', label: 'agents' },
-      { icon: Activity, id: 'runtime-calls', label: 'calls' },
-      { icon: History, id: 'runtime-history', label: 'history' },
-      { icon: Braces, id: 'runtime-context', label: 'context' },
-      { icon: Inbox, id: 'runtime-results', label: 'results' },
-      { icon: Gauge, id: 'runtime-runtime', label: 'runtime' }
+      { id: 'runtime-dashboard', label: 'dashboard' },
+      { id: 'runtime-tasks', label: 'tasks' },
+      { id: 'runtime-agents', label: 'agents' },
+      { id: 'runtime-calls', label: 'calls' },
+      { id: 'runtime-history', label: 'history' },
+      { id: 'runtime-context', label: 'context' },
+      { id: 'runtime-results', label: 'results' },
+      { id: 'runtime-runtime', label: 'runtime' }
     ]
   },
   {
-    id: 'settings',
     label: 'settings',
     items: [
-      { icon: UserRound, id: 'settings-roles', label: 'runtimeRoles' },
-      { icon: ShieldCheck, id: 'settings-policy', label: 'policy' },
-      { icon: Wrench, id: 'settings-tools', label: 'tools' }
+      { id: 'settings-roles', label: 'runtimeRoles' },
+      { id: 'settings-policy', label: 'policy' },
+      { id: 'settings-tools', label: 'tools' }
     ]
   },
   {
-    id: 'diagnostics',
     label: 'diagnostics',
     items: [
-      { icon: BookOpen, id: 'diagnostics-api', label: 'apis' },
-      { icon: ScrollText, id: 'diagnostics-logs', label: 'logs' }
+      { id: 'diagnostics-api', label: 'apis' },
+      { id: 'diagnostics-logs', label: 'logs' }
     ]
   }
 ]
@@ -275,7 +250,7 @@ function AppContent({
           )}
           {(view === 'new' || (view === 'compose' && !activeProjectId)) && <VueSurface className="desk-scroll" node={h(WorkspaceHome, {
             t, locale: preferences.language, project: selectedProject, tasks: homeTasks.data?.data.items ?? [],
-            projects, workspaces, workspaceId: selectedWorkspaceId, connected: phase === 'synced',
+            projects, workspaces, connected: phase === 'synced',
             loading: projectsQuery.isPending || (!!activeProjectId && homeTasks.isPending),
             failed: projectsQuery.isError || (!!activeProjectId && homeTasks.isError),
             retry: () => { void projectsQuery.refetch(); if (activeProjectId) void homeTasks.refetch() },
@@ -381,8 +356,7 @@ function SessionOverview({
   const taskQuery = useQuery({
     queryKey: queryKeys.route(client.scopeKey, 'TASK-03', { task_id: taskId }, {}),
     queryFn: async ({ signal }) => {
-      const route = ROUTE_BY_ID.get('TASK-03')
-      if (route === undefined) throw new Error('Missing TASK-03 Route Catalog entry.')
+      const route = requireRoute('TASK-03')
       return client.request<TaskDetail>({ route, path: { task_id: taskId }, signal })
     },
     enabled: phase === 'synced',
@@ -392,8 +366,7 @@ function SessionOverview({
     queryKey: queryKeys.route(client.scopeKey, 'SES-03', { session_id: sessionId ?? '' }, {}),
     queryFn: async ({ signal }) => {
       if (sessionId === null) throw new Error('No Session is selected.')
-      const route = ROUTE_BY_ID.get('SES-03')
-      if (route === undefined) throw new Error('Missing SES-03 Route Catalog entry.')
+      const route = requireRoute('SES-03')
       return client.request<SessionDetail>({ route, path: { session_id: sessionId }, signal })
     },
     enabled: phase === 'synced' && sessionId !== null,
@@ -500,7 +473,7 @@ function SessionOverview({
               {detailsVisible && (
                 <p className="session-overview__subtitle" id="session-details">
                   {activeAgent.name} · {activeAgent.is_subagent ? 'Subagent' : 'Root Agent'}
-                  <code title={detail.session.session_id}>{compact(detail.session.session_id, 22)}</code>
+                  <code title={detail.session.session_id}>{compactId(detail.session.session_id)}</code>
                 </p>
               )}
             </div>
@@ -637,9 +610,4 @@ function phaseLabel(phase: string, t: Messages): string {
     disconnected: t.disconnected, health: t.health, ready: t.ready, subscribing: t.subscribing,
     snapshot: t.snapshot, synced: t.synced, resyncing: t.resyncing, 'pair-gate': t.pairGate, error: t.error
   } as Record<string, string>)[phase] ?? phase
-}
-
-function compact(value: string, maximum: number): string {
-  if (value.length <= maximum) return value
-  return `${value.slice(0, maximum - 7)}…${value.slice(-6)}`
 }

@@ -2,7 +2,7 @@ import type { PairStatus, SuccessEnvelope } from '@lens/contracts-types'
 import { LensApiError, isErrorEnvelope, normalizeError } from './errors.js'
 import type { BrowserIdentity } from './identity.js'
 import { browserIdentityHeaders } from './identity.js'
-import { ROUTE_BY_ID, type RouteDefinition } from './routes.js'
+import { requireRoute, ROUTE_BY_ID, type RouteDefinition } from './routes.js'
 import { consumeSse } from './sse.js'
 import type {
   ApiResponse,
@@ -256,8 +256,7 @@ export class LensApiClient {
 
   async events(signal: AbortSignal, handlers: SseHandlers): Promise<void> {
     this.assertSecureEndpoint()
-    const route = ROUTE_BY_ID.get('RT-02')
-    if (route === undefined) throw new Error('Missing RT-02 Route Catalog entry.')
+    const route = requireRoute('RT-02')
     const projectQuery = this.#projectId === null
       ? ''
       : `?project_id=${encodeURIComponent(this.#projectId)}`

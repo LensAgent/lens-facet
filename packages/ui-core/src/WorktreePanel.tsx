@@ -1,11 +1,11 @@
 import { LensApiError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
+import { normalizeError } from './operation-errors.js'
 import type { CallDetail, CallSummary, ProjectSummary, ResultDocument, WorkspaceSummary } from '@lens/contracts-types'
 import { queryKeys } from '@lens/domain'
 import { Alert, Button, Code, Group, NativeSelect, Stack, Text, TextInput } from '@mantine/core'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { GitBranch, RefreshCw, Square } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { normalizeError } from './OperationsPrimitives.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { RegisteredWorktrees } from './RegisteredWorktrees.js'
 

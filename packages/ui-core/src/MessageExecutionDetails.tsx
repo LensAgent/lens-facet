@@ -1,4 +1,5 @@
-import { requireRoute, LensApiError, type LensApiClient } from '@lens/api-client'
+import { requireRoute, type LensApiClient } from '@lens/api-client'
+import { normalizeError } from './operation-errors.js'
 import type { CallSummary, MessageDocument, Page, StepOutputSnapshot, WireRecord } from '@lens/contracts-types'
 import { navigation, queryKeys } from '@lens/domain'
 import { Button } from '@mantine/core'
@@ -151,7 +152,4 @@ function text(value: unknown): string | null { return typeof value === 'string' 
 function number(value: unknown): string { return typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString() : 'unknown' }
 function attemptStatus(item: WireRecord): string {
   return text(item.outcome) ?? text(item.state) ?? 'Status unknown'
-}
-function normalizeError(error: unknown): LensApiError {
-  return error instanceof LensApiError ? error : new LensApiError({ message: error instanceof Error ? error.message : 'The operation failed.' })
 }

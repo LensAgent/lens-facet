@@ -53,14 +53,4 @@ describe('navigation store', () => {
   it('exposes exactly the six tabs the contract fixes', () => {
     expect([...SESSION_TABS]).toEqual(['chat', 'trace', 'context', 'agents', 'runs', 'calls'])
   })
-
-  it('closes the mobile sidebar on any navigation', () => {
-    const store = createNavigationStore()
-    store.getState().setSidebarOpen(true)
-    store.getState().go('settings-general')
-    expect(store.getState().sidebarOpen).toBe(false)
-    store.getState().setSidebarOpen(true)
-    store.getState().openTask('p1', 't1')
-    expect(store.getState().sidebarOpen).toBe(false)
-  })
 })

@@ -44,7 +44,6 @@ describe('location', () => {
     // (session-hierarchy-requirements.md), so it must not appear as a path segment.
     const url = writeLocation({ ...base, projectId: 'p1', workspaceId: 'w1' })
     expect(url).toBe('/p/p1?w=w1')
-    expect(url).not.toContain('/w/')
   })
 
   it('omits workbench detail that is not applicable', () => {

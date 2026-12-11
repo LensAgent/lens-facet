@@ -1,4 +1,5 @@
 import { LensApiError, pairingGuidance, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
+import { cancelFrame, scheduleFrame } from './frame.js'
 import type { ChangedEntityRef, RuntimeEvent, RuntimeSnapshot, StepOutputSnapshot, WireRecord } from '@lens/contracts-types'
 import type { StoreApi } from 'zustand/vanilla'
 import { connectionStore, type ConnectionState } from './store.js'
@@ -21,11 +22,9 @@ export class SyncController {
   readonly #maximumDelayMs: number
   #controller: AbortController | null = null
   #running = false
-  #manualStop = false
   #generation = 0
   #lastSequence: number | null = null
   #lastEventStateRevision: string | null = null
-  #instanceEpoch: string | null = null
   #digests: { config: string; pair: string; contract: string } | null = null
   #pendingRoutes = new Set<string>()
   #pendingStreamSteps = new Set<string>()
@@ -43,7 +42,6 @@ export class SyncController {
 
   start(): void {
     if (this.#running) return
-    this.#manualStop = false
     this.#running = true
     const generation = ++this.#generation
     void this.#loop(generation)
@@ -55,13 +53,11 @@ export class SyncController {
 
   reconnect(): void {
     this.#halt(false)
-    this.#manualStop = false
     this.start()
   }
 
   #halt(publishDisconnected: boolean): void {
     const preservePairGate = this.#store.getState().phase === 'pair-gate'
-    this.#manualStop = true
     this.#generation += 1
     this.#controller?.abort()
     this.#controller = null
@@ -102,14 +98,14 @@ export class SyncController {
 
   async #loop(generation: number): Promise<void> {
     let attempt = 0
-    while (!this.#manualStop && generation === this.#generation) {
+    while (generation === this.#generation) {
       const controller = new AbortController()
       this.#controller = controller
       try {
         await this.#handshake(controller.signal, generation)
         attempt = 0
       } catch (error) {
-        if (this.#manualStop || generation !== this.#generation) break
+        if (generation !== this.#generation) break
         const apiError = error instanceof LensApiError
           ? error
           : new LensApiError({ message: error instanceof Error ? error.message : 'Synchronization failed.' })
@@ -141,7 +137,6 @@ export class SyncController {
     const preservePairGate = this.#store.getState().phase === 'pair-gate'
     this.#lastSequence = null
     this.#lastEventStateRevision = null
-    this.#instanceEpoch = null
     this.#digests = null
     this.#pendingStreamSteps.clear()
     this.#refreshingStreamSteps.clear()
@@ -202,7 +197,7 @@ export class SyncController {
     if (this.#lastSequence !== null && event.sequence !== this.#lastSequence + 1) {
       throw resyncError('SSE sequence gap detected.', { expected: this.#lastSequence + 1, received: event.sequence })
     }
-    if (event.instance_epoch !== liveEpoch || (this.#instanceEpoch !== null && event.instance_epoch !== this.#instanceEpoch)) {
+    if (event.instance_epoch !== liveEpoch) {
       throw resyncError('The Lens instance epoch changed.', { live_epoch: liveEpoch, event_epoch: event.instance_epoch })
     }
     if (this.#lastEventStateRevision !== null) {
@@ -222,7 +217,6 @@ export class SyncController {
     }
     this.#lastSequence = event.sequence
     this.#lastEventStateRevision = event.state_revision
-    this.#instanceEpoch = event.instance_epoch
     this.#store.getState().recordEvent(event)
 
     if (event.kind === 'runtime.notice' && event.code === 'subscription.ready') {
@@ -271,10 +265,10 @@ export class SyncController {
     const currentMetadata = this.#store.getState().metadataRevision
     this.#store.getState().setConnection({
       sequence: event.sequence,
-      stateRevision: currentState === null || compareDecimal(event.state_revision, currentState) > 0
+      stateRevision: currentState === null || decimalStep(event.state_revision, currentState) > 0
         ? event.state_revision
         : currentState,
-      metadataRevision: currentMetadata === null || compareDecimal(event.metadata_revision, currentMetadata) > 0
+      metadataRevision: currentMetadata === null || decimalStep(event.metadata_revision, currentMetadata) > 0
         ? event.metadata_revision
         : currentMetadata,
       detail: event.kind === 'runtime.notice' && event.code === 'heartbeat' ? 'Synchronized; heartbeat received' : 'Synchronized'
@@ -289,7 +283,7 @@ export class SyncController {
     if (this.#digests === null || !sameDigests(this.#digests, snapshotDigests)) {
       throw resyncError('Snapshot and SSE runtime digests differ.', {})
     }
-    if (compareDecimal(snapshot.state_revision, readyEvent.state_revision) < 0) {
+    if (decimalStep(snapshot.state_revision, readyEvent.state_revision) < 0) {
       throw resyncError('Snapshot state revision precedes subscription.ready.', {})
     }
     this.#store.getState().setConnection({
@@ -347,7 +341,7 @@ export class SyncController {
   }
 
   #isCurrent(generation: number, signal: AbortSignal): boolean {
-    return !signal.aborted && !this.#manualStop && generation === this.#generation && this.#controller?.signal === signal
+    return !signal.aborted && generation === this.#generation && this.#controller?.signal === signal
   }
 }
 
@@ -434,16 +428,6 @@ function ownershipReadRoutes(change: ChangedEntityRef): readonly string[] {
   return routes
 }
 
-function compareDecimal(left: string, right: string): number {
-  try {
-    const leftValue = BigInt(left)
-    const rightValue = BigInt(right)
-    return leftValue === rightValue ? 0 : leftValue > rightValue ? 1 : -1
-  } catch {
-    throw resyncError('A state revision is not a decimal string.', { left, right })
-  }
-}
-
 function decimalStep(left: string, right: string): number {
   try {
     const difference = BigInt(left) - BigInt(right)
@@ -464,14 +448,4 @@ async function abortableDelay(milliseconds: number, signal: AbortSignal): Promis
       resolve()
     }, { once: true })
   })
-}
-
-function scheduleFrame(callback: FrameRequestCallback): number {
-  if (typeof globalThis.requestAnimationFrame === 'function') return globalThis.requestAnimationFrame(callback)
-  return Number(globalThis.setTimeout(() => callback(performance.now()), 16))
-}
-
-function cancelFrame(handle: number): void {
-  if (typeof globalThis.cancelAnimationFrame === 'function') globalThis.cancelAnimationFrame(handle)
-  else globalThis.clearTimeout(handle)
 }

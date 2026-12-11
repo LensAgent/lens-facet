@@ -6,7 +6,7 @@ import type { Messages } from './messages.js'
 
 const p = defineProps<{
   t: Messages; locale: string; project: ProjectSummary | null; tasks: readonly TaskSummary[]
-  projects: readonly ProjectSummary[]; workspaces: readonly WorkspaceSummary[]; workspaceId: string | null
+  projects: readonly ProjectSummary[]; workspaces: readonly WorkspaceSummary[]
   connected: boolean; loading: boolean; failed: boolean; retry: () => void
   choose: (id: string) => void; create: () => void; compose: () => void
   openTask: (project: string, task: string) => void; files: (workspace?: string) => void
@@ -14,7 +14,7 @@ const p = defineProps<{
 const search = ref('')
 const date = computed(() => new Intl.DateTimeFormat(p.locale, { month: 'short', day: 'numeric' }))
 const matches = computed(() => p.tasks.filter(task => task.title.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase()))
-  .slice().sort((a,b) => b.updated_at.localeCompare(a.updated_at)))
+  .sort((a,b) => b.updated_at.localeCompare(a.updated_at)))
 </script>
 <template>
   <div class="desk-home">

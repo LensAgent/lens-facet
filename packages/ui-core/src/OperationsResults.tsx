@@ -1,14 +1,15 @@
 import type { LensApiClient } from '@lens/api-client'
+import { normalizeError } from './operation-errors.js'
 import type { AgentDetail, ArtifactMetadata, BatchReadResponse, Page, ResultDocument } from '@lens/contracts-types'
 import { Badge, Button, Input, NativeSelect, Textarea, UnstyledButton } from '@mantine/core'
 import { Download, Inbox } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Disclosure, EmptyState } from './presentation.js'
 import {
+  Fact,
   compactId,
   downloadArtifact,
   fieldText,
-  normalizeError,
   parseIdList,
   QueryCard,
   useOperationMutation,
@@ -194,10 +195,6 @@ function ResultBatch({ client, ids }: { readonly client: LensApiClient; readonly
       )}
     </QueryCard>
   )
-}
-
-function Fact({ label, value }: { readonly label: string; readonly value: string }) {
-  return <div><dt>{label}</dt><dd>{value}</dd></div>
 }
 
 function formatBytes(value: number): string {

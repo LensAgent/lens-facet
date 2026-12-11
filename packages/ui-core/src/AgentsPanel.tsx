@@ -1,4 +1,5 @@
-import { requireRoute, LensApiError, type LensApiClient } from '@lens/api-client'
+import { requireRoute, type LensApiClient } from '@lens/api-client'
+import { normalizeError } from './operation-errors.js'
 import type { AgentSummary, CapabilityAssignmentSummary } from '@lens/contracts-types'
 import { queryKeys } from '@lens/domain'
 import { Badge, Button, Code, Textarea, TextInput, UnstyledButton } from '@mantine/core'
@@ -235,9 +236,4 @@ function AgentDetailView({ client, agent }: { readonly client: LensApiClient; re
       </div>
     </div>
   )
-}
-
-function normalizeError(error: unknown): LensApiError {
-  if (error instanceof LensApiError) return error
-  return new LensApiError({ message: error instanceof Error ? error.message : 'The operation failed.' })
 }

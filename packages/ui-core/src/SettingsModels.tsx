@@ -1,8 +1,10 @@
 import { saveConfig } from './save-config.js'
-import { requireRoute, LensApiError, type LensApiClient } from '@lens/api-client'
+import { CONFIG_QUERY_KEY, CONFIG_OPTIONS_QUERY_KEY, useConfigDocument, useConfigOptions } from './config-queries.js'
+import { inputError, normalizeError } from './operation-errors.js'
+import type { LensApiClient } from '@lens/api-client'
 import type { CommunityModelCatalog, ConfigDocument, ConfigOptions } from '@lens/contracts-types'
 import { Badge, Button, Input, NativeSelect, TextInput } from '@mantine/core'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { Plus, RefreshCw, Save, Server, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
@@ -17,8 +19,6 @@ import { CommunityModelDiscovery, useCommunityModelCatalog } from './CommunityMo
 import { usePreferences } from './local-preferences.js'
 import { message, useMessages } from './messages.js'
 
-const CONFIG_QUERY_KEY = ['lens-settings', 'config']
-const CONFIG_OPTIONS_QUERY_KEY = ['lens-settings', 'config-options']
 const FORMATTING = { formattingOptions: { insertSpaces: true, tabSize: 2, eol: '\n' } } as const
 const ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,127}$/u
 
@@ -57,16 +57,8 @@ interface CatalogProvenance {
 }
 
 export function SettingsModels({ client }: { readonly client: LensApiClient }) {
-  const configQuery = useQuery({
-    queryKey: CONFIG_QUERY_KEY,
-    queryFn: async ({ signal }) => client.request<ConfigDocument>({ route: requireRoute('CFG-01'), signal }),
-    meta: { readRoute: '/api/v1/config' }
-  })
-  const configOptionsQuery = useQuery({
-    queryKey: CONFIG_OPTIONS_QUERY_KEY,
-    queryFn: async ({ signal }) => client.request<ConfigOptions>({ route: requireRoute('CORE-15'), signal }),
-    meta: { readRoute: '/api/v1/config/options' }
-  })
+  const configQuery = useConfigDocument(client)
+  const configOptionsQuery = useConfigOptions(client)
   const [selectedProviderId, setSelectedProviderId] = useState<string | null>(null)
   const [addingProvider, setAddingProvider] = useState(false)
   const document = configQuery.data?.data
@@ -491,5 +483,3 @@ function stringOrNull(value: unknown): string | null { return typeof value === '
 function stringValue(value: unknown): string { return typeof value === 'string' ? value : '' }
 function positiveNumber(value: string): number | null { const parsed = Number(value); return value.trim().length > 0 && Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null }
 function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value) }
-function inputError(message: string): LensApiError { return new LensApiError({ message, code: 'CLIENT_INPUT_INVALID' }) }
-function normalizeError(error: unknown): LensApiError { return error instanceof LensApiError ? error : new LensApiError({ message: error instanceof Error ? error.message : 'The operation failed.' }) }

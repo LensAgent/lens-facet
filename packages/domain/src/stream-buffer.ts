@@ -1,4 +1,5 @@
 import type { ChangedEntityRef, RuntimeEvent, StepOutputSnapshot, WebActivity } from '@lens/contracts-types'
+import { cancelFrame, scheduleFrame } from './frame.js'
 
 export interface StreamBufferSnapshot {
   readonly web: WebActivity
@@ -145,16 +146,6 @@ export class StreamBufferStore {
       for (const key of keys) this.#listeners.get(key)?.forEach((listener) => listener())
     })
   }
-}
-
-function scheduleFrame(callback: FrameRequestCallback): number {
-  if (typeof globalThis.requestAnimationFrame === 'function') return globalThis.requestAnimationFrame(callback)
-  return Number(globalThis.setTimeout(() => callback(performance.now()), 16))
-}
-
-function cancelFrame(frame: number): void {
-  if (typeof globalThis.cancelAnimationFrame === 'function') globalThis.cancelAnimationFrame(frame)
-  else globalThis.clearTimeout(frame)
 }
 
 export function settledStreamOutput(output: StepOutputSnapshot): boolean {

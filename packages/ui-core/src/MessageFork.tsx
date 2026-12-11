@@ -1,4 +1,4 @@
-import { LensApiError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
+import { requireRoute, LensApiError, type LensApiClient } from '@lens/api-client'
 import type { AgentDetail, AgentSummary, ContextItemDetail, ContextItemSummary } from '@lens/contracts-types'
 import { navigation } from '@lens/domain'
 import { ActionIcon, Button, Modal, TextInput, Tooltip } from '@mantine/core'
@@ -28,10 +28,10 @@ export function MessageFork({ client, agent, item }: {
       }
       if (!current()) throw new LensApiError({ code: 'FORK_SOURCE_CHANGED', message: 'The selected Session or Agent changed.' })
       const path = { agent_id: agent.agent_id }
-      const revision = (await client.request<AgentDetail>({ route: route('AG-01'), path })).data?.session?.context_revision
+      const revision = (await client.request<AgentDetail>({ route: requireRoute('AG-01'), path })).data?.session?.context_revision
       if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 0) throw new LensApiError({ code: 'CLIENT_RESPONSE_INVALID', message: 'The current Context revision is unavailable.' })
       if (!current()) throw new LensApiError({ code: 'FORK_SOURCE_CHANGED', message: 'The selected Session or Agent changed.' })
-      const boundary = (await client.request<ContextItemDetail>({ route: route('CORE-01'), path: { context_item_id: item.context_item_id } })).data
+      const boundary = (await client.request<ContextItemDetail>({ route: requireRoute('CORE-01'), path: { context_item_id: item.context_item_id } })).data
       if (!current() || boundary.agent_id !== agent.agent_id || boundary.source_id !== item.source_id
         || boundary.turn_group_id !== item.turn_group_id || boundary.turn_group_state !== 'COMPLETE'
         || boundary.turn_group_locked !== false || boundary.visible !== true) {
@@ -40,7 +40,7 @@ export function MessageFork({ client, agent, item }: {
       let response: unknown
       try {
         response = (await client.request<unknown>({
-          route: route('CTX-14'), path,
+          route: requireRoute('CTX-14'), path,
           body: { through_turn_group_id: item.turn_group_id, expected_context_revision: revision, name: forkName }
         })).data
       } catch (error) {
@@ -96,12 +96,6 @@ export function MessageFork({ client, agent, item }: {
       </form>
     </Modal>
   </>
-}
-
-function route(id: string) {
-  const value = ROUTE_BY_ID.get(id)
-  if (value === undefined) throw new Error(`Missing ${id} Route Catalog entry.`)
-  return value
 }
 
 function unknownOutcome(cause?: unknown): LensApiError {

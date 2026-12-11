@@ -1,4 +1,5 @@
-import type { LensApiClient } from '@lens/api-client'
+import { requireRoute, type LensApiClient } from '@lens/api-client'
+import { normalizeError } from './operation-errors.js'
 import type { AgentDetail, BatchReadResponse, ConfigOptions, Page, WireRecord } from '@lens/contracts-types'
 import { Button, Checkbox, Input, NativeSelect, Textarea } from '@mantine/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -13,9 +14,7 @@ import {
   SelectionList,
   compactId,
   fieldText,
-  normalizeError,
   parseIdList,
-  requireRoute,
   useOperationQuery
 } from './OperationsPrimitives.js'
 

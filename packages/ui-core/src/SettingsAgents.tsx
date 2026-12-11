@@ -1,8 +1,10 @@
 import { saveConfig } from './save-config.js'
-import { requireRoute, LensApiError, type LensApiClient } from '@lens/api-client'
+import { CONFIG_QUERY_KEY, CONFIG_OPTIONS_QUERY_KEY, useConfigDocument, useConfigOptions } from './config-queries.js'
+import { inputError, normalizeError } from './operation-errors.js'
+import type { LensApiClient } from '@lens/api-client'
 import type { ConfigDocument, ConfigOptions } from '@lens/contracts-types'
 import { Button, Input, NativeSelect } from '@mantine/core'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { Save } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -12,8 +14,6 @@ import { ConfigWarnings } from './config-diagnostics.js'
 import { PromptSettings } from './SettingsPrompts.js'
 import { SettingsIdleCompaction } from './SettingsIdleCompaction.js'
 
-const CONFIG_QUERY_KEY = ['lens-settings', 'config']
-const CONFIG_OPTIONS_QUERY_KEY = ['lens-settings', 'config-options']
 const FORMATTING = { formattingOptions: { insertSpaces: true, tabSize: 2, eol: '\n' } } as const
 interface ParsedRuntimeRole {
   readonly role: 'agent' | 'subagent' | 'compactor' | 'auto-review'
@@ -27,16 +27,8 @@ interface ParsedRuntimeRole {
 }
 
 export function SettingsAgents({ client }: { readonly client: LensApiClient }) {
-  const configQuery = useQuery({
-    queryKey: CONFIG_QUERY_KEY,
-    queryFn: async ({ signal }) => client.request<ConfigDocument>({ route: requireRoute('CFG-01'), signal }),
-    meta: { readRoute: '/api/v1/config' }
-  })
-  const optionsQuery = useQuery({
-    queryKey: CONFIG_OPTIONS_QUERY_KEY,
-    queryFn: async ({ signal }) => client.request<ConfigOptions>({ route: requireRoute('CORE-15'), signal }),
-    meta: { readRoute: '/api/v1/config/options' }
-  })
+  const configQuery = useConfigDocument(client)
+  const optionsQuery = useConfigOptions(client)
   const document = configQuery.data?.data
   const roles = document?.content_omitted || document?.content === null || document === undefined
     ? []
@@ -158,5 +150,3 @@ function parseRuntimeRoles(content: string): readonly ParsedRuntimeRole[] {
 function commaList(value: string): readonly string[] { return value.split(',').map((entry) => entry.trim()).filter((entry) => entry.length > 0) }
 function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value) }
 function stringValue(value: unknown): string { return typeof value === 'string' ? value : '' }
-function inputError(message: string): LensApiError { return new LensApiError({ message, code: 'CLIENT_INPUT_INVALID' }) }
-function normalizeError(error: unknown): LensApiError { return error instanceof LensApiError ? error : new LensApiError({ message: error instanceof Error ? error.message : 'The operation failed.' }) }

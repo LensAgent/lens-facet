@@ -1,13 +1,14 @@
 import type { LensApiClient } from '@lens/api-client'
+import { normalizeError } from './operation-errors.js'
 import type { AgentSummary, Page, TaskDetail, TaskSummary } from '@lens/contracts-types'
 import { Button, Input, NativeSelect } from '@mantine/core'
 import { Archive, ArchiveRestore, Pencil, Plus, Save, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { EmptyState } from './presentation.js'
 import {
+  Fact,
   compactId,
   fieldText,
-  normalizeError,
   QueryCard,
   SelectionList,
   useOperationMutation,
@@ -179,8 +180,4 @@ export function OperationsTasks({
       </div>
     </ResizableSplit>
   )
-}
-
-function Fact({ label, value }: { readonly label: string; readonly value: string }) {
-  return <div><dt>{label}</dt><dd>{value}</dd></div>
 }

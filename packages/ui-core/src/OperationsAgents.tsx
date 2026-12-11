@@ -1,4 +1,5 @@
 import type { ApiResponse, LensApiClient } from '@lens/api-client'
+import { normalizeError } from './operation-errors.js'
 import type {
   AgentDetail,
   AgentSummary,
@@ -16,9 +17,9 @@ import type { UseQueryResult } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { EmptyState } from './presentation.js'
 import {
+  Fact,
   compactId,
   fieldText,
-  normalizeError,
   QueryCard,
   SelectionList,
   useOperationMutation,
@@ -518,10 +519,6 @@ function PendingMessageLookup({ client }: { readonly client: LensApiClient }) {
       </QueryCard>
     </>
   )
-}
-
-function Fact({ label, value }: { readonly label: string; readonly value: string }) {
-  return <div><dt>{label}</dt><dd>{value}</dd></div>
 }
 
 function uniqueOptions(values: readonly (string | null)[]): readonly string[] {

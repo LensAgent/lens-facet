@@ -1,4 +1,4 @@
-import { ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
+import { requireRoute, type LensApiClient } from '@lens/api-client'
 import type { AgentSummary, Page } from '@lens/contracts-types'
 import { connectionStore, queryKeys } from '@lens/domain'
 import { useQuery } from '@tanstack/react-query'
@@ -11,8 +11,7 @@ export function useSessionAgents(client: LensApiClient, sessionId: string | null
     queryKey: queryKeys.route(client.scopeKey, 'SES-08', { session_id: sessionId ?? '' }, { limit: 200 }),
     queryFn: async ({ signal }) => {
       if (sessionId === null) throw new Error('No Session is selected.')
-      const route = ROUTE_BY_ID.get('SES-08')
-      if (route === undefined) throw new Error('Missing SES-08 Route Catalog entry.')
+      const route = requireRoute('SES-08')
       return client.request<Page<AgentSummary>>({
         route,
         path: { session_id: sessionId },

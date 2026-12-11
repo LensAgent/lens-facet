@@ -1,4 +1,5 @@
-import { LensApiError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
+import { requireRoute, LensApiError, type LensApiClient } from '@lens/api-client'
+import { normalizeError } from './operation-errors.js'
 import type { CallDetail, CallSummary, WorkspaceSummary } from '@lens/contracts-types'
 import { queryKeys } from '@lens/domain'
 import { Button, Checkbox, Modal } from '@mantine/core'
@@ -6,7 +7,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { diffLines } from 'diff'
 import { Eye, RotateCcw } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { compactId, normalizeError } from './OperationsPrimitives.js'
+import { compactId } from './OperationsPrimitives.js'
 import { ErrorDetail } from './RouteRunner.js'
 
 export interface HistoryPreview {
@@ -86,7 +87,7 @@ function RevertGroup({ client, workspaceId, name, callIds, setWorkspaceBusy }: {
   const filePreview = useMutation({ mutationFn: async (path: string) => readHistory(client, callIds, path) })
   const execute = useMutation({
     mutationFn: async () => {
-      const response = await client.request<unknown>({ route: route('CALL-02'), idempotencyKey: requestKey.current,
+      const response = await client.request<unknown>({ route: requireRoute('CALL-02'), idempotencyKey: requestKey.current,
         body: { capability_id: 'revert_call', workspace_id: workspaceId, arguments: { call_ids: callIds, force: false } } })
       if (!isRecord(response.data) || typeof response.data.call_id !== 'string' || response.data.call_id.length === 0) {
         throw new LensApiError({ code: 'CLIENT_RESPONSE_INVALID', message: 'The created Call was not identified.' })
@@ -100,7 +101,7 @@ function RevertGroup({ client, workspaceId, name, callIds, setWorkspaceBusy }: {
   const callId = created?.call_id ?? null
   const detail = useQuery({
     queryKey: queryKeys.route(client.scopeKey, 'CALL-03', { call_id: callId ?? '' }, {}),
-    queryFn: async ({ signal }) => client.request<CallDetail>({ route: route('CALL-03'), path: { call_id: callId ?? '' }, signal }),
+    queryFn: async ({ signal }) => client.request<CallDetail>({ route: requireRoute('CALL-03'), path: { call_id: callId ?? '' }, signal }),
     enabled: callId !== null,
     refetchInterval: query => query.state.status === 'error' || query.state.data?.data.summary.state === 'TERMINAL' ? false : 1500
   })
@@ -194,7 +195,7 @@ function FileHistoryDiff({ preview }: { readonly preview: FilePreview }) {
 }
 
 export async function readHistory(client: LensApiClient, callIds: readonly string[], previewPath?: string): Promise<HistoryPreview> {
-  const value = (await client.request<unknown>({ route: route('CALL-08'), body: { call_ids: callIds,
+  const value = (await client.request<unknown>({ route: requireRoute('CALL-08'), body: { call_ids: callIds,
     ...(previewPath === undefined ? {} : { preview_path: previewPath }) } })).data
   if (!isRecord(value) || typeof value.revertable !== 'boolean' || !Array.isArray(value.calls)
     || !Array.isArray(value.conflicts) || !Array.isArray(value.files)
@@ -223,10 +224,4 @@ export async function readHistory(client: LensApiClient, callIds: readonly strin
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function route(id: string) {
-  const value = ROUTE_BY_ID.get(id)
-  if (value === undefined) throw new Error(`Missing ${id} Route Catalog entry.`)
-  return value
 }

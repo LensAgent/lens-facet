@@ -1,8 +1,10 @@
 import { saveConfig } from './save-config.js'
+import { CONFIG_QUERY_KEY, useConfigDocument } from './config-queries.js'
+import { normalizeError } from './operation-errors.js'
 import { requireRoute, LensApiError, type LensApiClient } from '@lens/api-client'
 import type { ConfigDocument } from '@lens/contracts-types'
 import { Button, Input, NativeSelect, SegmentedControl, Textarea } from '@mantine/core'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -11,7 +13,6 @@ import { EmptyState, LoadingState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { ConfigWarnings } from './config-diagnostics.js'
 
-const CONFIG_QUERY_KEY = ['lens-settings', 'config']
 const SERVER_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/
 
 interface ParsedMcpHeader {
@@ -40,11 +41,7 @@ interface ParsedMcpServer {
 const formatting = { formattingOptions: { insertSpaces: true, tabSize: 2, eol: '\n' } }
 
 export function SettingsIntegrations({ client }: { readonly client: LensApiClient }) {
-  const configQuery = useQuery({
-    queryKey: CONFIG_QUERY_KEY,
-    queryFn: async ({ signal }) => client.request<ConfigDocument>({ route: requireRoute('CFG-01'), signal }),
-    meta: { readRoute: '/api/v1/config' }
-  })
+  const configQuery = useConfigDocument(client)
 
   if (configQuery.isPending) return <LoadingState>Loading configuration…</LoadingState>
   if (configQuery.error) return <ErrorDetail error={normalizeError(configQuery.error)} />
@@ -237,7 +234,6 @@ function otherSettingsNote(server: ParsedMcpServer): ReactNode {
   if (kept.length === 0) return null
   return <p className="settings-note">Also configured and preserved: {kept.join('; ')}.</p>
 }
-
 
 function AddMcpServerForm({
   client,
@@ -455,9 +451,4 @@ function ProtocolSelect({ value, onChange }: { readonly value: 'auto' | 'legacy'
   return <NativeSelect label="Protocol" value={value} onChange={event => onChange(event.currentTarget.value as 'auto' | 'legacy' | '2026-07-28')}
     data={[{ value: 'auto', label: 'Automatic (starts a probe process)' }, { value: 'legacy', label: 'Legacy initialization' },
       { value: '2026-07-28', label: '2026-07-28' }]} />
-}
-
-function normalizeError(error: unknown): LensApiError {
-  if (error instanceof LensApiError) return error
-  return new LensApiError({ message: error instanceof Error ? error.message : 'The operation failed.' })
 }

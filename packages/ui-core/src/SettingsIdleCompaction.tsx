@@ -1,4 +1,5 @@
-import { LensApiError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
+import { requireRoute, LensApiError, type LensApiClient } from '@lens/api-client'
+import { CONFIG_QUERY_KEY, CONFIG_OPTIONS_QUERY_KEY } from './config-queries.js'
 import type { ConfigDocument } from '@lens/contracts-types'
 import { Button, Switch, TextInput } from '@mantine/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -35,17 +36,16 @@ export function SettingsIdleCompaction({ client, document }: { readonly client: 
       const path = base.hasCompaction ? ['compaction', 'idle'] : ['compaction']
       const value = base.hasCompaction ? idle : { summaryMaxTokens: 8192, idle }
       const content = applyEdits(base.content, modify(base.content, path, value, { formattingOptions: { insertSpaces: true, tabSize: 2, eol: '\n' } }))
-      const route = ROUTE_BY_ID.get('CFG-03')
-      if (route === undefined) throw new Error('Missing CFG-03 Route Catalog entry.')
+      const route = requireRoute('CFG-03')
       return client.request<ConfigDocument>({ route, body: { content, expected_file_digest: base.digest } })
     },
     onSuccess: response => {
-      queryClient.setQueryData(['lens-settings', 'config'], response)
+      queryClient.setQueryData(CONFIG_QUERY_KEY, response)
       setEdit(null)
-      void queryClient.invalidateQueries({ queryKey: ['lens-settings', 'config-options'] })
+      void queryClient.invalidateQueries({ queryKey: CONFIG_OPTIONS_QUERY_KEY })
     },
     onError: error => {
-      if (error instanceof LensApiError && error.code === 'CONFIG_CONFLICT') void queryClient.invalidateQueries({ queryKey: ['lens-settings', 'config'] })
+      if (error instanceof LensApiError && error.code === 'CONFIG_CONFLICT') void queryClient.invalidateQueries({ queryKey: CONFIG_QUERY_KEY })
     }
   })
   return <section className="settings-agent-defaults" aria-label="Idle compaction">

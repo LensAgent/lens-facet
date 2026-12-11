@@ -1,5 +1,5 @@
-export { requireRoute } from '@lens/api-client'
-import { requireRoute, LensApiError, type ApiResponse, type LensApiClient } from '@lens/api-client'
+import { normalizeError } from './operation-errors.js'
+import { requireRoute, type ApiResponse, type LensApiClient } from '@lens/api-client'
 import { connectionStore, queryKeys } from '@lens/domain'
 import { ActionIcon, Tooltip, UnstyledButton } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
@@ -9,11 +9,6 @@ import { useStore } from 'zustand'
 import { EmptyState, LoadingState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
 import { message, useMessages } from './messages.js'
-
-export function normalizeError(error: unknown): LensApiError {
-  if (error instanceof LensApiError) return error
-  return new LensApiError({ message: error instanceof Error ? error.message : 'The operation failed.' })
-}
 
 export function useOperationQuery<T>(
   client: LensApiClient,
@@ -127,6 +122,15 @@ export function SelectionList<T>({
           </UnstyledButton>
         )
       })}
+    </div>
+  )
+}
+
+export function Fact({ label, title, value }: { readonly label: string; readonly title?: string | undefined; readonly value: string }) {
+  return (
+    <div title={title}>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
     </div>
   )
 }

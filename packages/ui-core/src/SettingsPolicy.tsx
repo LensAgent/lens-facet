@@ -1,5 +1,7 @@
 import { saveConfig } from './save-config.js'
-import { requireRoute, LensApiError, type LensApiClient } from '@lens/api-client'
+import { CONFIG_QUERY_KEY, CONFIG_OPTIONS_QUERY_KEY, useConfigDocument } from './config-queries.js'
+import { inputError, normalizeError } from './operation-errors.js'
+import { requireRoute, type LensApiClient } from '@lens/api-client'
 import type { CapabilityCatalogEntry, ConfigDocument } from '@lens/contracts-types'
 import { ActionIcon, Badge, Button, Code, Input, Table, Tooltip } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -12,8 +14,6 @@ import { ResizeHandle, ResizableSplit, useResizableSize } from './ResizableSplit
 import { ErrorDetail } from './RouteRunner.js'
 import { ConfigWarnings } from './config-diagnostics.js'
 
-const CONFIG_QUERY_KEY = ['lens-settings', 'config']
-const CONFIG_OPTIONS_QUERY_KEY = ['lens-settings', 'config-options']
 const FORMATTING = { formattingOptions: { insertSpaces: true, tabSize: 2, eol: '\n' } } as const
 const POLICY_VALUES = ['read_only', 'project_write', 'external', 'ask', 'auto_approve'] as const
 type PolicyValue = (typeof POLICY_VALUES)[number]
@@ -25,11 +25,7 @@ interface ParsedPolicyPreset {
 
 export function SettingsPolicy({ client }: { readonly client: LensApiClient }) {
   const queryClient = useQueryClient()
-  const configQuery = useQuery({
-    queryKey: CONFIG_QUERY_KEY,
-    queryFn: async ({ signal }) => client.request<ConfigDocument>({ route: requireRoute('CFG-01'), signal }),
-    meta: { readRoute: '/api/v1/config' }
-  })
+  const configQuery = useConfigDocument(client)
   const catalogQuery = useCapabilityCatalog(client)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [newPreset, setNewPreset] = useState('')
@@ -310,14 +306,6 @@ function formatSchema(value: unknown): string {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function inputError(message: string): LensApiError {
-  return new LensApiError({ message, code: 'CLIENT_INPUT_INVALID' })
-}
-
-function normalizeError(error: unknown): LensApiError {
-  return error instanceof LensApiError ? error : new LensApiError({ message: error instanceof Error ? error.message : 'The operation failed.' })
 }
 
 interface CapabilityDetail extends CapabilityCatalogEntry {

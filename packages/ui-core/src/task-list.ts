@@ -1,4 +1,4 @@
-import { ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
+import { requireRoute, type LensApiClient } from '@lens/api-client'
 import type { Page, TaskSummary } from '@lens/contracts-types'
 import { connectionStore, queryKeys } from '@lens/domain'
 import { useQuery } from '@tanstack/react-query'
@@ -16,8 +16,7 @@ export function useTaskList(client: LensApiClient) {
   return useQuery({
     queryKey: queryKeys.route(client.scopeKey, 'TASK-01', {}, queryParams),
     queryFn: async ({ signal }) => {
-      const route = ROUTE_BY_ID.get('TASK-01')
-      if (route === undefined) throw new Error('Missing TASK-01 Route Catalog entry.')
+      const route = requireRoute('TASK-01')
       return client.request<Page<TaskSummary>>({ route, query: queryParams, signal })
     },
     enabled: phase === 'synced',

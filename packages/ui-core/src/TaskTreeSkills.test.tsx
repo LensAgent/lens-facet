@@ -33,6 +33,44 @@ it('opens Skill settings from a Project with no Tasks', async () => {
   query.clear()
 })
 
+it('keeps workspaces on the Project and reads Sessions only for an expanded Task', async () => {
+  connectionStore.setState({ phase: 'synced' })
+  const select = vi.fn()
+  const chooseWorkspace = vi.fn()
+  const request = vi.fn(async (input: RequestInput) => {
+    switch (input.route.id) {
+      case 'PRJ-01': return { data: { items: [{ project_id: 'p', name: 'Project', archived_at: null }] } }
+      case 'PRJ-03': return { data: { active_task_count: 2, task_count: 2 } }
+      case 'PRJ-07': return { data: { items: ['One', 'Two'].map(title => ({ task_id: title, title, updated_at: '2026-01-01', archived_at: null })) } }
+      case 'WSP-01': return { data: { items: ['first', 'second'].map(name => ({ workspace_id: name, name, paths: [name] })) } }
+      case 'EXEC-01': return { data: { items: [] } }
+      case 'SES-01': return { data: { items: [{ session_id: 's', title: 'My Session', status: 'idle', active_run_count: 0 }] } }
+      default: throw new Error(`Unexpected route ${input.route.id}`)
+    }
+  })
+  const query = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const client = { request, scopeKey: 'tree' } as unknown as LensApiClient
+  render(<MantineProvider><QueryClientProvider client={query}><TaskTree client={client} archiveMode="active" search=""
+    selectedProjectId="p" selectedTaskId={null} selectedSessionId={null} selectedWorkspaceId="first"
+    onSelect={select} onSelectProject={() => {}} onSelectWorkspace={chooseWorkspace} /></QueryClientProvider></MantineProvider>)
+  const button = (name: string) => screen.getByRole('button', { name })
+  const requests = (id: string) => request.mock.calls.filter(([input]) => input.route.id === id).map(([input]) => input.path)
+  await screen.findByRole('button', { name: 'Expand Two' })
+  expect(requests('PRJ-07')).toEqual([{ project_id: 'p' }])
+  expect(requests('SES-01')).toEqual([])
+  fireEvent.click(button('Collapse Project'))
+  expect(screen.queryByRole('button', { name: 'Expand One' })).toBeNull()
+  fireEvent.mouseEnter(button('Project'))
+  fireEvent.click(await screen.findByText(/remote · second/u))
+  expect(chooseWorkspace).toHaveBeenCalledWith('p', 'second')
+  fireEvent.click(button('Expand Project'))
+  fireEvent.click(button('Expand One'))
+  fireEvent.click(await screen.findByRole('button', { name: /My Session/u }))
+  expect(requests('SES-01')).toEqual([{ task_id: 'One' }])
+  expect(select).toHaveBeenCalledWith('p', 'One', 's')
+  query.clear()
+})
+
 it.each([
   ['Project', 'PRJ-04', 'name'],
   ['Task', 'CORE-24', 'title']

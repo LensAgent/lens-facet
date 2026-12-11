@@ -1,4 +1,5 @@
-import { LensApiError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
+import { ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
+import { normalizeError } from './operation-errors.js'
 import type { ProviderModelCatalog } from '@lens/contracts-types'
 import { queryKeys } from '@lens/domain'
 import { Alert, Button, Group, ScrollArea, Stack, Text, TextInput } from '@mantine/core'
@@ -63,8 +64,4 @@ export function ProviderModelDiscovery({ client, providerId, configuredIds, onSe
       </>}
     </Stack>}
   </section>
-}
-
-function normalizeError(error: unknown): LensApiError {
-  return error instanceof LensApiError ? error : new LensApiError({ message: error instanceof Error ? error.message : 'The operation failed.' })
 }

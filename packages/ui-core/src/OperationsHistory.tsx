@@ -1,4 +1,5 @@
 import type { LensApiClient } from '@lens/api-client'
+import { normalizeError } from './operation-errors.js'
 import type { Page, RunStatus, WireRecord } from '@lens/contracts-types'
 import { Checkbox, Input, NativeSelect } from '@mantine/core'
 import { useState } from 'react'
@@ -10,7 +11,6 @@ import {
   SelectionList,
   compactId,
   fieldText,
-  normalizeError,
   useOperationQuery
 } from './OperationsPrimitives.js'
 

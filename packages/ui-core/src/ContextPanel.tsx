@@ -1,4 +1,5 @@
-import { requireRoute, LensApiError, type LensApiClient } from '@lens/api-client'
+import { requireRoute, type LensApiClient } from '@lens/api-client'
+import { normalizeError } from './operation-errors.js'
 import type { ContextItemDetail, ContextItemSummary, MessageDocument, Page } from '@lens/contracts-types'
 import { connectionStore, queryKeys } from '@lens/domain'
 import { Badge, Button, Code, Textarea, UnstyledButton } from '@mantine/core'
@@ -214,9 +215,4 @@ function ContextItemDetailView({
 
 function contextQuery(cursor: string | undefined): Readonly<Record<string, unknown>> {
   return { limit: 50, direction: 'forward', ...(cursor === undefined ? {} : { cursor }) }
-}
-
-function normalizeError(error: unknown): LensApiError {
-  if (error instanceof LensApiError) return error
-  return new LensApiError({ message: error instanceof Error ? error.message : 'The operation failed.' })
 }

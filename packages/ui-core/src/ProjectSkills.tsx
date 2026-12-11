@@ -1,11 +1,11 @@
-import { LensApiError, type LensApiClient } from '@lens/api-client'
+import { requireRoute, LensApiError, type LensApiClient } from '@lens/api-client'
+import { normalizeError } from './operation-errors.js'
 import type { ProjectSkillSettings, ProjectSkillSource } from '@lens/contracts-types'
 import { queryKeys } from '@lens/domain'
 import { Button, Checkbox } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Save } from 'lucide-react'
 import { useState } from 'react'
-import { normalizeError, requireRoute } from './OperationsPrimitives.js'
 import { ErrorDetail } from './RouteRunner.js'
 
 export function ProjectSkills({ client, projectId }: { readonly client: LensApiClient; readonly projectId: string }) {

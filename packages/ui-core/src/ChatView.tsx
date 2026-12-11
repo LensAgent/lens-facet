@@ -1,8 +1,9 @@
 import { h } from 'vue'
+import { normalizeError } from './operation-errors.js'
 import ConversationReply from './ConversationReply.vue'
 import { VueSurface } from './VueSurface.js'
 import { useMessages } from './messages.js'
-import { requireRoute, LensApiError, type LensApiClient } from '@lens/api-client'
+import { requireRoute, type LensApiError, type LensApiClient } from '@lens/api-client'
 import { AgentPlanPanel } from './AgentPlanPanel.js'
 import {
   ACTIVE_RUN_STATUSES,
@@ -766,9 +767,4 @@ function firstError(...errors: ReadonlyArray<unknown>): LensApiError | null {
     if (error !== null && error !== undefined) return normalizeError(error)
   }
   return null
-}
-
-function normalizeError(error: unknown): LensApiError {
-  if (error instanceof LensApiError) return error
-  return new LensApiError({ message: error instanceof Error ? error.message : 'The operation failed.' })
 }

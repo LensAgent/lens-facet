@@ -1,4 +1,5 @@
 import { ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
+import { normalizeError } from './operation-errors.js'
 import type {
   Page,
   RuntimeDiagnostics,
@@ -13,7 +14,7 @@ import { useStore } from 'zustand'
 import { connectionStore } from '@lens/domain'
 import { AlertTriangle, Cable, Recycle } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { QueryCard, compactId, normalizeError, useOperationQuery } from './OperationsPrimitives.js'
+import { Fact, QueryCard, compactId, useOperationQuery } from './OperationsPrimitives.js'
 import { Disclosure, EmptyState, StatusBadge } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
 
@@ -183,15 +184,6 @@ export function OperationsRuntime({ client }: { readonly client: LensApiClient }
       <QueryCard query={openApi} subtitle="Generated OpenAPI 3.1 document" title="OpenAPI document">
         {(value) => <pre className="operation-data">{JSON.stringify(value, null, 2)}</pre>}
       </QueryCard>
-    </div>
-  )
-}
-
-function Fact({ label, title, value }: { readonly label: string; readonly title?: string | undefined; readonly value: string }) {
-  return (
-    <div title={title}>
-      <dt>{label}</dt>
-      <dd>{value}</dd>
     </div>
   )
 }

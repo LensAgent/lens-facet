@@ -1,10 +1,9 @@
-import type { LensApiClient } from '@lens/api-client'
+import { requireRoute, type LensApiClient } from '@lens/api-client'
 import type { AgentPlan, AgentPlanItem } from '@lens/contracts-types'
 import { queryKeys } from '@lens/domain'
 import { useQuery } from '@tanstack/react-query'
 import { Check, Circle, CircleDashed, LoaderCircle } from 'lucide-react'
 import { Disclosure } from './presentation.js'
-import { requireRoute } from './OperationsPrimitives.js'
 
 /**
  * The Agent's todo checklist, rendered as a turn in the conversation.

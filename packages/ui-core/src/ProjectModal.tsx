@@ -1,4 +1,5 @@
 import { requireRoute, LensApiError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
+import { normalizeError } from './operation-errors.js'
 import type { ConfigOptions, ResultDocument, WorkspaceSummary } from '@lens/contracts-types'
 import { queryKeys } from '@lens/domain'
 import { ActionIcon, Alert, Badge, Button, Checkbox, Code, Group, Loader, Modal, NativeSelect, Stack, TextInput, Textarea, Tooltip, UnstyledButton } from '@mantine/core'
@@ -938,9 +939,4 @@ interface GrepMatch {
 
 function isMatchArray(value: unknown): value is { readonly matches: readonly GrepMatch[] } {
   return typeof value === 'object' && value !== null && Array.isArray((value as { matches?: unknown }).matches)
-}
-
-function normalizeError(error: unknown): LensApiError {
-  if (error instanceof LensApiError) return error
-  return new LensApiError({ message: error instanceof Error ? error.message : 'The operation failed.' })
 }

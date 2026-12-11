@@ -1,4 +1,5 @@
-import { LensApiError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
+import { requireRoute, type LensApiClient } from '@lens/api-client'
+import { normalizeError } from './operation-errors.js'
 import type { ConfigOptions, IdleCompactionStatus } from '@lens/contracts-types'
 import { connectionStore, queryKeys } from '@lens/domain'
 import { Switch } from '@mantine/core'
@@ -11,21 +12,21 @@ export function IdleCompactionControl({ client, agentId }: { readonly client: Le
   const queryClient = useQueryClient()
   const options = useQuery({
     queryKey: queryKeys.route(client.scopeKey, 'CORE-15', {}, {}),
-    queryFn: async ({ signal }) => client.request<ConfigOptions>({ route: route('CORE-15'), signal }),
+    queryFn: async ({ signal }) => client.request<ConfigOptions>({ route: requireRoute('CORE-15'), signal }),
     enabled: phase === 'synced'
   })
   const supported = options.data?.data.idle_compaction_supported === true
   const key = queryKeys.route(client.scopeKey, 'CTX-15', { agent_id: agentId }, {})
   const status = useQuery({
     queryKey: key,
-    queryFn: async ({ signal }) => parseStatus((await client.request<unknown>({ route: route('CTX-15'), path: { agent_id: agentId }, signal })).data, agentId),
+    queryFn: async ({ signal }) => parseStatus((await client.request<unknown>({ route: requireRoute('CTX-15'), path: { agent_id: agentId }, signal })).data, agentId),
     enabled: supported && phase === 'synced',
     refetchInterval: 15_000
   })
   const update = useMutation({
     mutationFn: async (enabled: boolean) => {
       if (status.data === undefined) throw new Error('Idle Compaction status is unavailable.')
-      return parseStatus((await client.request<unknown>({ route: route('CTX-16'), path: { agent_id: agentId },
+      return parseStatus((await client.request<unknown>({ route: requireRoute('CTX-16'), path: { agent_id: agentId },
         body: { enabled, expected_revision: status.data.revision } })).data, agentId)
     },
     onSuccess: value => queryClient.setQueryData(key, value),
@@ -69,14 +70,4 @@ function parseStatus(value: unknown, agentId: string): IdleCompactionStatus {
     throw new Error('Invalid idle Compaction status.')
   }
   return data as unknown as IdleCompactionStatus
-}
-
-function route(id: string) {
-  const selected = ROUTE_BY_ID.get(id)
-  if (selected === undefined) throw new Error(`Missing ${id} Route Catalog entry.`)
-  return selected
-}
-
-function normalizeError(error: unknown): LensApiError {
-  return error instanceof LensApiError ? error : new LensApiError({ message: error instanceof Error ? error.message : 'The operation failed.' })
 }

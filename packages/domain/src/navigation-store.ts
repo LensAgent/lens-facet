@@ -59,7 +59,6 @@ export interface NavigationState {
   readonly tab: SessionTab
   readonly search: string
   readonly projectModalOpen: boolean
-  readonly sidebarOpen: boolean
 }
 
 export interface NavigationActions {
@@ -73,14 +72,12 @@ export interface NavigationActions {
   selectWorkspace: (projectId: string, workspaceId: string) => boolean
   /** Opens a Task, optionally at a specific Session. */
   openTask: (projectId: string, taskId: string, sessionId?: string | null) => boolean
-  openSession: (sessionId: string) => void
   startNewTask: () => void
   go: (surface: Surface) => void
   selectAgent: (agentId: string | null) => void
   setTab: (tab: SessionTab) => void
   setSearch: (search: string) => void
   setProjectModalOpen: (open: boolean) => void
-  setSidebarOpen: (open: boolean) => void
   /** Applies external state, e.g. a URL on load or a history entry. Never re-emits. */
   hydrate: (state: Partial<NavigationState>) => void
 }
@@ -94,16 +91,12 @@ const initial: NavigationState = {
   agentId: null,
   tab: 'chat',
   search: '',
-  projectModalOpen: false,
-  sidebarOpen: false
+  projectModalOpen: false
 }
 
-export type NavigationStore = ReturnType<typeof createNavigationStore>
-
-export function createNavigationStore(seed: Partial<NavigationState> = {}) {
+export function createNavigationStore() {
   return createStore<NavigationState & NavigationActions>((set, get) => ({
     ...initial,
-    ...seed,
 
     selectProject: (projectId, options) => {
       const changed = get().projectId !== projectId
@@ -111,8 +104,7 @@ export function createNavigationStore(seed: Partial<NavigationState> = {}) {
       set({
         projectId,
         ...(changed ? { workspaceId: null, taskId: null, sessionId: null, agentId: null, tab: 'chat' as const } : {}),
-        ...(options?.resetSurface === true ? { surface: 'new' as const } : {}),
-        sidebarOpen: false
+        ...(options?.resetSurface === true ? { surface: 'new' as const } : {})
       })
       return changed
     },
@@ -138,29 +130,24 @@ export function createNavigationStore(seed: Partial<NavigationState> = {}) {
         sessionId,
         agentId: null,
         tab: 'chat',
-        sidebarOpen: false,
         ...(changed ? { workspaceId: null } : {})
       })
       return changed
     },
 
-    openSession: (sessionId) => set({ surface: 'task', sessionId, agentId: null, tab: 'chat', sidebarOpen: false }),
+    startNewTask: () => set({ surface: 'compose', taskId: null, sessionId: null, agentId: null }),
 
-    startNewTask: () => set({ surface: 'compose', taskId: null, sessionId: null, agentId: null, sidebarOpen: false }),
-
-    go: (surface) => set({ surface, sidebarOpen: false }),
+    go: (surface) => set({ surface }),
 
     selectAgent: (agentId) => set({ agentId }),
     setTab: (tab) => set({ tab }),
     setSearch: (search) => set({ search }),
     setProjectModalOpen: (projectModalOpen) => set({ projectModalOpen }),
-    setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
 
     hydrate: (state) => set(state)
   }))
 }
 
-/** Process-wide store. Tests and the GUI shell may build their own with a seed. */
 export const navigationStore = createNavigationStore()
 
 export function useNavigation<T>(selector: (state: NavigationState & NavigationActions) => T): T {
