@@ -110,13 +110,6 @@ export function usePreferences(): LocalPreferences {
   return useSyncExternalStore(subscribePreferences, getPreferences, () => DEFAULT_PREFERENCES)
 }
 
-/** Resolves `system` against the live media query; `light`/`dark` pass through unchanged. */
-export function resolveAppearance(appearance: Appearance): 'light' | 'dark' {
-  if (appearance !== 'system') return appearance
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return 'dark'
-  return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
-}
-
 /**
  * Decides whether a composer `keydown` should submit, given the user's Enter-key
  * preference. `send`: Enter submits, Shift+Enter inserts a newline (the default,

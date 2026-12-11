@@ -51,7 +51,7 @@ try {
   const model = Object.entries(source.providers).flatMap(([provider, value]) => Object.keys(value.models).map(name => `${provider}/${name}`))[0]
   const agent = store.createAgent(project.id, { taskId: task.id, sessionId: session.id,
     name: 'Fixture', model, modelReasoningEffort: 'none', policyPreset: 'Read', capabilities: {}, loadedCapabilities: [] })
-  store.enqueueMessage(project.id, agent.id, 'Fixture request')
+  for (let index = 0; index < 24; index++) store.enqueueMessage(project.id, agent.id, `Fixture request ${index}`)
   const claimed = store.claimRun(project.id, agent.id)
   for (const pending of claimed.pending) store.consumePending(project.id, pending.id)
   store.appendAssistantMessage(project.id, agent.id, claimed.step.id, 'Fixture response')

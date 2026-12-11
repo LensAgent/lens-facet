@@ -139,15 +139,6 @@ export function parseIdList(value: string): readonly string[] {
   return value.split(/[,\n]/u).map((item) => item.trim()).filter(Boolean)
 }
 
-export function parseJsonObject(value: string, label: string): Readonly<Record<string, unknown>> {
-  if (value.trim().length === 0) return {}
-  const parsed: unknown = JSON.parse(value)
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    throw new TypeError(`${label} must be a JSON object.`)
-  }
-  return parsed as Readonly<Record<string, unknown>>
-}
-
 export async function downloadArtifact(
   client: LensApiClient,
   artifactId: string

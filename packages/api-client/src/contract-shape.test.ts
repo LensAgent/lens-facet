@@ -253,31 +253,46 @@ describe('server response shapes', async () => {
     expect(typeof data.generated_at, 'BatchReadResponse.generated_at').toBe('string')
   })
 
-  it.runIf(up)('honours the documented page direction', async () => {
-    // `backward` must start at the newest item: the transcript reverses each page to display it,
-    // and pages towards history. Ignoring the parameter rendered the newest turn first and would
-    // have paged away from the conversation. `forward` keeps ordinal order for the audit view.
+  it.runIf(up)('honours the documented page direction', async context => {
     const projects = await (await fetch(`${BASE}/api/v1/projects?limit=1`, { headers })).json() as { data: { items: { project_id: string }[] } }
-    const projectId = projects.data.items[0]?.project_id
-    if (projectId === undefined) return
-    const scope = `project_id=${projectId}`
-    const tasks = await (await fetch(`${BASE}/api/v1/tasks?limit=20&${scope}`, { headers })).json() as { data: { items: { task_id: string }[] } }
-    for (const task of tasks.data.items) {
-      const sessions = await (await fetch(`${BASE}/api/v1/tasks/${task.task_id}/sessions?${scope}`, { headers })).json() as { data: { items: { root_agent_id: string | null }[] } }
-      for (const session of sessions.data.items) {
-        if (session.root_agent_id === null) continue
-        const ordinals = async (direction: string): Promise<readonly number[]> => {
-          const body = await (await fetch(`${BASE}/api/v1/agents/${session.root_agent_id}/context?${scope}&limit=20&direction=${direction}`, { headers })).json() as { data: { items: { ordinal: number }[] } }
-          return body.data.items.map((item) => item.ordinal)
+    for (const { project_id } of projects.data.items) {
+      const scope = `project_id=${encodeURIComponent(project_id)}`
+      const tasks = await (await fetch(`${BASE}/api/v1/tasks?limit=20&${scope}`, { headers })).json() as { data: { items: { task_id: string }[] } }
+      for (const { task_id } of tasks.data.items) {
+        const sessions = await (await fetch(`${BASE}/api/v1/tasks/${task_id}/sessions?${scope}`, { headers })).json() as { data: { items: { root_agent_id: string | null }[] } }
+        for (const { root_agent_id } of sessions.data.items) {
+          if (!root_agent_id) continue
+          const page = async (direction: string, cursor?: string) => {
+            const params = new URLSearchParams({ project_id, limit: '2', direction })
+            if (cursor) params.set('cursor', cursor)
+            const response = await fetch(`${BASE}/api/v1/agents/${root_agent_id}/context?${params}`, { headers })
+            expect(response.status).toBe(200)
+            const body = await response.json() as { data: { items: { ordinal: number, content: string }[], next_cursor: string | null } }
+            return { contents: body.data.items.map(item => item.content), ordinals: body.data.items.map(item => item.ordinal), next: body.data.next_cursor }
+          }
+          const first = await page('forward')
+          if (!first.next) continue
+          const last = await page('backward')
+          expect(last.next).toBeTypeOf('string')
+          const nextForward = await page('forward', first.next)
+          const nextBackward = await page('backward', last.next!)
+          const ascending = [...first.ordinals, ...nextForward.ordinals]
+          const descending = [...last.ordinals, ...nextBackward.ordinals]
+          expect(ascending).toEqual([...new Set(ascending)].sort((a, b) => a - b))
+          expect(descending).toEqual([...new Set(descending)].sort((a, b) => b - a))
+          expect(descending[0]).toBeGreaterThan(first.ordinals[1]!)
+          if (process.env.LENS_CONTRACT_FIXTURE === '1') {
+            expect(first.contents).toEqual(['Fixture request 0', 'Fixture request 1'])
+            expect(nextForward.contents).toEqual(['Fixture request 2', 'Fixture request 3'])
+            expect(last.contents).toEqual(['Fixture response', 'Fixture request 23'])
+            expect(nextBackward.contents).toEqual(['Fixture request 22', 'Fixture request 21'])
+          }
+          return
         }
-        const forward = await ordinals('forward')
-        if (forward.length < 2) continue
-        const backward = await ordinals('backward')
-        expect(forward, 'forward is ascending').toEqual([...forward].sort((a, b) => a - b))
-        expect(backward, 'backward is descending').toEqual([...forward].reverse())
-        return
       }
     }
+    if (process.env.LENS_CONTRACT_FIXTURE === '1') throw new Error('The contract fixture must exercise a second context page.')
+    context.skip('No sampled Session has enough context to exercise a second page.')
   })
 
   it.runIf(up)('names every wire field in snake_case', async () => {
