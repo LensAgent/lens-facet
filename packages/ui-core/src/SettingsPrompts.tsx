@@ -1,9 +1,8 @@
-import { requireRoute, LensApiError, type LensApiClient } from '@lens/api-client'
-import { CONFIG_QUERY_KEY, CONFIG_OPTIONS_QUERY_KEY } from './config-queries.js'
+import { LensApiError, type LensApiClient } from '@lens/api-client'
+import { saveConfig, useConfigDraftSave } from './save-config.js'
 import type { ConfigDocument } from '@lens/contracts-types'
 import { Button, Textarea } from '@mantine/core'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { applyEdits, modify, parse } from 'jsonc-parser'
+import { parse } from 'jsonc-parser'
 import { RotateCcw, Save } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { ErrorDetail } from './RouteRunner.js'
@@ -11,7 +10,7 @@ import { ErrorDetail } from './RouteRunner.js'
 type PromptLayer = 'system' | 'initial' | 'compaction'
 interface PromptSnapshot {
   readonly content: string
-  readonly fileDigest: string
+  readonly file_digest: string
   readonly text: string
   readonly version: number
 }
@@ -31,37 +30,23 @@ function PromptEditor({ client, document, layer, label }: {
   readonly layer: PromptLayer
   readonly label: string
 }) {
-  const queryClient = useQueryClient()
   const current = useMemo(() => snapshot(document, layer), [document, layer])
   const [edit, setEdit] = useState<{ readonly base: PromptSnapshot; readonly draft: string } | null>(null)
   const base = edit?.base ?? current
   const draft = edit?.draft ?? current.text
   const dirty = draft !== base.text
-  const stale = edit !== null && document.file_digest !== base.fileDigest
+  const stale = edit !== null && document.file_digest !== base.file_digest
   const setDraft = (value: string): void => setEdit(previous => {
     const origin = previous?.base ?? current
     return value === origin.text ? null : { base: origin, draft: value }
   })
-  const save = useMutation({
-    mutationFn: async () => {
-      if (stale) throw new LensApiError({ code: 'CONFIG_CONFLICT', message: 'The configuration changed. Reload this instruction before saving.' })
-      if (draft.length > 0 && draft.trim().length === 0) throw new LensApiError({ code: 'CLIENT_INPUT_INVALID', message: 'Instructions cannot contain only whitespace.' })
-      if (!Number.isSafeInteger(base.version + 1)) throw new LensApiError({ code: 'CLIENT_INPUT_INVALID', message: 'The instruction version is too large.' })
-      const value = { version: base.version + 1, content: draft }
-      const content = applyEdits(base.content, modify(base.content, ['userPrompts', layer], value,
-        { formattingOptions: { insertSpaces: true, tabSize: 2, eol: '\n' } }))
-      const route = requireRoute('CFG-03')
-      return client.request<ConfigDocument>({ route, body: { content, expected_file_digest: base.fileDigest } })
-    },
-    onSuccess: response => {
-      queryClient.setQueryData(CONFIG_QUERY_KEY, response)
-      setEdit(null)
-      void queryClient.invalidateQueries({ queryKey: CONFIG_OPTIONS_QUERY_KEY })
-    },
-    onError: error => {
-      if (error instanceof LensApiError && error.code === 'CONFIG_CONFLICT') void queryClient.invalidateQueries({ queryKey: CONFIG_QUERY_KEY })
-    }
-  })
+  const save = useConfigDraftSave(() => {
+    if (stale) throw new LensApiError({ code: 'CONFIG_CONFLICT', message: 'The configuration changed. Reload this instruction before saving.' })
+    if (draft.length > 0 && draft.trim().length === 0) throw new LensApiError({ code: 'CLIENT_INPUT_INVALID', message: 'Instructions cannot contain only whitespace.' })
+    if (!Number.isSafeInteger(base.version + 1)) throw new LensApiError({ code: 'CLIENT_INPUT_INVALID', message: 'The instruction version is too large.' })
+    const value = { version: base.version + 1, content: draft }
+    return saveConfig(client, base, [['userPrompts', layer], value])
+  }, () => setEdit(null))
   return <article className="settings-provider settings-role-editor">
     <header><strong>{label}</strong><span>{base.version === 0 ? 'Default' : `${base.text.length === 0 ? 'Default · ' : ''}Version ${base.version}`}</span></header>
     <Textarea aria-label={label} value={draft} maxLength={32768} minRows={4} onChange={event => setDraft(event.currentTarget.value)} />
@@ -82,7 +67,7 @@ function snapshot(document: ConfigDocument, layer: PromptLayer): PromptSnapshot 
   const value: unknown = parse(content)
   const prompts = record(record(value)?.userPrompts)
   const prompt = record(prompts?.[layer])
-  return { content, fileDigest: document.file_digest, text: typeof prompt?.content === 'string' ? prompt.content : '',
+  return { content, file_digest: document.file_digest, text: typeof prompt?.content === 'string' ? prompt.content : '',
     version: typeof prompt?.version === 'number' && Number.isSafeInteger(prompt.version) && prompt.version > 0 ? prompt.version : 0 }
 }
 

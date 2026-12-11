@@ -1,11 +1,11 @@
-import { saveConfig } from './save-config.js'
+import { saveConfig, type ConfigEdit } from './save-config.js'
 import { CONFIG_QUERY_KEY, CONFIG_OPTIONS_QUERY_KEY, useConfigDocument, useConfigOptions } from './config-queries.js'
 import { inputError, normalizeError } from './operation-errors.js'
 import type { LensApiClient } from '@lens/api-client'
 import type { CommunityModelCatalog, ConfigDocument, ConfigOptions } from '@lens/contracts-types'
 import { Badge, Button, Input, NativeSelect, TextInput } from '@mantine/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { Plus, RefreshCw, Save, Server, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { EmptyState, LoadingState } from './presentation.js'
@@ -19,7 +19,6 @@ import { CommunityModelDiscovery, useCommunityModelCatalog } from './CommunityMo
 import { usePreferences } from './local-preferences.js'
 import { message, useMessages } from './messages.js'
 
-const FORMATTING = { formattingOptions: { insertSpaces: true, tabSize: 2, eol: '\n' } } as const
 const ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,127}$/u
 
 interface ParsedModel {
@@ -172,7 +171,7 @@ function ProviderEditor({
   }, [provider])
 
   const apply = useMutation({
-    mutationFn: async (): Promise<ConfigDocument> => {
+    mutationFn: async () => {
       const id = providerId.trim()
       if (!ID_PATTERN.test(id)) throw inputError('Provider ID must use lowercase letters, digits, dot, underscore, or hyphen.')
       const credential = providerCredential({
@@ -257,7 +256,7 @@ function ProviderEditor({
       </div>
       <div className="action-row"><Button type="button" leftSection={<Save size={15} />} disabled={apply.isPending} onClick={() => apply.mutate()}>{apply.isPending ? 'Saving…' : isNew ? 'Add provider' : 'Save provider'}</Button></div>
       {apply.error !== null && <ErrorDetail error={normalizeError(apply.error)} />}
-      {apply.isSuccess && <p className="settings-note">Saved. {apply.data.pending_restart.length > 0
+      {apply.isSuccess && <p className="settings-note">Saved. {apply.data.data.pending_restart.length > 0
         ? 'A restart is required for this change.'
         // Providers are applied without a restart and the key is read per request, so a renewed key is in
         // use from the next model call. Worth saying: the reason to edit this field is usually that the old
@@ -340,7 +339,7 @@ function ModelEditor({ client, document, provider, model, options, community, on
     : positiveNumber(contextWindowTokens) === null ? 'Context length must be a positive safe integer.' : null
 
   const apply = useMutation({
-    mutationFn: async (): Promise<ConfigDocument> => {
+    mutationFn: async () => {
       const id = modelId.trim()
       if (id.length === 0 || /\s/u.test(id)) throw inputError('Model name must be non-empty and must not contain whitespace.')
       const context = positiveNumber(contextWindowTokens)
@@ -364,7 +363,7 @@ function ModelEditor({ client, document, provider, model, options, community, on
     }
   })
   const remove = useMutation({
-    mutationFn: async (): Promise<ConfigDocument> => removeConfigValue(client, document, ['providers', provider.providerId, 'models', model?.modelId ?? '']),
+    mutationFn: () => saveConfig(client, document, [['providers', provider.providerId, 'models', model?.modelId ?? ''], undefined]),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: CONFIG_QUERY_KEY })
       void queryClient.invalidateQueries({ queryKey: CONFIG_OPTIONS_QUERY_KEY })
@@ -402,7 +401,7 @@ function ModelEditor({ client, document, provider, model, options, community, on
       <div className="action-row"><Button type="button" leftSection={<Save size={15} />} disabled={apply.isPending} onClick={() => { setContextTouched(true); apply.mutate() }}>{apply.isPending ? 'Saving…' : 'Save model'}</Button>{!isNew && <Button type="button" color="red" variant="subtle" leftSection={<Trash2 size={14} />} disabled={remove.isPending} onClick={() => remove.mutate()}>Remove</Button>}</div>
       {apply.error !== null && <ErrorDetail error={normalizeError(apply.error)} />}
       {remove.error !== null && <ErrorDetail error={normalizeError(remove.error)} />}
-      {apply.isSuccess && <p className="settings-note">Saved. {apply.data.pending_restart.length > 0 ? 'A restart is required for pending changes; runtime facts still show the active configuration.' : 'The model catalog is available to Runtime Roles and new Agent requests.'}</p>}
+      {apply.isSuccess && <p className="settings-note">Saved. {apply.data.data.pending_restart.length > 0 ? 'A restart is required for pending changes; runtime facts still show the active configuration.' : 'The model catalog is available to Runtime Roles and new Agent requests.'}</p>}
     </article>
   )
 }
@@ -443,29 +442,20 @@ function parseProviders(content: string): readonly ParsedProvider[] {
   })
 }
 
-async function writeConfigValue(client: LensApiClient, document: ConfigDocument, path: (string | number)[], value: unknown, removeKey?: string, previous?: Record<string, unknown>): Promise<ConfigDocument> {
-  const content = document.content
-  if (content === null) throw new Error('Config content is unavailable.')
-  let nextContent = content
-  if (removeKey !== undefined && removeKey !== path[path.length - 1]) {
-    nextContent = applyEdits(nextContent, modify(nextContent, [...path.slice(0, -1), removeKey], undefined, FORMATTING))
-  }
+async function writeConfigValue(client: LensApiClient, document: ConfigDocument, path: (string | number)[], value: unknown, removeKey?: string, previous?: Record<string, unknown>) {
+  const edits: ConfigEdit[] = []
+  const renamed = removeKey !== undefined && removeKey !== path[path.length - 1]
+  if (renamed) edits.push([[...path.slice(0, -1), removeKey], undefined])
   // Update only changed fields so comments and unknown settings survive edits to an existing entry.
   const writeChanged = (fieldPath: (string | number)[], before: unknown, after: unknown): void => {
     if (isRecord(before) && isRecord(after)) {
       for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) writeChanged([...fieldPath, key], before[key], after[key])
     } else if (JSON.stringify(before) !== JSON.stringify(after)) {
-      nextContent = applyEdits(nextContent, modify(nextContent, fieldPath, after, FORMATTING))
+      edits.push([fieldPath, after])
     }
   }
-  writeChanged(path, removeKey !== undefined && removeKey !== path[path.length - 1] ? undefined : previous, value)
-  return saveConfig(client, document, nextContent)
-}
-
-async function removeConfigValue(client: LensApiClient, document: ConfigDocument, path: (string | number)[]): Promise<ConfigDocument> {
-  const content = document.content
-  if (content === null) throw new Error('Config content is unavailable.')
-  return saveConfig(client, document, applyEdits(content, modify(content, path, undefined, FORMATTING)))
+  writeChanged(path, renamed ? undefined : previous, value)
+  return saveConfig(client, document, ...edits)
 }
 
 function setOptionalBoolean(target: Record<string, unknown>, key: string, choice: BooleanChoice): void { if (choice === 'default') delete target[key]; else target[key] = choice === 'true' }

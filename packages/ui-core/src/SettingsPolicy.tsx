@@ -2,10 +2,10 @@ import { saveConfig } from './save-config.js'
 import { CONFIG_QUERY_KEY, CONFIG_OPTIONS_QUERY_KEY, useConfigDocument } from './config-queries.js'
 import { inputError, normalizeError } from './operation-errors.js'
 import { requireRoute, type LensApiClient } from '@lens/api-client'
-import type { CapabilityCatalogEntry, ConfigDocument } from '@lens/contracts-types'
+import type { CapabilityCatalogEntry } from '@lens/contracts-types'
 import { ActionIcon, Badge, Button, Code, Input, Table, Tooltip } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { Plus, Trash2, X } from 'lucide-react'
 import { useEffect, useState, type CSSProperties } from 'react'
 import { useCapabilityCatalog } from './capability-catalog.js'
@@ -14,7 +14,6 @@ import { ResizeHandle, ResizableSplit, useResizableSize } from './ResizableSplit
 import { ErrorDetail } from './RouteRunner.js'
 import { ConfigWarnings } from './config-diagnostics.js'
 
-const FORMATTING = { formattingOptions: { insertSpaces: true, tabSize: 2, eol: '\n' } } as const
 const POLICY_VALUES = ['read_only', 'project_write', 'external', 'ask', 'auto_approve'] as const
 type PolicyValue = (typeof POLICY_VALUES)[number]
 
@@ -51,19 +50,20 @@ export function SettingsPolicy({ client }: { readonly client: LensApiClient }) {
   }, [activeId, selectedId])
 
   const updatePolicy = useMutation({
-    mutationFn: async (input: { readonly capabilityId: string; readonly value: PolicyValue | null }): Promise<ConfigDocument> => {
+    mutationFn: async (input: { readonly capabilityId: string; readonly value: PolicyValue | null }) => {
       if (document === undefined) throw new Error('Configuration is unavailable.')
-      return writePolicyValue(client, document, activePreset?.id ?? '', input.capabilityId, input.value)
+      if (!activePreset?.id) throw new Error('A policy preset is not selected.')
+      return saveConfig(client, document, [['policyPresets', activePreset.id, 'capabilities', input.capabilityId], input.value ?? undefined])
     },
     onSuccess: () => invalidateConfig(queryClient)
   })
   const addPreset = useMutation({
-    mutationFn: async (id: string): Promise<ConfigDocument> => {
+    mutationFn: async (id: string) => {
       if (document === undefined) throw new Error('Configuration is unavailable.')
       const trimmedId = id.trim()
       if (trimmedId.length === 0) throw inputError('A policy preset name is required.')
       if (presets.some((preset) => preset.id === trimmedId)) throw inputError(`Policy preset "${trimmedId}" already exists.`)
-      return writeConfigValue(client, document, ['policyPresets', trimmedId], { capabilities: {} })
+      return saveConfig(client, document, [['policyPresets', trimmedId], { capabilities: {} }])
     },
     onSuccess: (_data, id) => {
       setNewPreset('')
@@ -72,9 +72,9 @@ export function SettingsPolicy({ client }: { readonly client: LensApiClient }) {
     }
   })
   const removePreset = useMutation({
-    mutationFn: async (id: string): Promise<ConfigDocument> => {
+    mutationFn: async (id: string) => {
       if (document === undefined) throw new Error('Configuration is unavailable.')
-      return removeConfigValue(client, document, ['policyPresets', id])
+      return saveConfig(client, document, [['policyPresets', id], undefined])
     },
     onSuccess: () => void invalidateConfig(queryClient)
   })
@@ -268,22 +268,6 @@ function parsePolicyPresets(content: string): readonly ParsedPolicyPreset[] {
     const capabilities = Object.fromEntries(Object.entries(value.capabilities).filter((entry): entry is [string, PolicyValue] => isPolicyValue(entry[1])))
     return [{ id, capabilities }]
   })
-}
-
-async function writePolicyValue(client: LensApiClient, document: ConfigDocument, presetId: string, capabilityId: string, value: PolicyValue | null): Promise<ConfigDocument> {
-  if (presetId.length === 0) throw new Error('A policy preset is not selected.')
-  return writeConfigValue(client, document, ['policyPresets', presetId, 'capabilities', capabilityId], value)
-}
-
-async function writeConfigValue(client: LensApiClient, document: ConfigDocument, path: readonly (string | number)[], value: unknown): Promise<ConfigDocument> {
-  if (document.content === null) throw new Error('Config content is unavailable.')
-  const nextContent = applyEdits(document.content, modify(document.content, [...path], value === null ? undefined : value, FORMATTING))
-  return saveConfig(client, document, nextContent)
-}
-
-async function removeConfigValue(client: LensApiClient, document: ConfigDocument, path: readonly (string | number)[]): Promise<ConfigDocument> {
-  if (document.content === null) throw new Error('Config content is unavailable.')
-  return saveConfig(client, document, applyEdits(document.content, modify(document.content, [...path], undefined, FORMATTING)))
 }
 
 async function invalidateConfig(queryClient: ReturnType<typeof useQueryClient>): Promise<void> {

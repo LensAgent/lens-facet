@@ -1,11 +1,11 @@
 import { saveConfig } from './save-config.js'
 import { CONFIG_QUERY_KEY, useConfigDocument } from './config-queries.js'
 import { normalizeError } from './operation-errors.js'
-import { requireRoute, LensApiError, type LensApiClient } from '@lens/api-client'
+import { requireRoute, LensApiError, type ApiResponse, type LensApiClient } from '@lens/api-client'
 import type { ConfigDocument } from '@lens/contracts-types'
 import { Button, Input, NativeSelect, SegmentedControl, Textarea } from '@mantine/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { deriveServerId, tokenHeaders } from './mcp-server-form.js'
@@ -37,8 +37,6 @@ interface ParsedMcpServer {
   readonly outputLimitBytes: string
   readonly headers: readonly ParsedMcpHeader[]
 }
-
-const formatting = { formattingOptions: { insertSpaces: true, tabSize: 2, eol: '\n' } }
 
 export function SettingsIntegrations({ client }: { readonly client: LensApiClient }) {
   const configQuery = useConfigDocument(client)
@@ -95,13 +93,13 @@ function StdioMcpServerCard({ client, document, server }: {
   const [protocol, setProtocol] = useState(server.protocol)
   useEffect(() => { setCommand(server.command); setArgs(server.args); setProtocol(server.protocol) }, [server.command, server.args, server.protocol])
   const apply = useMutation({
-    mutationFn: () => writeConfigValue(client, document, ['mcpServers', server.id], {
+    mutationFn: () => saveConfig(client, document, [['mcpServers', server.id], {
       ...server.raw, transport: 'stdio', protocol, command: command.trim(), args: args === server.args ? server.raw.args ?? [] : argumentLines(args)
-    }),
+    }]),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: CONFIG_QUERY_KEY })
   })
   const remove = useMutation({
-    mutationFn: () => removeEntry(client, document, ['mcpServers', server.id]),
+    mutationFn: () => saveConfig(client, document, [['mcpServers', server.id], undefined]),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: CONFIG_QUERY_KEY })
   })
   return <div className="settings-provider">
@@ -140,7 +138,7 @@ function McpServerCard({
   const holdsToken = server.secretHeaderName !== null
 
   const apply = useMutation({
-    mutationFn: async (): Promise<ConfigDocument> => writeMcpServer(client, document, server.id, {
+    mutationFn: () => writeMcpServer(client, document, server.id, {
       base: server.raw,
       endpoint: endpoint.trim(),
       // Unshown here, and carried through untouched by the merge above.
@@ -157,7 +155,7 @@ function McpServerCard({
   })
 
   const remove = useMutation({
-    mutationFn: async (): Promise<ConfigDocument> => removeEntry(client, document, ['mcpServers', server.id]),
+    mutationFn: () => saveConfig(client, document, [['mcpServers', server.id], undefined]),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: CONFIG_QUERY_KEY })
   })
 
@@ -256,11 +254,11 @@ function AddMcpServerForm({
   const effectiveId = id.trim().length > 0 ? id.trim() : transport === 'http' ? deriveServerId(endpoint, existingIds) : ''
 
   const create = useMutation({
-    mutationFn: async (): Promise<ConfigDocument> => {
+    mutationFn: async () => {
       validateServerId(effectiveId, existingIds)
-      if (transport === 'stdio') return writeConfigValue(client, document, ['mcpServers', effectiveId], {
+      if (transport === 'stdio') return saveConfig(client, document, [['mcpServers', effectiveId], {
         transport: 'stdio', protocol, command: command.trim(), args: argumentLines(args)
-      })
+      }])
       return writeMcpServer(client, document, effectiveId, {
         endpoint: endpoint.trim(),
         timeoutMs: '',
@@ -349,7 +347,7 @@ async function writeMcpServer(
     /** The configured record to merge into, so unshown settings survive. */
     readonly base?: Readonly<Record<string, unknown>>
   }
-): Promise<ConfigDocument> {
+) {
   if (fields.endpoint.length === 0) throw new LensApiError({ message: 'An endpoint is required.', code: 'CLIENT_INPUT_INVALID' })
   // Starting from the configured record keeps settings this form does not show. Rebuilding from the
   // visible fields alone would delete a timeout or an extra header the moment an endpoint was edited.
@@ -371,26 +369,7 @@ async function writeMcpServer(
   // A freshly typed token replaces whatever held that header before.
   Object.assign(headers, tokenHeaders(fields.token ?? '', fields.tokenHeaderName ?? 'Authorization'))
   if (Object.keys(headers).length > 0) value.headers = headers
-  return writeConfigValue(client, document, ['mcpServers', id], value)
-}
-
-async function writeConfigValue(
-  client: LensApiClient,
-  document: ConfigDocument,
-  path: (string | number)[],
-  value: unknown
-): Promise<ConfigDocument> {
-  const content = document.content
-  if (content === null) throw new Error('Config content is unavailable.')
-  const nextContent = applyEdits(content, modify(content, path, value, formatting))
-  return saveConfig(client, document, nextContent)
-}
-
-async function removeEntry(client: LensApiClient, document: ConfigDocument, path: (string | number)[]): Promise<ConfigDocument> {
-  const content = document.content
-  if (content === null) throw new Error('Config content is unavailable.')
-  const nextContent = applyEdits(content, modify(content, path, undefined, formatting))
-  return saveConfig(client, document, nextContent)
+  return saveConfig(client, document, [['mcpServers', id], value])
 }
 
 function validateServerId(id: string, existingIds: readonly string[]): void {
@@ -405,13 +384,13 @@ function validateServerId(id: string, existingIds: readonly string[]): void {
   }
 }
 
-function applySuccessNote(mutation: { readonly isSuccess: boolean; readonly data: ConfigDocument | undefined }): ReactNode {
+function applySuccessNote(mutation: { readonly isSuccess: boolean; readonly data: ApiResponse<ConfigDocument> | undefined }): ReactNode {
   if (!mutation.isSuccess || mutation.data === undefined) return null
   return (
     <p className="settings-note">
       Saved.
-      {mutation.data.pending_restart.length > 0
-        ? ` Some changes require a restart to take effect: ${mutation.data.pending_restart.join(', ')}.`
+      {mutation.data.data.pending_restart.length > 0
+        ? ` Some changes require a restart to take effect: ${mutation.data.data.pending_restart.join(', ')}.`
         : ' Applied without a restart.'}
     </p>
   )

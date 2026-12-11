@@ -5,7 +5,7 @@ import type { LensApiClient } from '@lens/api-client'
 import type { ConfigDocument, ConfigOptions } from '@lens/contracts-types'
 import { Button, Input, NativeSelect } from '@mantine/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { Save } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { EmptyState, LoadingState } from './presentation.js'
@@ -14,7 +14,6 @@ import { ConfigWarnings } from './config-diagnostics.js'
 import { PromptSettings } from './SettingsPrompts.js'
 import { SettingsIdleCompaction } from './SettingsIdleCompaction.js'
 
-const FORMATTING = { formattingOptions: { insertSpaces: true, tabSize: 2, eol: '\n' } } as const
 interface ParsedRuntimeRole {
   readonly role: 'agent' | 'subagent' | 'compactor' | 'auto-review'
   readonly model: string
@@ -86,22 +85,21 @@ function RuntimeRoleEditor({ client, document, role, options }: { readonly clien
   const lockedCapabilities = lockedPolicy
   const lockedContext = role.role === 'agent' || role.role === 'subagent' || role.role === 'compactor'
   const apply = useMutation({
-    mutationFn: async (): Promise<ConfigDocument> => {
+    mutationFn: async () => {
       const retry = Number.parseInt(retryMaxAttempts, 10)
       if (!Number.isSafeInteger(retry) || retry < 1) throw inputError('Retry max attempts must be a positive integer.')
       const nextPolicy = lockedPolicy ? null : policyPreset.trim().length === 0 ? null : policyPreset.trim()
       if ((role.role === 'agent' || role.role === 'subagent') && nextPolicy === null) throw inputError('Agent and Subagent roles require a Policy preset.')
       const nextContext = lockedContext ? 'default' : contextStrategy.trim().length === 0 ? null : contextStrategy.trim()
-      const content = document.content
-      if (content === null) throw new Error('Config content is unavailable.')
-      let nextContent = content
-      nextContent = applyEdits(nextContent, modify(nextContent, ['roles', role.role, 'model'], model.trim(), FORMATTING))
-      nextContent = applyEdits(nextContent, modify(nextContent, ['roles', role.role, 'modelReasoningEffort'], effort.trim(), FORMATTING))
-      nextContent = applyEdits(nextContent, modify(nextContent, ['roles', role.role, 'policyPreset'], nextPolicy, FORMATTING))
-      nextContent = applyEdits(nextContent, modify(nextContent, ['roles', role.role, 'capabilities'], lockedCapabilities ? [] : commaList(capabilities), FORMATTING))
-      nextContent = applyEdits(nextContent, modify(nextContent, ['roles', role.role, 'contextStrategy'], nextContext, FORMATTING))
-      nextContent = applyEdits(nextContent, modify(nextContent, ['roles', role.role, 'providerRouting'], { retryMaxAttempts: retry, fallback: commaList(fallback) }, FORMATTING))
-      return saveConfig(client, document, nextContent)
+      const path = ['roles', role.role]
+      return saveConfig(client, document,
+        [[...path, 'model'], model.trim()],
+        [[...path, 'modelReasoningEffort'], effort.trim()],
+        [[...path, 'policyPreset'], nextPolicy],
+        [[...path, 'capabilities'], lockedCapabilities ? [] : commaList(capabilities)],
+        [[...path, 'contextStrategy'], nextContext],
+        [[...path, 'providerRouting'], { retryMaxAttempts: retry, fallback: commaList(fallback) }]
+      )
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: CONFIG_QUERY_KEY })

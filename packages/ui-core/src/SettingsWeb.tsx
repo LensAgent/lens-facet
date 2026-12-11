@@ -2,13 +2,12 @@ import { LensApiError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
 import type { ConfigDocument, ConfigOptions, WebSearchOptions } from '@lens/contracts-types'
 import { Button, Checkbox, NativeSelect } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { applyEdits, modify, parse } from 'jsonc-parser'
+import { parse } from 'jsonc-parser'
 import { useEffect, useState } from 'react'
 import { ErrorDetail } from './RouteRunner.js'
 import { LoadingState } from './presentation.js'
-
-const configKey = ['lens-settings', 'config']
-const optionsKey = ['lens-settings', 'config-options']
+import { CONFIG_QUERY_KEY, CONFIG_OPTIONS_QUERY_KEY } from './config-queries.js'
+import { saveConfig } from './save-config.js'
 
 export function WebSearchFacts({ value }: { readonly value: WebSearchOptions | undefined }) {
   if (value === undefined) return <p>Web capability information has not been provided by Core.</p>
@@ -21,8 +20,8 @@ export function WebSearchFacts({ value }: { readonly value: WebSearchOptions | u
 
 export function SettingsWeb({ client }: { readonly client: LensApiClient }) {
   const queries = useQueryClient()
-  const config = useQuery({ queryKey: configKey, queryFn: async ({ signal }) => client.request<ConfigDocument>({ route: route('CFG-01'), signal }) })
-  const options = useQuery({ queryKey: optionsKey, queryFn: async ({ signal }) => client.request<ConfigOptions>({ route: route('CORE-15'), signal }) })
+  const config = useQuery({ queryKey: CONFIG_QUERY_KEY, queryFn: async ({ signal }) => client.request<ConfigDocument>({ route: route('CFG-01'), signal }) })
+  const options = useQuery({ queryKey: CONFIG_OPTIONS_QUERY_KEY, queryFn: async ({ signal }) => client.request<ConfigOptions>({ route: route('CORE-15'), signal }) })
   const document = config.data?.data
   const [mode, setMode] = useState<WebSearchOptions['mode']>('standalone')
   const [fetchEnabled, setFetchEnabled] = useState(true)
@@ -35,15 +34,14 @@ export function SettingsWeb({ client }: { readonly client: LensApiClient }) {
   const save = useMutation({
     mutationFn: async () => {
       if (document?.content == null) throw new Error('Configuration is unavailable.')
-      let content = document.content
-      const formattingOptions = { insertSpaces: true, tabSize: 2, eol: '\n' }
-      content = applyEdits(content, modify(content, ['web', 'search', 'mode'], mode, { formattingOptions }))
-      content = applyEdits(content, modify(content, ['web', 'fetch', 'enabled'], fetchEnabled, { formattingOptions }))
-      return client.request<ConfigDocument>({ route: route('CFG-03'), body: { content, expected_file_digest: document.file_digest } })
+      return saveConfig(client, document,
+        [['web', 'search', 'mode'], mode],
+        [['web', 'fetch', 'enabled'], fetchEnabled]
+      )
     },
     onSuccess: async () => {
-      await queries.invalidateQueries({ queryKey: configKey })
-      await queries.invalidateQueries({ queryKey: optionsKey })
+      await queries.invalidateQueries({ queryKey: CONFIG_QUERY_KEY })
+      await queries.invalidateQueries({ queryKey: CONFIG_OPTIONS_QUERY_KEY })
       await queries.invalidateQueries({ predicate: query => query.meta?.readRoute === '/api/v1/capabilities' })
     }
   })
