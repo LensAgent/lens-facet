@@ -4,6 +4,7 @@ import { queryKeys } from '@lens/domain'
 import { useQuery } from '@tanstack/react-query'
 import { Check, Circle, CircleDashed, LoaderCircle } from 'lucide-react'
 import { Disclosure } from './presentation.js'
+import { message, useMessages } from './messages.js'
 
 /**
  * The Agent's todo checklist, rendered as a turn in the conversation.
@@ -48,14 +49,13 @@ export function AgentPlanPanel({ agentId, client, enabled, running }: {
     // Names the Route the SSE controller invalidates on, so a list written mid-run appears without a poll.
     meta: { readRoute: `/api/v1/agents/${agentId}/plan` }
   })
+  const t = useMessages()
   const items = query.data?.data.items ?? []
   if (items.length === 0) return null
 
   const done = items.filter((item) => item.status === 'completed').length
   const active = items.find((item) => item.status === 'in_progress') ?? null
-  // An item left in progress after everything stopped is the Agent's bookkeeping, not work still happening.
-  // Saying so is the difference between a reader waiting on it and a reader knowing it is over.
-  const abandoned = active !== null && !running
+  const progress = message(t.todoProgress, { done: String(done), total: String(items.length) })
   return (
       // Carries the assistant message classes so it sits on the same side, at the same width, with the same
       // surface as the Agent's prose. Labelled "Todo" rather than "Assistant": the alignment already says who
@@ -69,7 +69,7 @@ export function AgentPlanPanel({ agentId, client, enabled, running }: {
           defaultOpen={active !== null}
           // The heading already says "Todo", so the summary leads with the count. The in-flight step is named
           // because it is the one thing worth reading while collapsed.
-        label={`${done}/${items.length} done${active === null ? '' : ` · ${active.step}`}${abandoned ? ' · not updated before the run ended' : ''}`}
+        label={[progress, active?.step, active && !running ? t.todoStopped : null].filter(Boolean).join(' · ')}
       >
         <ol className="agent-plan__items">
           {items.map((item, index) => (
@@ -94,11 +94,12 @@ export function AgentPlanPanel({ agentId, client, enabled, running }: {
  * which is exactly how a healthy twenty-step Run came to look stuck.
  */
 function PlanIcon({ running, status }: { readonly running: boolean; readonly status: AgentPlanItem['status'] }) {
+  const t = useMessages()
   if (status === 'completed') return <Check aria-label="completed" size={14} />
   if (status === 'in_progress') {
     return running
       ? <LoaderCircle aria-label="in progress" className="agent-plan__spinner" size={14} />
-      : <CircleDashed aria-label="in progress, not updated" size={14} />
+      : <CircleDashed aria-label={t.todoStopped} size={14} />
   }
   return <Circle aria-label="pending" size={14} />
 }
