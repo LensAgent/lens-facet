@@ -113,6 +113,7 @@ export function SessionComposer({
     ?? policyPresets[0]?.name
     ?? null
   const policyPreset = selectedPolicyPreset ?? defaultPolicyPreset
+  const terminalAccess = policyPresets.find(option => option.name === policyPreset)?.terminal_access
 
   const providerModels = useMemo(() => {
     const models = configOptions?.models ?? []
@@ -267,6 +268,7 @@ export function SessionComposer({
         configure: () => { if (activeModel) configureModel(activeModel.model_reference) },
         models: models.map(option => option.model_reference), model: selectedModel,
         efforts, effort: effortLabel, policies: policyPresets.map(option => option.name), policy: policyPreset,
+        terminalStatus: terminalAccess ? t[`terminal_${terminalAccess}`] : '',
         instructions: initialPrompt, canSuppress: configOptions?.initial_prompt_defaults_supported === true,
         suppress: suppressInitial, preview: suppressInitial ? t.noInitialInstructions : initialPrompt.trim()
           || (configOptions?.initial_prompt_default_version == null ? t.noInitialInstructions

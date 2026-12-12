@@ -1,6 +1,10 @@
 import { usePreferences } from './local-preferences.js'
 
 const english = {
+  terminal_unassigned: 'No terminal tool assigned', terminal_policy_denied: 'Terminal blocked by this policy',
+  terminal_permission_denied: 'Terminal blocked by client permissions', terminal_ask: 'Terminal requires approval',
+  terminal_auto_approve: 'Terminal subject to automatic review', terminal_full_access: 'Terminal permitted by this policy',
+  policyBlocked: 'The selected policy blocked this tool.', policySettings: 'Policy settings',
   unsharedSkills: 'Skipped workspaces on {executors}. Skill discovery requires a verified shared filesystem.',
   unavailableSkills: 'Skill discovery is unavailable. Any previous results are shown below.', emptySkills: 'No Skills found.',
   mcpRestart: 'MCP changes are pending a Core restart. Discovery still uses the previous configuration.',
@@ -94,6 +98,10 @@ type MessageKey = keyof typeof english
 type Messages = Readonly<Record<MessageKey, string>>
 
 const chinese: Messages = {
+  terminal_unassigned: '未分配终端工具', terminal_policy_denied: '当前策略禁止执行终端命令',
+  terminal_permission_denied: '当前客户端无权执行终端命令', terminal_ask: '执行终端命令需先审批',
+  terminal_auto_approve: '终端命令需自动审核', terminal_full_access: '当前策略允许执行终端命令',
+  policyBlocked: '当前策略禁止调用此工具。', policySettings: '策略设置',
   unsharedSkills: '已跳过 {executors} 上未验证共享文件系统的工作区，无法扫描其中的 Skill。',
   unavailableSkills: 'Skill 发现暂不可用。下方保留上次扫描结果。', emptySkills: '没有发现 Skill。',
   mcpRestart: 'MCP 配置等待 Core 重启，当前工具发现仍使用原配置。',

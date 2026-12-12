@@ -656,6 +656,7 @@ export interface ConfigOptionModelProfile extends WireRecord {
 
 /** Verified against the current `lens-core` `CORE-15` response. */
 export interface PolicyPresetOption extends WireRecord {
+  readonly terminal_access?: 'unassigned' | 'policy_denied' | 'permission_denied' | 'ask' | 'auto_approve' | 'full_access'
   readonly name: string
   readonly values: Readonly<Record<string, string>>
   readonly value_descriptions: Readonly<Record<string, string>>

@@ -2,6 +2,8 @@ import { pairingGuidance } from '@lens/api-client'
 import type { RunSummary } from '@lens/contracts-types'
 import { navigation } from '@lens/domain'
 import { Button } from '@mantine/core'
+import { Settings2 } from 'lucide-react'
+import { useMessages } from './messages.js'
 
 export function canRetryRun(run: RunSummary | null): boolean {
   return run?.status === 'FAILED' && (run.retryable ?? run.error_code === 'COMPACTION_FAILED')
@@ -9,7 +11,12 @@ export function canRetryRun(run: RunSummary | null): boolean {
 
 /** Recovery guidance for errors whose next action is known from the current contracts. */
 export function RecoveryGuidance({ code }: { readonly code: string | null | undefined }) {
+  const t = useMessages()
   if (code === null || code === undefined) return null
+  if (code === 'POLICY_DENIED') return <div className="recovery-guidance">
+    <span>{t.policyBlocked}</span>
+    <Button size="compact-xs" variant="subtle" leftSection={<Settings2 size={14} />} onClick={() => navigation().go('settings-policy')}>{t.policySettings}</Button>
+  </div>
   if (code === 'REVISION_CONFLICT' || code === 'CONFIG_CONFLICT' || code === 'FORK_SOURCE_CHANGED') {
     return <p>Refresh the source object, review the new revision, and confirm before resubmitting.</p>
   }

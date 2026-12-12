@@ -10,7 +10,7 @@ const p = defineProps<{
   missingCredential: string; configure: () => void
   slash: SlashCommandState; enterBehavior: EnterBehavior
   models: string[]; model: string | null; efforts: readonly string[]; effort: string | null
-  policies: string[]; policy: string | null
+  policies: string[]; policy: string | null; terminalStatus: string
   instructions: string; canSuppress: boolean; suppress: boolean; preview: string
   setText: (s: string) => void; setInstructions: (s: string) => void; setSuppress: (b: boolean) => void
   setModel: (s: string | null) => void; setEffort: (s: string) => void; setPolicy: (s: string) => void
@@ -60,6 +60,7 @@ function insertCommand() {
             <option v-if="!policies.length" value="">{{ t.noPolicyPreset }}</option>
             <option v-for="name in policies" :key="name">{{ name }}</option>
           </select>
+          <small v-if="terminalStatus" role="status">{{ terminalStatus }}</small>
         </label>
         <label>{{ t.model }}<select :value="model ?? ''" :aria-label="t.model" @change="setModel(($event.target as HTMLSelectElement).value || null)">
           <option value="">{{ t.projectDefaultModel }}</option>
