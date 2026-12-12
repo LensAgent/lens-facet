@@ -2817,6 +2817,34 @@ body.is-resizing-panel-vertical * {
     grid-template-columns: 1fr;
   }
 
+  .calls-view__list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .call-timeline-item {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .call-timeline-item__header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .call-timeline-item__title {
+    width: 100%;
+  }
+
+  .call-timeline-item__title > :not(strong) {
+    flex: none;
+  }
+
+  .call-timeline-item__title strong {
+    flex: 1;
+    overflow: visible;
+    white-space: normal;
+  }
+
   .composer--chat {
     padding: var(--space-xs);
   }}
