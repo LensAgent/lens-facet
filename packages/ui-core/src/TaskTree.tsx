@@ -210,6 +210,7 @@ function ProjectTreeNode({
   const tasksLoading = tasksPending
   const queryClient = useQueryClient()
   const [cardOpen, setCardOpen] = useState(false)
+  const [actionsOpen, setActionsOpen] = useState(false)
   const [skillsOpen, setSkillsOpen] = useState(false)
   const [showAllTasks, setShowAllTasks] = useState(false)
   // Totals come from `PRJ-03`, which is only fetched while the card is open.
@@ -305,6 +306,7 @@ function ProjectTreeNode({
   return (
     <li className={selected ? 'task-tree__project is-active' : 'task-tree__project'}>
       <HoverCard
+        disabled={actionsOpen || skillsOpen || confirmingArchive || addWorkspaceOpen}
         closeDelay={120}
         offset={10}
         onClose={() => setCardOpen(false)}
@@ -357,7 +359,7 @@ function ProjectTreeNode({
         )}
         {!renaming && (
           <div className="task-tree__project-actions">
-            <Menu position="bottom-start" withinPortal>
+            <Menu position="bottom-start" withinPortal onChange={setActionsOpen}>
               <Menu.Target>
                 <ActionIcon aria-label={`More actions for ${project.name}`} size="sm" variant="subtle">
                   <MoreHorizontal size={14} />

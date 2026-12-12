@@ -26,7 +26,11 @@ it('opens Skill settings from a Project with no Tasks', async () => {
   render(<MantineProvider><QueryClientProvider client={query}><TaskTree client={client} archiveMode="active" search=""
     selectedProjectId="empty" selectedTaskId={null} selectedSessionId={null} selectedWorkspaceId={null}
     onSelect={() => {}} onSelectProject={() => {}} onSelectWorkspace={() => {}} /></QueryClientProvider></MantineProvider>)
-  fireEvent.click(await screen.findByRole('button', { name: 'More actions for Empty project' }))
+  const actions = await screen.findByRole('button', { name: 'More actions for Empty project' })
+  fireEvent.mouseOver(actions)
+  await waitFor(() => expect(document.querySelector('.project-card')).not.toBeNull())
+  fireEvent.click(actions)
+  await waitFor(() => expect(document.querySelector('.project-card')).toBeNull())
   fireEvent.click(await screen.findByText('Project settings'))
   expect(await screen.findByRole('checkbox', { name: 'Example Skill' })).not.toBeNull()
   expect(request.mock.calls.find(([input]) => input.route.id === 'PRJ-12')?.[0].path).toEqual({ project_id: 'empty' })
