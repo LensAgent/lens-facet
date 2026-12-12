@@ -530,6 +530,7 @@ function SessionOverview({
           {sessionTab === 'chat' && activeAgentId !== null && (
             <ChatView
               key={activeAgentId}
+              sessionWaiting={detail.session.status === 'waiting'}
               configureModel={configureModel}
               client={client}
               agentId={activeAgentId}

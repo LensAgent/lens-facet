@@ -72,8 +72,8 @@ function fixture(assistantMessages: readonly number[] = [], unavailableMessages 
     return { data, correlationId: null, status: 200, durationMs: 0, headers: {} }
   })
   const client = { scopeKey: 'fixture', request } as unknown as LensApiClient
-  const draw = (agentId: string) => <MantineProvider><QueryClientProvider client={query}>
-    <ChatView client={client} agentId={agentId} agents={[]} configureModel={() => undefined} onSwitchAgent={() => undefined} onSwitchSession={() => undefined} />
+  const draw = (agentId: string, sessionWaiting = false) => <MantineProvider><QueryClientProvider client={query}>
+    <ChatView client={client} agentId={agentId} agents={[]} sessionWaiting={sessionWaiting} configureModel={() => undefined} onSwitchAgent={() => undefined} onSwitchSession={() => undefined} />
   </QueryClientProvider></MantineProvider>
   return { query, request, contextKey, draw }
 }
@@ -130,6 +130,8 @@ describe('ChatView window navigation', () => {
     f.query.setQueryData(calls, { data: { items: [waiting] } })
     const view = render(f.draw('second'))
     const status = () => view.container.querySelector('.run-status-bar__identity strong')?.textContent
+    await waitFor(() => expect(status()).toBe('RUNNING'))
+    view.rerender(f.draw('second', true))
     await waitFor(() => expect(status()).toBe('WAITING'))
     expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy()
     await act(async () => { f.query.setQueryData(calls, { data: { items: [{ ...waiting, step_id: 'old' }] } }) })

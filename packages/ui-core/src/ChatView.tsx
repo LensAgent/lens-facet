@@ -111,12 +111,14 @@ export function useCallAction(client: LensApiClient) {
 export function ChatView({
   client,
   configureModel,
+  sessionWaiting,
   agentId,
   agents,
   onSwitchAgent,
   onSwitchSession
 }: {
   readonly client: LensApiClient
+  readonly sessionWaiting: boolean
   readonly agentId: string
   readonly agents: readonly AgentSummary[]
   readonly configureModel: (model: string) => void
@@ -429,8 +431,8 @@ export function ChatView({
       </VisuallyHidden>
       <RunStatusBar
         contextRevision={contextRevision}
-        waitingForInput={activeRun !== null && waitingCalls.some(call =>
-          call.wait_reason === 'user_input' && (call.run_id === activeRun.run_id || (activeStepId !== null && call.step_id === activeStepId)))}
+        waitingForInput={sessionWaiting && activeRun !== null && activeStepId !== null
+          && waitingCalls.some(call => call.wait_reason === 'user_input' && call.step_id === activeStepId)}
         isPending={runAction.isPending || (trackedRun?.status === 'FAILED' && (missing || changeModel.isPending))}
         onCancel={() => {
           if (activeRun === null) return
