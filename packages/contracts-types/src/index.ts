@@ -377,9 +377,16 @@ export interface SessionDetail extends WireRecord {
   readonly state_revision: string
 }
 
-export interface SessionTimelineEntry extends MessageDocument {
+export interface SessionTimelineEntry extends WireRecord {
+  readonly id: Id
+  readonly entity_type: 'message' | 'run'
+  readonly state: string
+  readonly content: string | null
+  readonly created_at: Rfc3339Utc
+  readonly agent_id: Id
   readonly agent_name: string
   readonly parent_agent_id: Id | null
+  readonly pending_status: 'queued' | 'cancelled' | null
 }
 
 export interface PendingMessageSummary extends WireRecord {

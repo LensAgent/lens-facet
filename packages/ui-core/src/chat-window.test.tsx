@@ -6,6 +6,7 @@ import type { LensApiClient, RequestInput } from '@lens/api-client'
 import { connectionStore, queryKeys } from '@lens/domain'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ChatView } from './ChatView.js'
+import { SessionTabContent } from './SessionSidePanel.js'
 import { captureMessageAnchor, messageWindow, restoreMessageAnchor } from './chat-window.js'
 
 vi.mock('./AgentPlanPanel.js', () => ({ AgentPlanPanel: () => null }))
@@ -78,6 +79,25 @@ function fixture(assistantMessages: readonly number[] = [], unavailableMessages 
 }
 
 describe('ChatView window navigation', () => {
+  it('shows withdrawn and queued messages in history without rendering run rows as messages', async () => {
+    const f = fixture()
+    const base = { entity_type: 'message', state: 'user', agent_name: 'Reviewer', parent_agent_id: null, created_at: '2026-01-01T00:00:00Z' }
+    const client = { scopeKey: 'fixture', request: async ({ route }: RequestInput) => ({ data: route.id === 'CORE-30'
+      ? { items: [{ ...base, id: 'red', content: 'RED', pending_status: 'cancelled' },
+        { ...base, id: 'gold', content: 'GOLD', pending_status: 'queued' },
+        { ...base, id: 'run', entity_type: 'run', state: 'RUNNING', content: null }], next_cursor: null }
+      : { agents: [], agent_sessions: [], steps: [], calls: [], runs: [] } }) } as unknown as LensApiClient
+    const view = render(<MantineProvider><QueryClientProvider client={f.query}>
+      <SessionTabContent client={client} sessionId="session" activeAgentId="second" tab="trace" />
+    </QueryClientProvider></MantineProvider>)
+    fireEvent.click(screen.getByText('Messages'))
+    expect((await screen.findByText('RED')).closest('article')?.textContent).toContain('Withdrawn')
+    expect(screen.getByText('GOLD').closest('article')?.textContent).toContain('Queued')
+    expect(view.container.querySelectorAll('.session-timeline-entry')).toHaveLength(2)
+    view.unmount()
+    f.query.clear()
+  })
+
   it('excludes runtime snapshots from chat counts and message batches without changing Context', async () => {
     const f = fixture([3])
     const items = [item(3), { ...item(2), metadata: { purpose: 'runtime_context' } }, item(1)]

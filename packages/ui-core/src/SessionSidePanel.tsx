@@ -1,7 +1,7 @@
 import { message, useMessages } from './messages.js'
 import { normalizeError } from './operation-errors.js'
 import { requireRoute, type LensApiClient } from '@lens/api-client'
-import type { Page, SessionSnapshot, SessionTimelineEntry } from '@lens/contracts-types'
+import type { MessageDocument, Page, SessionSnapshot, SessionTimelineEntry } from '@lens/contracts-types'
 import { connectionStore, queryKeys } from '@lens/domain'
 import { Badge, Button, Code, Input, NativeSelect } from '@mantine/core'
 import { useInfiniteQuery } from '@tanstack/react-query'
@@ -111,9 +111,10 @@ function useSessionSnapshot(client: LensApiClient, sessionId: string) {
 }
 
 function SessionTimelineInspector({ client, sessionId }: { readonly client: LensApiClient; readonly sessionId: string }) {
+  const t = useMessages()
   const phase = useStore(connectionStore, (state) => state.phase)
   const [agentId, setAgentId] = useState('')
-  const [role, setRole] = useState<'all' | SessionTimelineEntry['role']>('all')
+  const [role, setRole] = useState<'all' | MessageDocument['role']>('all')
   const [search, setSearch] = useState('')
   const filters = useMemo(() => ({
     limit: 100,
@@ -134,7 +135,7 @@ function SessionTimelineInspector({ client, sessionId }: { readonly client: Lens
     enabled: phase === 'synced' && sessionId.length > 0,
     meta: { readRoute: `/api/v1/sessions/${sessionId}/timeline` }
   })
-  const entries = query.data?.pages.flatMap((page) => page.data.items) ?? []
+  const entries = query.data?.pages.flatMap((page) => page.data.items).filter(entry => entry.entity_type === 'message') ?? []
 
   return (
     <section className="session-timeline-view">
@@ -160,16 +161,17 @@ function SessionTimelineInspector({ client, sessionId }: { readonly client: Lens
       {!query.isPending && query.error === null && entries.length === 0 && <EmptyState className="session-view-empty">No Messages match these filters.</EmptyState>}
       <div className="session-timeline-list">
         {entries.map((entry) => (
-          <article className="session-timeline-entry" key={entry.message_id}>
+          <article className="session-timeline-entry" key={entry.id}>
             <div className="session-timeline-entry__meta">
-              <Badge color={entry.role === 'user' ? 'blue' : entry.role === 'assistant' ? 'green' : 'gray'} variant="light">{entry.role}</Badge>
+              <Badge color={entry.state === 'user' ? 'blue' : entry.state === 'assistant' ? 'green' : 'gray'} variant="light">{entry.state}</Badge>
+              {entry.pending_status === 'cancelled' && <Badge color="orange" variant="light">{t.messageWithdrawn}</Badge>}
+              {entry.pending_status === 'queued' && <Badge color="blue" variant="light">{t.messageQueued}</Badge>}
               <strong>{entry.agent_name}</strong>
-              {entry.parent_agent_id !== null && <span>subagent</span>}
-              <Code title={entry.message_id}>{compactId(entry.message_id)}</Code>
+              {entry.parent_agent_id != null && <span>subagent</span>}
+              <Code title={entry.id}>{compactId(entry.id)}</Code>
               <time>{new Date(entry.created_at).toLocaleString()}</time>
             </div>
-            <p className="session-timeline-entry__body">{entry.body_text}</p>
-            {entry.structured !== null && <Disclosure label="Structured content"><pre className="operation-data">{JSON.stringify(entry.structured, null, 2)}</pre></Disclosure>}
+            <p className="session-timeline-entry__body">{entry.content}</p>
           </article>
         ))}
       </div>
