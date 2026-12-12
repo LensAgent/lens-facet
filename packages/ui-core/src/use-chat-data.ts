@@ -16,7 +16,7 @@ import {
 import { queryKeys } from '@lens/domain'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
-import { batchMessageIds, CHAT_CONTEXT_PAGE_SIZE, orderContextPagesAscending } from './chat-history.js'
+import { batchMessageIds, CHAT_CONTEXT_PAGE_SIZE, isChatMessage, orderContextPagesAscending } from './chat-history.js'
 
 const WAITING_CALL_QUERY = { state: 'WAITING', limit: 50 } as const
 
@@ -97,7 +97,7 @@ export function useChatData(client: LensApiClient, agentId: string, identity: st
   })
   const messageItems = useMemo(
     () => orderContextPagesAscending((contextQuery.data?.pages ?? []).map(page => page.data))
-      .filter(item => item.kind === 'message' && item.visible),
+      .filter(isChatMessage),
     [contextQuery.data]
   )
   const messageIdBatches = useMemo(() => batchMessageIds(messageItems.map(item => item.source_id)), [messageItems])

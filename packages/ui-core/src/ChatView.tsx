@@ -21,7 +21,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Ban, Check, CircleAlert, RotateCcw, Wrench, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type UIEvent } from 'react'
 import { useStore } from 'zustand'
-import { orderContextPagesAscending } from './chat-history.js'
+import { isChatMessage, isRuntimeSnapshot, orderContextPagesAscending } from './chat-history.js'
 import { isNearBottom } from './chat-scroll.js'
 import { captureMessageAnchor, CHAT_WINDOW_SHIFT, CHAT_WINDOW_SIZE, messageWindow, restoreMessageAnchor, type MessageScrollAnchor } from './chat-window.js'
 import { getDraft, setDraft } from './draft-store.js'
@@ -370,7 +370,7 @@ export function ChatView({
       if (result.isError) { prependAnchorRef.current = null; return }
       if (showAllMessages) return
       const items = orderContextPagesAscending((result.data?.pages ?? []).map(page => page.data))
-        .filter(item => item.kind === 'message' && item.visible)
+        .filter(isChatMessage)
       const oldStart = items.findIndex(item => item.context_item_id === previousFirst)
       const firstId = items[Math.max(0, oldStart - CHAT_WINDOW_SHIFT)]?.context_item_id ?? null
       setHistoryWindow(previous => previous.agentId === agentId ? { agentId, firstId, showAll: false } : previous)
@@ -470,14 +470,13 @@ export function ChatView({
         )}
         {visibleMessages.items.map((item, index) => {
           const message = messageById.get(item.source_id)
-          const metadata = message?.metadata
-          const environment = typeof metadata === 'object' && metadata !== null && 'purpose' in metadata && metadata.purpose === 'runtime_context'
-          const label = environment ? 'Runtime environment' : roleLabel(message?.role)
+          if (isRuntimeSnapshot(message?.metadata)) return null
+          const label = roleLabel(message?.role)
           const body = message?.body_text ?? ''
           return (
             <div key={item.context_item_id} data-context-item-id={item.context_item_id} role="article"
               aria-label={`${label}, message ${visibleMessages.start + index + 1} of ${messageItems.length}`}
-              className={`chat-message chat-message--${environment ? 'system' : message?.role ?? 'unknown'}`}>
+              className={`chat-message chat-message--${message?.role ?? 'unknown'}`}>
               <span className="chat-message__role">{label}</span>
               {/* Only the model writes Markdown. A reader's own text is shown as they typed it: rendering
                   it would eat the asterisks and underscores out of whatever they pasted. */}
@@ -487,7 +486,7 @@ export function ChatView({
               <WebActivityView activity={message?.web} />
               {message?.role === 'assistant' && <MessageExecutionDetails client={client} stepId={messageSourceStep(message)} />}
               {message !== undefined && agentDetail !== null && <MessageFork client={client} agent={agentDetail.agent} item={item} />}
-              {!environment && message?.role === 'user' && turnEffectsSupported && typeof item.turn_group_id === 'string' && item.turn_group_id.length > 0
+              {message?.role === 'user' && turnEffectsSupported && typeof item.turn_group_id === 'string' && item.turn_group_id.length > 0
                 && <MessageEffects client={client} agentId={agentId} turnGroupId={item.turn_group_id} />}
             </div>
           )

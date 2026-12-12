@@ -1,4 +1,12 @@
-import type { Page } from '@lens/contracts-types'
+import type { ContextItemSummary, Page } from '@lens/contracts-types'
+
+export function isRuntimeSnapshot(metadata: unknown): boolean {
+  return typeof metadata === 'object' && metadata !== null && 'purpose' in metadata && metadata.purpose === 'runtime_context'
+}
+
+export function isChatMessage(item: ContextItemSummary): boolean {
+  return item.kind === 'message' && item.visible && !isRuntimeSnapshot(item.metadata)
+}
 
 /** First CTX-01 page size for Chat — the live window at the end of the conversation. */
 export const CHAT_CONTEXT_PAGE_SIZE = 100

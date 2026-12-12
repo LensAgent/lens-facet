@@ -78,6 +78,21 @@ function fixture(assistantMessages: readonly number[] = [], unavailableMessages 
 }
 
 describe('ChatView window navigation', () => {
+  it('excludes runtime snapshots from chat counts and message batches without changing Context', async () => {
+    const f = fixture([3])
+    const items = [item(3), { ...item(2), metadata: { purpose: 'runtime_context' } }, item(1)]
+    f.query.setQueryData(f.contextKey('first'), { pages: [{ data: { items, next_cursor: null } }], pageParams: [undefined] })
+    const view = render(f.draw('first'))
+    await screen.findByText('Message 3')
+    expect(screen.getByText('Message 1')).toBeTruthy()
+    expect(screen.getAllByRole('article')).toHaveLength(2)
+    expect(f.request.mock.calls.find(([input]) => input.route.id === 'CORE-06')?.[0].body)
+      .toEqual({ message_ids: ['message-1', 'message-3'] })
+    expect(items).toHaveLength(3)
+    view.unmount()
+    f.query.clear()
+  })
+
   it('offers supported retries only and drops a previous run conflict after recovery', async () => {
     const f = fixture()
     const key = queryKeys.route('fixture', 'HIST-01', { agent_id: 'second' }, { limit: 10 })
