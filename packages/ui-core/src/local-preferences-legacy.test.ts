@@ -1,7 +1,17 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest'
 
-afterEach(() => { window.localStorage.clear(); vi.resetModules() })
+afterEach(() => { window.localStorage.clear(); vi.restoreAllMocks(); vi.resetModules() })
+
+it('uses the browser language on first use and keeps an explicit selection across reloads', async () => {
+  vi.spyOn(window.navigator, 'language', 'get').mockReturnValue('zh-CN')
+  const first = await import('./local-preferences.js')
+  expect(first.getPreferences().language).toBe('zh-CN')
+  first.setPreferences({ language: 'en' })
+  vi.resetModules()
+  const next = await import('./local-preferences.js')
+  expect(next.getPreferences().language).toBe('en')
+})
 
 it('drops obsolete local load modes while preserving unrelated preferences', async () => {
   window.localStorage.setItem('lens-facet.preferences.v1', JSON.stringify({

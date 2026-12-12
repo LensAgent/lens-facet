@@ -52,7 +52,7 @@ export interface LocalPreferences {
 const DEFAULT_PREFERENCES: LocalPreferences = {
   appearance: 'system',
   enterBehavior: 'send',
-  language: 'en',
+  language: typeof window !== 'undefined' && /^zh(?:-|$)/iu.test(window.navigator.language) ? 'zh-CN' : 'en',
   backgroundOpacity: 5,
   activeProjectId: null,
   activeWorkspaceByProject: {},
