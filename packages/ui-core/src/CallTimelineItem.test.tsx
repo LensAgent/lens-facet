@@ -80,8 +80,19 @@ describe('CallTimelineItem', () => {
     expect(request.mock.calls.map(([input]) => [input.route.id, input.path])).toEqual([
       ['CALL-03', { call_id: 'call_1' }], ['WSP-03', { project_id: 'project_1', workspace_id: 'workspace_1' }]
     ])
-    expect(screen.getByText('Working directory').textContent).toContain('fixture-root')
+    expect(screen.getByText(/Working directory · Workspace root · Orders/).textContent).toContain('fixture-root')
+    expect(screen.getAllByText('fixture-root')).toHaveLength(1)
     expect(JSON.parse(screen.getByLabelText('Arguments').textContent!)).toEqual({ command: 'node', args: ['settle.mjs', 'input files'] })
+  })
+
+  it('distinguishes an explicit working directory from the workspace root', async () => {
+    const call = { ...base, project_id: 'project_1', capability_id: 'terminal_command_run', user_prompt: { kind: 'policy_approval' } } as CallSummary
+    draw(call, vi.fn(), input => input.route.id === 'CALL-03'
+      ? { summary: call, arguments: { command: 'node', cwd: 'reports' } }
+      : { workspace_id: 'workspace_1', name: 'Orders', paths: ['fixture-root'] })
+    await screen.findByLabelText('Arguments')
+    expect(screen.getByText('Working directory').textContent).toContain('reports')
+    expect(screen.getByText('Workspace root · Orders').textContent).toContain('fixture-root')
   })
 
   it.each(['stale', 'failure'])('blocks blind approval but preserves rejection when details are %s', async reason => {

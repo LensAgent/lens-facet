@@ -429,6 +429,8 @@ export function ChatView({
       </VisuallyHidden>
       <RunStatusBar
         contextRevision={contextRevision}
+        waitingForInput={activeRun !== null && waitingCalls.some(call =>
+          call.wait_reason === 'user_input' && (call.run_id === activeRun.run_id || (activeStepId !== null && call.step_id === activeStepId)))}
         isPending={runAction.isPending || (trackedRun?.status === 'FAILED' && (missing || changeModel.isPending))}
         onCancel={() => {
           if (activeRun === null) return
@@ -602,12 +604,14 @@ export function ChatView({
  */
 function RunStatusBar({
   contextRevision,
+  waitingForInput,
   isPending,
   onCancel,
   onRetry,
   run
 }: {
   readonly contextRevision: number | null
+  readonly waitingForInput: boolean
   readonly isPending: boolean
   readonly onCancel: () => void
   readonly onRetry: () => void
@@ -616,6 +620,7 @@ function RunStatusBar({
   const detailsVisible = usePreferences().sessionDetailsVisible
   if (run === null) return null
   const active = ACTIVE_RUN_STATUSES.includes(run.status)
+  const status = active && waitingForInput ? 'WAITING' : run.status
   const failed = run.status === 'FAILED'
   const notable = active || failed || run.error_code !== null || run.tool_continuation_pending
   if (!notable) return null
@@ -623,8 +628,8 @@ function RunStatusBar({
   return (
     <div className="run-status-bar">
       <div className="run-status-bar__identity">
-        <span className={`run-status run-status--${run.status.toLowerCase()}`} aria-hidden="true" />
-        <strong>{run.status}</strong>
+        <span className={`run-status run-status--${status.toLowerCase()}`} aria-hidden="true" />
+        <strong>{status}</strong>
         {detailsVisible && <Code title={run.run_id}>{compactId(run.run_id)}</Code>}
       </div>
       <div className="run-status-bar__facts">
@@ -686,16 +691,16 @@ export function CallTimelineItem({
             ? prompt?.question ?? 'This action is waiting for a structured answer.'
             : `${t[`call_${call.source}`]} · ${outcomeLabel}`}
       </p>
+      {approval && <CallApproval client={client} call={call} pending={actionPending} decide={decision => {
+        if (waitingForReview) onAction(decision === 'approve' ? 'CALL-04' : 'CALL-05', { expected_revision: call.revision })
+        else onAction('CALL-07', { expected_revision: call.revision, answer: decision })
+      }} />}
       <dl className="call-timeline-item__facts">
         {call.parent_call_id && <div><dt>{t.parentCall}</dt><dd title={call.parent_call_id}>{compactId(call.parent_call_id)}</dd></div>}
         <div><dt>Policy</dt><dd>{call.policy_value ?? '—'}</dd></div>
         <div><dt>Effect</dt><dd>{call.effect_scope ?? '—'}</dd></div>
         <div><dt>Revision</dt><dd>{call.revision}</dd></div>
       </dl>
-      {approval && <CallApproval client={client} call={call} pending={actionPending} decide={decision => {
-        if (waitingForReview) onAction(decision === 'approve' ? 'CALL-04' : 'CALL-05', { expected_revision: call.revision })
-        else onAction('CALL-07', { expected_revision: call.revision, answer: decision })
-      }} />}
       {waitingForUser && !approval && options.length > 0 && (
         <div className="action-row">
           {options.map((option) => (
@@ -771,12 +776,12 @@ function CallApproval({ client, call, pending, decide }: {
       <Button size="compact-sm" variant="subtle" leftSection={<RotateCcw size={14} />} onClick={() => void detail.refetch()}>{t.reloadApproval}</Button>
     </div>}
     {detail.isSuccess && <div className="call-approval">
-      {workspace && <>
-        <div>{t.approvalRoot} · {workspace.name} <code dir="ltr">{workspace.paths[0]}</code></div>
-        <div>{t.approvalCwd} <code dir="ltr">{typeof cwd === 'string' ? cwd : workspace.paths[0]}</code></div>
-      </>}
       <strong>{t.approvalArguments}</strong>
-      <pre aria-label={t.approvalArguments} tabIndex={0} dir="ltr">{JSON.stringify(detail.data.args, null, 2)}</pre>
+      <pre aria-label={t.approvalArguments} tabIndex={0} dir="ltr">{JSON.stringify(detail.data.args)}</pre>
+      {workspace && <>
+        {typeof cwd === 'string' && <div>{t.approvalRoot} · {workspace.name} <code dir="ltr">{workspace.paths[0]}</code></div>}
+        <div>{t.approvalCwd}{typeof cwd !== 'string' && ` · ${t.approvalRoot} · ${workspace.name}`} <code dir="ltr">{typeof cwd === 'string' ? cwd : workspace.paths[0]}</code></div>
+      </>}
     </div>}
     <div className="action-row">
       <Button disabled={pending || !ready} leftSection={<Check size={14} />} onClick={() => decide('approve')}>{t.approveCall}</Button>

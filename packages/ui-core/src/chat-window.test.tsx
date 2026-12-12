@@ -93,6 +93,27 @@ describe('ChatView window navigation', () => {
     f.query.clear()
   })
 
+  it('shows a pending prompt on the active step before the run summary refreshes', async () => {
+    const f = fixture()
+    const run = { run_id: 'current', status: 'RUNNING', error_code: null, revision: 2 }
+    f.query.setQueryData(queryKeys.route('fixture', 'AG-01', { agent_id: 'second' }, {}), {
+      data: { agent: { aggregate_session_id: null, model_reference: null }, session: { context_revision: 0 }, active_run: run }
+    })
+    f.query.setQueryData(queryKeys.route('fixture', 'CORE-02', { run_id: 'current' }, {}), { data: { active_step_id: 'active' } })
+    const calls = queryKeys.route('fixture', 'CALL-01', {}, { state: 'WAITING', limit: 50 })
+    const waiting = { agent_id: 'second', call_id: 'nested', step_id: 'active', state: 'WAITING', wait_reason: 'user_input',
+      requested_capability: 'ask_user', user_prompt: { question: 'Continue?' } }
+    f.query.setQueryData(calls, { data: { items: [waiting] } })
+    const view = render(f.draw('second'))
+    const status = () => view.container.querySelector('.run-status-bar__identity strong')?.textContent
+    await waitFor(() => expect(status()).toBe('WAITING'))
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy()
+    await act(async () => { f.query.setQueryData(calls, { data: { items: [{ ...waiting, step_id: 'old' }] } }) })
+    await waitFor(() => expect(status()).toBe('RUNNING'))
+    view.unmount()
+    f.query.clear()
+  })
+
   it('offers supported retries only and drops a previous run conflict after recovery', async () => {
     const f = fixture()
     const key = queryKeys.route('fixture', 'HIST-01', { agent_id: 'second' }, { limit: 10 })
