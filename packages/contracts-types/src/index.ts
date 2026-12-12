@@ -664,6 +664,7 @@ export interface PolicyPresetOption extends WireRecord {
  * `CORE-15` response. See `frontend-api-requirements.md` §3.1/§9.1.
  */
 export interface ConfigOptions extends WireRecord {
+  readonly capabilities?: readonly string[]
   readonly config_digest: Digest
   readonly catalog_revision: string
   readonly user_prompts_supported?: boolean

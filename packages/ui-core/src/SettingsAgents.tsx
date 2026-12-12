@@ -125,7 +125,7 @@ function RuntimeRoleEditor({ client, document, role, options }: { readonly clien
   )
 }
 
-function parseRuntimeRoles(content: string): readonly ParsedRuntimeRole[] {
+export function parseRuntimeRoles(content: string): readonly ParsedRuntimeRole[] {
   const errors: ParseError[] = []
   const parsed: unknown = parseJsonc(content, errors, { allowTrailingComma: true })
   if (!isRecord(parsed) || !isRecord(parsed.roles)) return []

@@ -1,9 +1,11 @@
 import { saveConfig } from './save-config.js'
-import { CONFIG_QUERY_KEY, useConfigDocument } from './config-queries.js'
+import { CONFIG_OPTIONS_QUERY_KEY, CONFIG_QUERY_KEY, useConfigDocument, useConfigOptions } from './config-queries.js'
+import { parseRuntimeRoles } from './SettingsAgents.js'
+import { useMessages } from './messages.js'
 import { normalizeError } from './operation-errors.js'
 import { requireRoute, LensApiError, type ApiResponse, type LensApiClient } from '@lens/api-client'
 import type { ConfigDocument } from '@lens/contracts-types'
-import { Button, Input, NativeSelect, SegmentedControl, Textarea } from '@mantine/core'
+import { Button, Checkbox, Input, NativeSelect, SegmentedControl, Textarea } from '@mantine/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { Plus, RefreshCw, Trash2 } from 'lucide-react'
@@ -207,11 +209,22 @@ function McpServerCard({
 
 function McpDiscovery({ client, document, serverId }: { readonly client: LensApiClient; readonly document: ConfigDocument; readonly serverId: string }) {
   const queryClient = useQueryClient()
+  const t = useMessages()
   const discovery = document.mcp_discovery?.[serverId]
+  const pending = document.pending_restart.includes('mcpServers')
+  const options = useConfigOptions(client)
+  const roles = parseRuntimeRoles(document.content ?? '').filter(role => role.role === 'agent' || role.role === 'subagent')
+  const tools = options.data?.data.capabilities?.filter(id => id.startsWith(`mcp:${serverId}/`)) ?? []
+  const assign = useMutation({
+    mutationFn: ({ role, id, index }: { role: string; id: string; index: number }) =>
+      saveConfig(client, document, [['roles', role, 'capabilities', index], index === -1 ? id : undefined]),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: CONFIG_QUERY_KEY })
+  })
   const refresh = useMutation({
     mutationFn: () => client.request({ route: requireRoute('CFG-07'), path: { server_id: serverId }, body: {} }),
-    onSettled: () => void queryClient.invalidateQueries({ queryKey: CONFIG_QUERY_KEY })
+    onSettled: () => Promise.all([CONFIG_QUERY_KEY, CONFIG_OPTIONS_QUERY_KEY].map(queryKey => queryClient.invalidateQueries({ queryKey })))
   })
+  if (pending) return <p className="settings-note" role="status">{t.mcpRestart}</p>
   return <>
     <p className="settings-note">{discovery === undefined ? 'Discovery status unavailable or pending restart.'
       : discovery.state === 'succeeded' ? `Latest discovery succeeded${discovery.tool_count === null ? '.' : `: ${discovery.tool_count} tools.`}`
@@ -219,6 +232,20 @@ function McpDiscovery({ client, document, serverId }: { readonly client: LensApi
     <Button size="compact-sm" variant="default" leftSection={<RefreshCw size={14} />} loading={refresh.isPending}
       disabled={discovery === undefined} onClick={() => refresh.mutate()}>Refresh discovery</Button>
     {refresh.error !== null && <ErrorDetail error={normalizeError(refresh.error)} />}
+    {options.error && <ErrorDetail error={normalizeError(options.error)} />}
+    {tools.length > 0 && <>
+      <h4>{t.mcpRoles}</h4>
+      {tools.map(id => <div key={id} className="action-row">
+        <code>{id}</code>
+        {roles.map(({ role, capabilities }) => {
+          const index = capabilities.indexOf(id)
+          return <Checkbox key={role} label={role} aria-label={`${role} · ${id}`} checked={index !== -1}
+            disabled={assign.isPending} onChange={() => assign.mutate({ role, id, index })} />
+        })}
+      </div>)}
+      <p className="settings-note">{t.mcpExistingAgents}</p>
+    </>}
+    {assign.error !== null && <ErrorDetail error={normalizeError(assign.error)} />}
   </>
 }
 
