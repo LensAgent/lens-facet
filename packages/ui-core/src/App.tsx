@@ -471,13 +471,13 @@ function SessionOverview({
           <div className="session-breadcrumb" aria-label="Current location">
             <span>{projectName ?? 'Project'}</span>
             <ChevronRight size={13} />
-            <button className="breadcrumb-link" onClick={() => onSwitchTask(detail.session.project_id, taskId)}>{taskTitle}</button>
+            <button className="breadcrumb-link" title={taskTitle} onClick={() => onSwitchTask(detail.session.project_id, taskId)}>{taskTitle}</button>
             <ChevronRight size={13} />
             <strong>{detail.session.title}</strong>
           </div>
           <div className="session-overview__title-row">
             <div>
-              <h1>{detail.session.title}</h1>
+              <h1 className={detailsVisible ? undefined : 'session-title--compact'} title={detail.session.title}>{detail.session.title}</h1>
               {/* Identifiers and counts answer "which object am I looking at", which is a question
                   for diagnosis rather than for every glance at the conversation. */}
               {detailsVisible && (
@@ -487,7 +487,7 @@ function SessionOverview({
                 </p>
               )}
             </div>
-            <Badge color={detail.session.status === 'failed' ? 'red' : detail.session.status === 'running' ? 'green' : 'gray'} variant="light">
+            <Badge className="session-overview__status" color={detail.session.status === 'failed' ? 'red' : detail.session.status === 'running' ? 'green' : 'gray'} variant="light">
               {detail.session.status}
             </Badge>
             <Tooltip label={detailsVisible ? 'Hide session details' : 'Show session details'}>
