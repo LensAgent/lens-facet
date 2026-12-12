@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { MantineProvider } from '@mantine/core'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { LensApiClient, RequestInput } from '@lens/api-client'
 import type { CallSummary } from '@lens/contracts-types'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CallTimelineItem } from './ChatView.js'
 
@@ -39,13 +41,16 @@ const base: CallSummary = {
   updated_at: '2026-09-13T00:00:00.000Z'
 } as CallSummary
 
-function draw(call: CallSummary, onAction = vi.fn()): { readonly onAction: ReturnType<typeof vi.fn> } {
+function draw(call: CallSummary, onAction = vi.fn(), respond: (input: RequestInput) => unknown = () => ({ summary: call, arguments: {} })) {
+  const query = new QueryClient()
+  const request = vi.fn(async (input: RequestInput) => ({ data: respond(input) }))
+  const client = { request, scopeKey: 'fixture' } as unknown as LensApiClient
   render(
-    <MantineProvider>
-      <CallTimelineItem actionPending={false} call={call} onAction={onAction} />
-    </MantineProvider>
+    <MantineProvider><QueryClientProvider client={query}>
+      <CallTimelineItem client={client} actionPending={false} call={call} onAction={onAction} />
+    </QueryClientProvider></MantineProvider>
   )
-  return { onAction }
+  return { onAction, request }
 }
 
 afterEach(cleanup)
@@ -63,18 +68,49 @@ describe('CallTimelineItem', () => {
     expect(screen.getByText('Approve the Capability call ask_user?')).not.toBeNull()
   })
 
-  it('offers the prompt options as buttons and answers with the option value', () => {
+  it('shows the command, each argument, and the effective workspace before approval', async () => {
+    const call = { ...base, project_id: 'project_1', source: 'program', parent_call_id: 'parent',
+      capability_id: 'terminal_command_run', requested_capability: 'terminal_command_run', user_prompt: { kind: 'policy_approval' } } as CallSummary
+    const { request } = draw(call, vi.fn(), input => input.route.id === 'CALL-03'
+      ? { summary: call, arguments: { command: 'node', args: ['settle.mjs', 'input files'] } }
+      : { workspace_id: 'workspace_1', name: 'Orders', paths: ['fixture-root'] })
+    const button = screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement
+    expect(button.disabled).toBe(true)
+    await waitFor(() => expect(button.disabled).toBe(false))
+    expect(request.mock.calls.map(([input]) => [input.route.id, input.path])).toEqual([
+      ['CALL-03', { call_id: 'call_1' }], ['WSP-03', { project_id: 'project_1', workspace_id: 'workspace_1' }]
+    ])
+    expect(screen.getByText('Working directory').textContent).toContain('fixture-root')
+    expect(JSON.parse(screen.getByLabelText('Arguments').textContent!)).toEqual({ command: 'node', args: ['settle.mjs', 'input files'] })
+  })
+
+  it.each(['stale', 'failure'])('blocks blind approval but preserves rejection when details are %s', async reason => {
+    const call = { ...base, user_prompt: { kind: 'policy_approval' } }
+    const { onAction } = draw(call, vi.fn(), () => {
+      if (reason === 'failure') throw new Error('unavailable')
+      return { summary: { ...call, revision: 1 }, arguments: { stale: true } }
+    })
+    await screen.findByRole('alert')
+    expect((screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.queryByLabelText('Arguments')).toBeNull()
+    screen.getByRole('button', { name: 'Reject' }).click()
+    expect(onAction).toHaveBeenCalledWith('CALL-07', { expected_revision: 2, answer: 'reject' })
+  })
+
+  it('shows nested MCP arguments before accepting the prompt decision', async () => {
     // Every `ask`-policy Capability lands here: the Server records `policy_approval` with
     // `wait_reason: user_input`, so this is the branch that had asked for hand-written JSON.
-    const { onAction } = draw({
-      ...base,
+    const call = {
+      ...base, source: 'program', capability_id: 'mcp:accounting/check_sum', requested_capability: 'mcp:accounting/check_sum',
       user_prompt: {
         kind: 'policy_approval',
         question: 'Approve?',
         options: [{ label: 'Approve', value: 'approve' }, { label: 'Reject', value: 'reject' }],
         allow_freeform: false
       }
-    } as CallSummary)
+    } as CallSummary
+    const { onAction } = draw(call, vi.fn(), () => ({ summary: call, arguments: { amounts: [7, 11] } }))
+    expect(JSON.parse((await screen.findByLabelText('Arguments')).textContent!)).toEqual({ amounts: [7, 11] })
     screen.getByRole('button', { name: 'Approve' }).click()
     expect(onAction).toHaveBeenCalledWith('CALL-07', { expected_revision: 2, answer: 'approve' })
     screen.getByRole('button', { name: 'Reject' }).click()
@@ -103,8 +139,9 @@ describe('CallTimelineItem', () => {
     expect(screen.getByLabelText('Structured answer')).not.toBeNull()
   })
 
-  it('approves and rejects through the review Routes when the wait is a policy review', () => {
+  it('approves and rejects through the review Routes when the wait is a policy review', async () => {
     const { onAction } = draw({ ...base, wait_reason: 'policy_review', legacy_state: 'WAITING_REVIEW' } as CallSummary)
+    await screen.findByLabelText('Arguments')
     screen.getByRole('button', { name: 'Approve' }).click()
     expect(onAction).toHaveBeenCalledWith('CALL-04', { expected_revision: 2 })
     screen.getByRole('button', { name: 'Reject' }).click()

@@ -2716,6 +2716,25 @@ body.is-resizing-panel-vertical * {
   font-size: var(--text-xs);
 }
 
+.call-approval {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-xs);
+  margin-block: var(--space-sm);
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+}
+
+.call-approval pre {
+  max-height: min(16rem, 40dvh);
+  overflow: auto;
+  white-space: pre-wrap;
+  margin: 0;
+  padding: var(--space-sm);
+  background: var(--color-surface);
+  border-inline-start: 2px solid var(--color-rule-strong);
+}
+
 .call-timeline-item__summary {
   margin: var(--space-xs) 0;
   color: var(--color-ink-muted);

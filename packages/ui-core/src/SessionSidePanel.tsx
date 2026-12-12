@@ -238,7 +238,7 @@ function TraceInspector({ client, sessionId }: { readonly client: LensApiClient;
                       <span>{(callsByStep.get(step.step_id) ?? []).length} Calls</span>
                     </div>
                     {(callsByStep.get(step.step_id) ?? []).map((call) => (
-                      <CallTimelineItem actionPending={action.isPending} call={call} key={call.call_id} onAction={(routeId, body) => action.mutate({ routeId, callId: call.call_id, body })} />
+                      <CallTimelineItem client={client} actionPending={action.isPending} call={call} key={call.call_id} onAction={(routeId, body) => action.mutate({ routeId, callId: call.call_id, body })} />
                     ))}
                   </div>
                 </div>
@@ -301,7 +301,7 @@ function CallsInspector({ client, sessionId }: { readonly client: LensApiClient;
       </header>
       <div className="calls-view__list">
         {calls.length === 0 && <EmptyState className="session-view-empty">No Calls recorded for this Session.</EmptyState>}
-        {calls.map((call) => <CallTimelineItem actionPending={action.isPending} call={call} key={call.call_id} onAction={(routeId, body) => action.mutate({ routeId, callId: call.call_id, body })} />)}
+        {calls.map((call) => <CallTimelineItem client={client} actionPending={action.isPending} call={call} key={call.call_id} onAction={(routeId, body) => action.mutate({ routeId, callId: call.call_id, body })} />)}
       </div>
       {action.error !== null && <ErrorDetail error={normalizeError(action.error)} />}
     </section>

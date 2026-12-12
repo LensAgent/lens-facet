@@ -8,16 +8,18 @@ import { AgentPlanPanel } from './AgentPlanPanel.js'
 import {
   ACTIVE_RUN_STATUSES,
   type AgentSummary,
+  type CallDetail,
   type CallSummary,
   type CompactionResponse,
   type EnqueueMessageResponse,
   type MessageDocument,
   type RunSummary,
-  type SideQuestion
+  type SideQuestion,
+  type WorkspaceSummary
 } from '@lens/contracts-types'
-import { connectionStore } from '@lens/domain'
+import { connectionStore, queryKeys } from '@lens/domain'
 import { Badge, Button, Code, Loader, Textarea, VisuallyHidden } from '@mantine/core'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Ban, Check, CircleAlert, RotateCcw, Wrench, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type UIEvent } from 'react'
 import { useStore } from 'zustand'
@@ -499,6 +501,7 @@ export function ChatView({
         {/* Before the streaming indicator: a waiting Call is the reason nothing is streaming. */}
         {showingLatest && waitingCalls.map((call) => (
           <CallTimelineItem
+            client={client}
             actionPending={callAction.isPending}
             call={call}
             key={call.call_id}
@@ -643,10 +646,12 @@ function RunStatusBar({
 }
 
 export function CallTimelineItem({
+  client,
   actionPending,
   call,
   onAction
 }: {
+  readonly client: LensApiClient
   readonly actionPending: boolean
   readonly call: CallSummary
   readonly onAction: (routeId: CallActionRoute, body: Readonly<Record<string, unknown>>) => void
@@ -658,6 +663,7 @@ export function CallTimelineItem({
   const options = promptOptions(prompt)
   const waitingForReview = call.state === 'WAITING' && call.wait_reason === 'policy_review'
   const waitingForUser = call.state === 'WAITING' && call.wait_reason === 'user_input'
+  const approval = waitingForReview || (waitingForUser && prompt?.kind === 'policy_approval')
   const terminal = call.state === 'TERMINAL'
   const outcomeLabel = call.outcome_unknown ? 'Outcome unknown' : (call.outcome ?? 'No outcome yet')
 
@@ -686,18 +692,11 @@ export function CallTimelineItem({
         <div><dt>Effect</dt><dd>{call.effect_scope ?? '—'}</dd></div>
         <div><dt>Revision</dt><dd>{call.revision}</dd></div>
       </dl>
-      {waitingForReview && (
-        <div className="action-row">
-          <Button disabled={actionPending} leftSection={<Check size={14} />} onClick={() => onAction('CALL-04', { expected_revision: call.revision })}>Approve</Button>
-          <Button color="red" disabled={actionPending} leftSection={<X size={14} />} onClick={() => onAction('CALL-05', { expected_revision: call.revision })} variant="light">Reject</Button>
-        </div>
-      )}
-      {/* An option prompt is answered by choosing an option. Every `ask`-policy Capability parks here --
-          the Server records a `policy_approval` prompt with `wait_reason: user_input`, not
-          `policy_review` -- so this was the branch a reader actually met, and it asked them to hand-write
-          `{"decision":"approve"}` to let a Call through. The Server accepts an option's bare `value` for
-          `policy_approval` and `question` prompts alike, which is what these buttons send. */}
-      {waitingForUser && options.length > 0 && (
+      {approval && <CallApproval client={client} call={call} pending={actionPending} decide={decision => {
+        if (waitingForReview) onAction(decision === 'approve' ? 'CALL-04' : 'CALL-05', { expected_revision: call.revision })
+        else onAction('CALL-07', { expected_revision: call.revision, answer: decision })
+      }} />}
+      {waitingForUser && !approval && options.length > 0 && (
         <div className="action-row">
           {options.map((option) => (
             <Button
@@ -713,7 +712,7 @@ export function CallTimelineItem({
           ))}
         </div>
       )}
-      {waitingForUser && (options.length === 0 || prompt?.allow_freeform === true) && (
+      {waitingForUser && !approval && (options.length === 0 || prompt?.allow_freeform === true) && (
         <form className="call-timeline-item__answer" onSubmit={(event) => {
           event.preventDefault()
           if (parsedAnswer === null) return
@@ -737,7 +736,57 @@ export function CallTimelineItem({
   )
 }
 
+function CallApproval({ client, call, pending, decide }: {
+  readonly client: LensApiClient
+  readonly call: CallSummary
+  readonly pending: boolean
+  readonly decide: (decision: 'approve' | 'reject') => void
+}) {
+  const t = useMessages()
+  const detail = useQuery({
+    queryKey: [...queryKeys.route(client.scopeKey, 'CALL-03', { call_id: call.call_id }, {}), 'approval', call.revision],
+    gcTime: 0,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const { data } = await client.request<CallDetail>({ route: requireRoute('CALL-03'), path: { call_id: call.call_id }, signal })
+      const summary = data.summary
+      if (summary.call_id !== call.call_id || summary.revision !== call.revision || summary.state !== 'WAITING'
+        || summary.wait_reason !== call.wait_reason || summary.capability_id !== call.capability_id
+        || summary.workspace_id !== call.workspace_id || data.arguments == null) throw new Error(t.approvalChanged)
+      if (summary.capability_id !== 'terminal_command_run') return { args: data.arguments, workspace: null }
+      if (!summary.workspace_id || typeof summary.project_id !== 'string') throw new Error(t.approvalChanged)
+      const { data: workspace } = await client.request<WorkspaceSummary>({ route: requireRoute('WSP-03'),
+        path: { project_id: summary.project_id, workspace_id: summary.workspace_id }, signal })
+      if (workspace.workspace_id !== summary.workspace_id || !workspace.paths[0]) throw new Error(t.approvalChanged)
+      return { args: data.arguments, workspace }
+    }
+  })
+  const ready = detail.isSuccess && !detail.isFetching
+  const workspace = detail.data?.workspace
+  const cwd = detail.data?.args.cwd
+  return <>
+    {detail.isPending && <p role="status">{t.loadingApproval}</p>}
+    {detail.isError && <div className="action-row" role="alert">
+      <span>{t.approvalUnavailable}</span>
+      <Button size="compact-sm" variant="subtle" leftSection={<RotateCcw size={14} />} onClick={() => void detail.refetch()}>{t.reloadApproval}</Button>
+    </div>}
+    {detail.isSuccess && <div className="call-approval">
+      {workspace && <>
+        <div>{t.approvalRoot} · {workspace.name} <code dir="ltr">{workspace.paths[0]}</code></div>
+        <div>{t.approvalCwd} <code dir="ltr">{typeof cwd === 'string' ? cwd : workspace.paths[0]}</code></div>
+      </>}
+      <strong>{t.approvalArguments}</strong>
+      <pre aria-label={t.approvalArguments} tabIndex={0} dir="ltr">{JSON.stringify(detail.data.args, null, 2)}</pre>
+    </div>}
+    <div className="action-row">
+      <Button disabled={pending || !ready} leftSection={<Check size={14} />} onClick={() => decide('approve')}>{t.approveCall}</Button>
+      <Button disabled={pending} color="red" variant="light" leftSection={<X size={14} />} onClick={() => decide('reject')}>{t.rejectCall}</Button>
+    </div>
+  </>
+}
+
 interface CallPrompt {
+  readonly kind?: string
   readonly question?: string
   readonly allow_freeform?: boolean
   readonly options?: readonly unknown[]
