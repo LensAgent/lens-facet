@@ -59,7 +59,7 @@ try {
   observability = new Observability(directory, undefined)
   const runtime = { registry: { catalog: () => [], list: () => [], discoveredSkills: () => [
     { id: 'skill:fixture', title: 'Fixture Skill', description: 'Contract fixture' }
-  ] }, refreshSkills() {}, skillDiscovery: () => ({ available: true, sources: {}, issues: [] }),
+  ] }, refreshSkills() {}, async ensureSkills() {}, skillDiscovery: () => ({ available: true, unsharedExecutors: [], sources: {}, issues: [] }),
     contractDigest: () => 'fixture', capabilitiesDigest: () => 'fixture', metadataRevision: 0 }
   app = createServer({ config, events, store, observability, defaultProjectId: project.id,
     pair: { pairDigest: 'fixture', metadataRevision: 0, validateAuthority: authority => authority,
