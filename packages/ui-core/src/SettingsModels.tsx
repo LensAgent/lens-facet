@@ -222,10 +222,10 @@ function ProviderEditor({
         <label><span>Provider ID</span><Input disabled={!isNew} value={providerId} placeholder="e.g. openai" onChange={(event) => setProviderId(event.target.value)} /></label>
         <label><span>Adapter</span><NativeSelect value={adapter} onChange={(event) => setAdapter(event.target.value)}><option value="@ai-sdk/openai">@ai-sdk/openai</option><option value="@ai-sdk/openai-compatible">@ai-sdk/openai-compatible</option><option value="@ai-sdk/anthropic">@ai-sdk/anthropic</option>{(supportsGoogle || provider?.adapter === '@ai-sdk/google') && <option value="@ai-sdk/google">@ai-sdk/google</option>}</NativeSelect></label>
         <label>
-          <span>Credential source</span>
-          <NativeSelect aria-label="Credential source" value={credentialSource} onChange={(event) => setCredentialSource(event.target.value as CredentialSource)}>
-            <option value="key">Paste an API key</option>
-            <option value="env">Environment variable</option>
+          <span>{t.credentialSource}</span>
+          <NativeSelect aria-label={t.credentialSource} value={credentialSource} onChange={(event) => setCredentialSource(event.target.value as CredentialSource)}>
+            <option value="key">{t.credentialLiteral}</option>
+            <option value="env">{t.credentialVariable}</option>
           </NativeSelect>
           <small>{credentialSource === 'key'
             ? 'Stored in the server config file as plaintext. Protect access to this file. Saving applies to the next model call without a restart.'
@@ -261,11 +261,12 @@ function ProviderEditor({
         {adapter === '@ai-sdk/google' && <p className="settings-note">{t.googleReasoningLevels}</p>}
       </div>
       {credentialStatus && <p role="status" className={credentialStatus === 'missing' ? 'run-error' : 'settings-note'}>
-        {credentialStatus === 'missing' ? t.credentialMissing : credentialStatus === 'present' ? t.credentialPresent : t.credentialOptional}
+        {credentialStatus === 'missing' ? provider?.envName ? t.credentialRestart : t.credentialMissing
+          : credentialStatus === 'present' ? t.credentialPresent : t.credentialOptional}
       </p>}
       <div className="action-row"><Button type="button" leftSection={<Save size={15} />} disabled={apply.isPending} onClick={() => apply.mutate()}>{apply.isPending ? 'Saving…' : isNew ? 'Add provider' : 'Save provider'}</Button></div>
       {apply.error !== null && <ErrorDetail error={normalizeError(apply.error)} />}
-      {apply.isSuccess && <p className="settings-note">Saved. {apply.data.data.pending_restart.length > 0
+      {apply.isSuccess && credentialStatus !== 'missing' && <p className="settings-note">Saved. {apply.data.data.pending_restart.length > 0
         ? 'A restart is required for this change.'
         : 'Changes are active.'}</p>}
     </div>

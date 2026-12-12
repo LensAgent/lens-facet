@@ -1,6 +1,8 @@
 import { usePreferences } from './local-preferences.js'
 
 const english = {
+  credentialRestart: 'The configured variable is unavailable to this Core process. A new or changed environment variable requires a Core restart.',
+  credentialSource: 'Credential source', credentialVariable: 'Environment variable', credentialLiteral: 'Paste an API key',
   runs: 'Runs', trace: 'Trace', sessionHistory: 'Session history', sessionActions: 'Session actions',
   oneRecord: '{count} record', recordCount: '{count} records',
   call_llm: 'Agent call', call_user: 'User call', call_program: 'Programmatic call', parentCall: 'Parent call',
@@ -103,6 +105,8 @@ type MessageKey = keyof typeof english
 type Messages = Readonly<Record<MessageKey, string>>
 
 const chinese: Messages = {
+  credentialRestart: '当前 Core 进程未读取到配置的环境变量。新增或更改环境变量后需要重启 Core。',
+  credentialSource: '凭据来源', credentialVariable: '环境变量', credentialLiteral: '粘贴 API 密钥',
   runs: '运行', trace: '跟踪', sessionHistory: '会话历史', sessionActions: '会话操作',
   oneRecord: '{count} 条记录', recordCount: '{count} 条记录',
   call_llm: 'Agent 调用', call_user: '用户调用', call_program: '程序化调用', parentCall: '父调用',
