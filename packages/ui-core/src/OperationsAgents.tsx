@@ -1,5 +1,6 @@
 import type { ApiResponse, LensApiClient } from '@lens/api-client'
 import { normalizeError } from './operation-errors.js'
+import { canRetryRun } from './recovery-guidance.js'
 import type {
   AgentDetail,
   AgentSummary,
@@ -113,7 +114,7 @@ export function OperationsAgents({
                 </Button>
                 <Button
                   variant="filled"
-                  disabled={action.isPending || selectedRun?.status !== 'FAILED'}
+                  disabled={action.isPending || value.active_run !== null || selectedRun !== runs[0] || !canRetryRun(selectedRun)}
                   onClick={() => selectedRun !== null && action.mutate({
                     routeId: 'AG-04',
                     path: { agent_id: activeAgentId },

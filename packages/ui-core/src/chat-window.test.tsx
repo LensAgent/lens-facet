@@ -59,6 +59,8 @@ function fixture(assistantMessages: readonly number[] = [], unavailableMessages 
     switch (input.route.id) {
       case 'AG-01': data = { agent: { aggregate_session_id: null, model_reference: null }, session: { context_revision: 0 }, active_run: null }; break
       case 'CORE-15': data = { models: [], model_profiles: [] }; break
+      case 'CORE-02': data = { active_step_id: null, error: null }; break
+      case 'AG-04': throw new Error('Retry conflict')
       case 'HIST-01': case 'CALL-01': case 'TASK-01': data = { items: [], next_cursor: null, collection_revision: '1' }; break
       case 'CTX-01': data = page(100, 1, null); break
       case 'CORE-06': data = { items: (input.body as { message_ids: string[] }).message_ids.filter(id => !unavailableMessages.has(id)).map(messageId => ({
@@ -76,6 +78,27 @@ function fixture(assistantMessages: readonly number[] = [], unavailableMessages 
 }
 
 describe('ChatView window navigation', () => {
+  it('offers supported retries only and drops a previous run conflict after recovery', async () => {
+    const f = fixture()
+    const key = queryKeys.route('fixture', 'HIST-01', { agent_id: 'second' }, { limit: 10 })
+    const failed = { run_id: 'failed', status: 'FAILED', error_code: 'MODEL_STREAM_FAILED', revision: 3 }
+    const show = (run: object) => f.query.setQueryData(key, { data: { items: [run] } })
+    show(failed)
+    const view = render(f.draw('second'))
+    await screen.findByText('MODEL_STREAM_FAILED')
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+    await act(async () => { show({ ...failed, retryable: true }) })
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+    await screen.findByText('Retry conflict')
+    expect(f.request.mock.calls.find(([input]) => input.route.id === 'AG-04')?.[0].body)
+      .toEqual({ failed_run_id: 'failed', expected_failed_run_revision: 3 })
+    await act(async () => { show({ run_id: 'new', status: 'COMPLETED', error_code: null }) })
+    await waitFor(() => expect(screen.queryByText('Retry conflict')).toBeNull())
+    expect(screen.queryByText('MODEL_STREAM_FAILED')).toBeNull()
+    view.unmount()
+    f.query.clear()
+  })
+
   it('waits for new reply bodies and rebuilds its baseline when Context replaces the previous tail', async () => {
     const unavailableMessages = new Set(['message-301'])
     const f = fixture([1, 2, 300, 301], unavailableMessages)

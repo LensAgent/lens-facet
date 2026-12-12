@@ -33,7 +33,7 @@ import { ErrorDetail } from './RouteRunner.js'
 import { MessageExecutionDetails, messageSourceStep } from './MessageExecutionDetails.js'
 import { MessageFork } from './MessageFork.js'
 import { MessageEffects } from './MessageEffects.js'
-import { RecoveryGuidance } from './recovery-guidance.js'
+import { canRetryRun, RecoveryGuidance } from './recovery-guidance.js'
 import { slashMenuBlocksSubmit, useSlashCommand, type SlashCategoryConfig, type SlashTopCommandConfig } from './slash-command.js'
 import { SlashMenu } from './SlashMenu.js'
 import { sessionTitleOnFirstMessage } from './session-title.js'
@@ -322,6 +322,7 @@ export function ChatView({
     },
     onSuccess: () => {
       setText('')
+      runAction.reset()
       setSideMode(false)
       setIdempotencyKey(crypto.randomUUID())
       void queryClient.invalidateQueries()
@@ -426,7 +427,7 @@ export function ChatView({
       </VisuallyHidden>
       <RunStatusBar
         contextRevision={contextRevision}
-        isPending={runAction.isPending}
+        isPending={runAction.isPending || (trackedRun?.status === 'FAILED' && (missing || changeModel.isPending))}
         onCancel={() => {
           if (activeRun === null) return
           runAction.mutate({
@@ -435,7 +436,7 @@ export function ChatView({
           })
         }}
         onRetry={() => {
-          if (trackedRun === null || trackedRun.status !== 'FAILED') return
+          if (trackedRun === null || !canRetryRun(trackedRun)) return
           runAction.mutate({
             routeId: 'AG-04',
             body: { failed_run_id: trackedRun.run_id, expected_failed_run_revision: trackedRun.revision }
@@ -543,7 +544,7 @@ export function ChatView({
         <button type="button" className="text-action" onClick={() => configureModel(currentModel.model_reference)}>{t.configureModel}</button>
       </div>}
       {/* Only worth a banner when the message says more than the code already shown above it. */}
-      {runDetailQuery.data?.data.error != null
+      {trackedRun?.status === 'FAILED' && runDetailQuery.data?.data.error != null
         && runDetailQuery.data.data.error.message !== runDetailQuery.data.data.error.code
         && (
           <div className="run-error">
@@ -554,7 +555,9 @@ export function ChatView({
       {send.error !== null && <ErrorDetail error={normalizeError(send.error)} />}
       {sideUnavailable && <p className="settings-note">Side questions are unavailable on this Core.</p>}
       {compact.error !== null && <ErrorDetail error={normalizeError(compact.error)} />}
-      {runAction.error !== null && <ErrorDetail error={normalizeError(runAction.error)} />}
+      {runAction.error !== null && trackedRun !== null
+        && (runAction.variables.body.failed_run_id ?? runAction.variables.body.run_id) === trackedRun.run_id
+        && <ErrorDetail error={normalizeError(runAction.error)} />}
       {compact.isPending && <LoadingState>Compacting context…</LoadingState>}
       {compact.isSuccess && (
         <EmptyState>
@@ -632,7 +635,7 @@ function RunStatusBar({
         {active && (
           <Button color="red" disabled={isPending} leftSection={<Ban size={14} />} onClick={onCancel} variant="subtle">Stop</Button>
         )}
-        {failed && (
+        {canRetryRun(run) && (
           <Button disabled={isPending} leftSection={<RotateCcw size={14} />} onClick={onRetry} variant="subtle">Retry</Button>
         )}
       </div>

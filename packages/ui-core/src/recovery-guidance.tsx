@@ -1,6 +1,11 @@
 import { pairingGuidance } from '@lens/api-client'
+import type { RunSummary } from '@lens/contracts-types'
 import { navigation } from '@lens/domain'
 import { Button } from '@mantine/core'
+
+export function canRetryRun(run: RunSummary | null): boolean {
+  return run?.status === 'FAILED' && (run.retryable ?? run.error_code === 'COMPACTION_FAILED')
+}
 
 /** Recovery guidance for errors whose next action is known from the current contracts. */
 export function RecoveryGuidance({ code }: { readonly code: string | null | undefined }) {
@@ -8,7 +13,7 @@ export function RecoveryGuidance({ code }: { readonly code: string | null | unde
   if (code === 'REVISION_CONFLICT' || code === 'CONFIG_CONFLICT' || code === 'FORK_SOURCE_CHANGED') {
     return <p>Refresh the source object, review the new revision, and confirm before resubmitting.</p>
   }
-  if (['MODEL_NOT_FOUND', 'MODEL_REFERENCE_INVALID', 'MODEL_CREDENTIAL_MISSING', 'MODEL_EFFORT_UNSUPPORTED'].includes(code)) {
+  if (['MODEL_NOT_FOUND', 'MODEL_REFERENCE_INVALID', 'MODEL_CREDENTIAL_MISSING', 'MODEL_STREAM_FAILED', 'MODEL_EFFORT_UNSUPPORTED'].includes(code)) {
     return <div className="recovery-guidance"><span>Review the model, provider and credentials before retrying.</span>
       <Button size="compact-xs" variant="subtle" onClick={() => navigation().go('settings-models')}>Model settings</Button>
     </div>
