@@ -85,6 +85,8 @@ describe('ChatView window navigation', () => {
     const client = { scopeKey: 'fixture', request: async ({ route }: RequestInput) => ({ data: route.id === 'CORE-30'
       ? { items: [{ ...base, id: 'red', content: 'RED', pending_status: 'cancelled' },
         { ...base, id: 'gold', content: 'GOLD', pending_status: 'queued' },
+        { ...base, id: 'context', purpose: 'runtime_context', content: 'Environment details' },
+        { ...base, id: 'ask', state: 'assistant', content: '', tool_names: ['ask_user'] },
         { ...base, id: 'run', entity_type: 'run', state: 'RUNNING', content: null }], next_cursor: null }
       : { agents: [], agent_sessions: [], steps: [], calls: [], runs: [] } }) } as unknown as LensApiClient
     const view = render(<MantineProvider><QueryClientProvider client={f.query}>
@@ -93,7 +95,9 @@ describe('ChatView window navigation', () => {
     fireEvent.click(screen.getByText('Messages'))
     expect((await screen.findByText('RED')).closest('article')?.textContent).toContain('Withdrawn')
     expect(screen.getByText('GOLD').closest('article')?.textContent).toContain('Queued')
-    expect(view.container.querySelectorAll('.session-timeline-entry')).toHaveLength(2)
+    expect(screen.getByText('Environment snapshot').closest('article')?.textContent).toContain('system')
+    expect(screen.getByText('Tool calls · ask_user')).toBeTruthy()
+    expect(view.container.querySelectorAll('.session-timeline-entry')).toHaveLength(4)
     view.unmount()
     f.query.clear()
   })

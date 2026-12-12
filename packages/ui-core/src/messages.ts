@@ -3,6 +3,7 @@ import { usePreferences } from './local-preferences.js'
 const english = {
   approvalRoot: 'Workspace root', approvalCwd: 'Working directory', approvalArguments: 'Arguments',
   messageWithdrawn: 'Withdrawn', messageQueued: 'Queued',
+  timelineSnapshot: 'Environment snapshot', timelineTools: 'Tool calls',
   approveCall: 'Approve', rejectCall: 'Reject', loadingApproval: 'Loading call details…', reloadApproval: 'Retry',
   approvalChanged: 'The pending call has changed.', approvalUnavailable: 'Current call details could not be verified.',
   mcpDiscovered: 'Discovery succeeded.', mcpOneTool: 'Found {count} tool.', mcpTools: 'Found {count} tools.',
@@ -113,6 +114,7 @@ type Messages = Readonly<Record<MessageKey, string>>
 const chinese: Messages = {
   approvalRoot: '工作区根目录', approvalCwd: '工作目录', approvalArguments: '调用参数',
   messageWithdrawn: '已撤回', messageQueued: '排队中',
+  timelineSnapshot: '环境快照', timelineTools: '工具调用',
   approveCall: '批准', rejectCall: '拒绝', loadingApproval: '正在读取调用详情…', reloadApproval: '重试',
   approvalChanged: '待审批调用已变化。', approvalUnavailable: '无法核实当前调用详情。',
   mcpDiscovered: '工具发现成功。', mcpOneTool: '已发现 {count} 个工具。', mcpTools: '已发现 {count} 个工具。',

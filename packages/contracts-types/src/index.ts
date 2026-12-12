@@ -387,6 +387,8 @@ export interface SessionTimelineEntry extends WireRecord {
   readonly agent_name: string
   readonly parent_agent_id: Id | null
   readonly pending_status: 'queued' | 'cancelled' | null
+  readonly purpose: 'runtime_context' | null
+  readonly tool_names: readonly string[] | null
 }
 
 export interface PendingMessageSummary extends WireRecord {

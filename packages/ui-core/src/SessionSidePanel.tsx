@@ -163,7 +163,9 @@ function SessionTimelineInspector({ client, sessionId }: { readonly client: Lens
         {entries.map((entry) => (
           <article className="session-timeline-entry" key={entry.id}>
             <div className="session-timeline-entry__meta">
-              <Badge color={entry.state === 'user' ? 'blue' : entry.state === 'assistant' ? 'green' : 'gray'} variant="light">{entry.state}</Badge>
+              {entry.purpose === 'runtime_context'
+                ? <Badge color="gray" variant="light">system</Badge>
+                : <Badge color={entry.state === 'user' ? 'blue' : entry.state === 'assistant' ? 'green' : 'gray'} variant="light">{entry.state}</Badge>}
               {entry.pending_status === 'cancelled' && <Badge color="orange" variant="light">{t.messageWithdrawn}</Badge>}
               {entry.pending_status === 'queued' && <Badge color="blue" variant="light">{t.messageQueued}</Badge>}
               <strong>{entry.agent_name}</strong>
@@ -171,7 +173,10 @@ function SessionTimelineInspector({ client, sessionId }: { readonly client: Lens
               <Code title={entry.id}>{compactId(entry.id)}</Code>
               <time>{new Date(entry.created_at).toLocaleString()}</time>
             </div>
-            <p className="session-timeline-entry__body">{entry.content}</p>
+            {entry.purpose === 'runtime_context'
+              ? <Disclosure label={t.timelineSnapshot}><p className="session-timeline-entry__body">{entry.content}</p></Disclosure>
+              : <p className="session-timeline-entry__body">{entry.tool_names?.length
+                ? `${t.timelineTools} · ${entry.tool_names.join(', ')}` : entry.content}</p>}
           </article>
         ))}
       </div>
