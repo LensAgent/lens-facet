@@ -1,6 +1,8 @@
 import { usePreferences } from './local-preferences.js'
 
 const english = {
+  serviceTier: 'Service tier', projectTier: 'Project default', tierPrice: 'Provider pricing and availability vary by tier.',
+  tierReport: 'Requested tier {requested} · Actual tier {reported}', tierUnknown: 'not reported',
   terminal_unassigned: 'No terminal tool assigned', terminal_policy_denied: 'Terminal blocked by this policy',
   terminal_permission_denied: 'Terminal blocked by client permissions', terminal_ask: 'Terminal requires approval',
   terminal_auto_approve: 'Terminal subject to automatic review', terminal_full_access: 'Terminal permitted by this policy',
@@ -98,6 +100,8 @@ type MessageKey = keyof typeof english
 type Messages = Readonly<Record<MessageKey, string>>
 
 const chinese: Messages = {
+  serviceTier: '服务档位', projectTier: '跟随项目', tierPrice: '不同档位的价格与可用性由供应商决定。',
+  tierReport: '请求档位 {requested} · 实际档位 {reported}', tierUnknown: '未报告',
   terminal_unassigned: '未分配终端工具', terminal_policy_denied: '当前策略禁止执行终端命令',
   terminal_permission_denied: '当前客户端无权执行终端命令', terminal_ask: '执行终端命令需先审批',
   terminal_auto_approve: '终端命令需自动审核', terminal_full_access: '当前策略允许执行终端命令',

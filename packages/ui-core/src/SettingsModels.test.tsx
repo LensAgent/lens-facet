@@ -90,6 +90,17 @@ it('distinguishes an unresolved environment reference from a stored credential a
   expect(parse(fixture.saved().content).providers.fixture.options.apiKey).toEqual({ env: 'FIXTURE_VARIABLE', optional: true })
 })
 
+it('opts a single OpenAI model into priority processing only when explicitly selected', async () => {
+  const fixture = draw({ content: initialContent.replace('@ai-sdk/openai-compatible', '@ai-sdk/openai'),
+    readOptions: async () => ({ ...runtimeOptions, openai_service_tier_supported: true }) })
+  const input = await screen.findByRole('combobox', { name: 'Service tier · fixture/fixture-model' })
+  expect((input as HTMLSelectElement).value).toBe('')
+  fireEvent.change(input, { target: { value: 'priority' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save model' }))
+  await waitFor(() => expect(fixture.writes()).toHaveLength(1))
+  expect(parse(fixture.saved().content).providers.fixture.models['fixture-model'].serviceTier).toBe('priority')
+})
+
 it('does not offer native search for a Google model', async () => {
   draw({ content: initialContent.replace('@ai-sdk/openai-compatible', '@ai-sdk/google'),
     readOptions: async () => ({ ...runtimeOptions, google_model_adapter_supported: true }) })

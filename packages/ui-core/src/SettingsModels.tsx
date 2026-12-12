@@ -314,6 +314,8 @@ function ModelEditor({ client, document, provider, model, options, community, on
   const [contextTouched, setContextTouched] = useState(false)
   const [selectedCatalog, setSelectedCatalog] = useState<CatalogProvenance | null>(null)
   const [harnessProfile, setHarnessProfile] = useState(model?.harnessProfile ?? '')
+  const [serviceTier, setServiceTier] = useState(stringValue(model?.raw.serviceTier))
+  const supportsTiers = provider.adapter === '@ai-sdk/openai' && options?.openai_service_tier_supported === true
   const [usageReliable, setUsageReliable] = useState(booleanChoice(model?.usageReliable))
   const [cacheSupported, setCacheSupported] = useState(booleanChoice(model?.cacheSupported))
   const [nativeWebSearch, setNativeWebSearch] = useState(booleanChoice(booleanOrNull(model?.raw.nativeWebSearch)))
@@ -324,6 +326,7 @@ function ModelEditor({ client, document, provider, model, options, community, on
     setContextTouched(false)
     setSelectedCatalog(null)
     setHarnessProfile(model?.harnessProfile ?? '')
+    setServiceTier(stringValue(model?.raw.serviceTier))
     setUsageReliable(booleanChoice(model?.usageReliable))
     setCacheSupported(booleanChoice(model?.cacheSupported))
     setNativeWebSearch(booleanChoice(booleanOrNull(model?.raw.nativeWebSearch)))
@@ -352,6 +355,10 @@ function ModelEditor({ client, document, provider, model, options, community, on
       if (isNew && provider.models.some((entry) => entry.modelId === id)) throw inputError(`Model "${id}" already exists.`)
       const value: Record<string, unknown> = { ...(model?.raw ?? {}) }
       value.contextWindowTokens = context
+      if (supportsTiers) {
+        if (serviceTier) value.serviceTier = serviceTier
+        else delete value.serviceTier
+      }
       if (selectedCatalog !== null && selectedCatalog.modelId === id && selectedCatalog.contextWindowTokens === context) value.catalogMetadata = selectedCatalog
       if (harnessProfile.trim().length === 0) delete value.harnessProfile
       else value.harnessProfile = harnessProfile.trim()
@@ -379,6 +386,16 @@ function ModelEditor({ client, document, provider, model, options, community, on
     <article className={isNew ? 'settings-provider settings-provider--new settings-model-editor' : 'settings-provider settings-model-editor'}>
       <header><div><span className="settings-kicker">{isNew ? 'New model' : 'Model'}</span><strong>{isNew ? 'Add model' : model?.modelId}</strong></div><code>{reference}</code></header>
       <div className="settings-form-grid settings-form-grid--model">
+        {supportsTiers && <label><span>{t.serviceTier}</span>
+          <NativeSelect aria-label={`${t.serviceTier} · ${reference}`} value={serviceTier} onChange={event => setServiceTier(event.target.value)}>
+            <option value="">{t.projectTier}</option>
+            <option value="auto">Auto</option>
+            <option value="default">Standard</option>
+            <option value="priority">Fast (priority)</option>
+            <option value="flex">Flex</option>
+          </NativeSelect>
+          <small>{t.tierPrice}</small>
+        </label>}
         <label><span>Model name</span><Input disabled={!isNew} value={modelId} placeholder="gpt-4o" onChange={(event) => { setModelId(event.target.value); setSelectedCatalog(null) }} /></label>
         <TextInput label="Context length" aria-label="Context length" type="number" required min={1} max={Number.MAX_SAFE_INTEGER} step={1} value={contextWindowTokens} placeholder="400000" error={contextTouched ? contextError : null} errorProps={{ role: 'alert' }} onBlur={() => setContextTouched(true)} onChange={(event) => { setContextWindowTokens(event.target.value); setSelectedCatalog(null) }} />
         <label><span>Model reasoning efforts</span><Input value={reasoningEfforts} placeholder={effortsText(provider.raw.reasoningEfforts) || 'e.g. none, low, medium, high'} onChange={(event) => setReasoningEfforts(event.target.value)} /><small>Comma-separated upstream values. Leave blank to inherit Provider reasoningEfforts; at least one level must be configured.</small></label>

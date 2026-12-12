@@ -36,6 +36,16 @@ function openDetails() {
   fireEvent(details, new Event('toggle', { bubbles: true }))
 }
 
+it('distinguishes a priority request from a standard or missing provider receipt', async () => {
+  draw({ attempts: () => ({ items: [
+    { id: 'one', kind: 'agent', preparation: { requested_service_tier: 'priority' }, observation: { service_tier: 'default' } },
+    { id: 'two', kind: 'agent', preparation: { requested_service_tier: 'priority' } }
+  ] }) })
+  openDetails()
+  await screen.findByText('Requested tier priority · Actual tier default')
+  expect(screen.getByText('Requested tier priority · Actual tier not reported')).toBeTruthy()
+})
+
 it('uses a recorded source step and never guesses one from a current Agent model', () => {
   expect(messageSourceStep({ metadata: { source_step_id: 'step-fixture' } } as unknown as MessageDocument)).toBe('step-fixture')
   expect(messageSourceStep({ metadata: { source_step_id: 7, model: 'current/model' } } as unknown as MessageDocument)).toBeNull()

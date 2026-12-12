@@ -673,6 +673,7 @@ export interface ConfigOptions extends WireRecord {
   readonly provider_model_catalog_supported?: boolean
   readonly community_model_catalog_supported?: boolean
   readonly google_model_adapter_supported?: boolean
+  readonly openai_service_tier_supported?: boolean
   readonly turn_effects_supported?: boolean
   readonly directory_snapshot_paging_supported?: boolean
   readonly context_override_cas_supported?: boolean

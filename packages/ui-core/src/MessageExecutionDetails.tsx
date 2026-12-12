@@ -7,6 +7,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { ErrorDetail } from './RouteRunner.js'
 import { RecoveryGuidance } from './recovery-guidance.js'
+import { message, useMessages } from './messages.js'
 
 /** Only the persisted source step is a reliable link; the Agent's current model is not history. */
 export function messageSourceStep(message: MessageDocument): string | null {
@@ -73,6 +74,7 @@ function StepDetails({ client, stepId, streaming }: { readonly client: LensApiCl
       : <ul>{models.map((item, index) => <li key={text(item.attempt_id) ?? text(item.id) ?? index}>
         <strong>{text(item.model) ?? 'Model unknown'}</strong> · {attemptStatus(item)}
         {text(item.error_code) !== null && <> · {text(item.error_code)}<RecoveryGuidance code={text(item.error_code)} /></>}
+        <ServiceTier attempt={item} />
         <RequestSnapshotStatus attempt={item} />
         <PromptSources attempt={item} />
       </li>)}</ul>)}
@@ -118,6 +120,14 @@ function StepDetails({ client, stepId, streaming }: { readonly client: LensApiCl
       <Button size="compact-xs" variant="subtle" onClick={() => navigation().setTab('calls')}>View calls</Button>
     </div>
   </div>
+}
+
+function ServiceTier({ attempt }: { readonly attempt: WireRecord }) {
+  const t = useMessages()
+  const requested = text(object(attempt.preparation)?.requested_service_tier)
+  const reported = text(object(attempt.observation)?.service_tier)
+  if (requested === null && reported === null) return null
+  return <p>{message(t.tierReport, { requested: requested ?? t.projectTier, reported: reported ?? t.tierUnknown })}</p>
 }
 
 function RequestSnapshotStatus({ attempt }: { readonly attempt: WireRecord }) {
