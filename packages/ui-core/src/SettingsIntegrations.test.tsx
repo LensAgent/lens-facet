@@ -36,6 +36,7 @@ function draw(pending = false) {
 it('keeps discovered MCP tools opt-in and scopes each change to the chosen role', async () => {
   const saved = draw()
   const option = await screen.findByRole('checkbox', { name: 'agent · mcp:math/double' })
+  expect(screen.getByText('Found 1 tool.')).toBeTruthy()
   expect(screen.queryByText('mcp:other/read')).toBeNull()
   expect(saved).toHaveLength(0)
   fireEvent.click(option)

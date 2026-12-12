@@ -1,7 +1,7 @@
 import { saveConfig } from './save-config.js'
 import { CONFIG_OPTIONS_QUERY_KEY, CONFIG_QUERY_KEY, useConfigDocument, useConfigOptions } from './config-queries.js'
 import { parseRuntimeRoles } from './SettingsAgents.js'
-import { useMessages } from './messages.js'
+import { message, useMessages } from './messages.js'
 import { normalizeError } from './operation-errors.js'
 import { requireRoute, LensApiError, type ApiResponse, type LensApiClient } from '@lens/api-client'
 import type { ConfigDocument } from '@lens/contracts-types'
@@ -227,7 +227,8 @@ function McpDiscovery({ client, document, serverId }: { readonly client: LensApi
   if (pending) return <p className="settings-note" role="status">{t.mcpRestart}</p>
   return <>
     <p className="settings-note">{discovery === undefined ? 'Discovery status unavailable or pending restart.'
-      : discovery.state === 'succeeded' ? `Latest discovery succeeded${discovery.tool_count === null ? '.' : `: ${discovery.tool_count} tools.`}`
+      : discovery.state === 'succeeded' ? discovery.tool_count === null ? t.mcpDiscovered
+        : message(discovery.tool_count === 1 ? t.mcpOneTool : t.mcpTools, { count: String(discovery.tool_count) })
         : `Latest discovery failed${discovery.error_code === undefined ? '.' : `: ${discovery.error_code}.`} Previously discovered tools may remain available.`}</p>
     <Button size="compact-sm" variant="default" leftSection={<RefreshCw size={14} />} loading={refresh.isPending}
       disabled={discovery === undefined} onClick={() => refresh.mutate()}>Refresh discovery</Button>

@@ -1,6 +1,7 @@
 import { usePreferences } from './local-preferences.js'
 
 const english = {
+  mcpDiscovered: 'Discovery succeeded.', mcpOneTool: 'Found {count} tool.', mcpTools: 'Found {count} tools.',
   todoProgress: '{done}/{total} done', todoStopped: 'Run ended with this item still marked in progress',
   credentialRestart: 'The configured variable is unavailable to this Core process. A new or changed environment variable requires a Core restart.',
   credentialSource: 'Credential source', credentialVariable: 'Environment variable', credentialLiteral: 'Paste an API key',
@@ -106,6 +107,7 @@ type MessageKey = keyof typeof english
 type Messages = Readonly<Record<MessageKey, string>>
 
 const chinese: Messages = {
+  mcpDiscovered: '工具发现成功。', mcpOneTool: '已发现 {count} 个工具。', mcpTools: '已发现 {count} 个工具。',
   todoProgress: '已完成 {done}/{total}', todoStopped: '运行已结束，此项仍标为进行中',
   credentialRestart: '当前 Core 进程未读取到配置的环境变量。新增或更改环境变量后需要重启 Core。',
   credentialSource: '凭据来源', credentialVariable: '环境变量', credentialLiteral: '粘贴 API 密钥',
