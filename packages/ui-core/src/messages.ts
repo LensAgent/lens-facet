@@ -1,6 +1,8 @@
 import { usePreferences } from './local-preferences.js'
 
 const english = {
+  runs: 'Runs', trace: 'Trace', sessionHistory: 'Session history', sessionActions: 'Session actions',
+  oneRecord: '{count} record', recordCount: '{count} records',
   call_llm: 'Agent call', call_user: 'User call', call_program: 'Programmatic call', parentCall: 'Parent call',
   serviceTier: 'Service tier', projectTier: 'Project default', tierPrice: 'Provider pricing and availability vary by tier.',
   tierReport: 'Requested tier {requested} · Actual tier {reported}', tierUnknown: 'not reported',
@@ -101,6 +103,8 @@ type MessageKey = keyof typeof english
 type Messages = Readonly<Record<MessageKey, string>>
 
 const chinese: Messages = {
+  runs: '运行', trace: '跟踪', sessionHistory: '会话历史', sessionActions: '会话操作',
+  oneRecord: '{count} 条记录', recordCount: '{count} 条记录',
   call_llm: 'Agent 调用', call_user: '用户调用', call_program: '程序化调用', parentCall: '父调用',
   serviceTier: '服务档位', projectTier: '跟随项目', tierPrice: '不同档位的价格与可用性由供应商决定。',
   tierReport: '请求档位 {requested} · 实际档位 {reported}', tierUnknown: '未报告',

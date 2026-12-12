@@ -101,6 +101,12 @@ it('opts a single OpenAI model into priority processing only when explicitly sel
   expect(parse(fixture.saved().content).providers.fixture.models['fixture-model'].serviceTier).toBe('priority')
 })
 
+it('uses a singular model count in the provider list and editor', async () => {
+  draw()
+  await waitFor(() => expect(screen.getAllByText('1 model')).toHaveLength(2))
+  expect(screen.queryByText('1 models')).toBeNull()
+})
+
 it('does not offer native search for a Google model', async () => {
   draw({ content: initialContent.replace('@ai-sdk/openai-compatible', '@ai-sdk/google'),
     readOptions: async () => ({ ...runtimeOptions, google_model_adapter_supported: true }) })

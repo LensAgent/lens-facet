@@ -57,6 +57,7 @@ interface CatalogProvenance {
 }
 
 export function SettingsModels({ client, initialProviderId = null }: { readonly client: LensApiClient; readonly initialProviderId?: string | null }) {
+  const t = useMessages()
   const configQuery = useConfigDocument(client)
   const configOptionsQuery = useConfigOptions(client)
   const [selectedProviderId, setSelectedProviderId] = useState<string | null>(initialProviderId)
@@ -120,7 +121,7 @@ export function SettingsModels({ client, initialProviderId = null }: { readonly 
                 onClick={() => { setAddingProvider(false); setSelectedProviderId(provider.providerId) }}
               >
                 <span><Server size={15} /><strong>{provider.providerId}</strong></span>
-                <small>{provider.models.length} models</small>
+                <small>{message(provider.models.length === 1 ? t.oneModel : t.modelCount, { count: String(provider.models.length) })}</small>
               </button>
             ))}
           </aside>
@@ -215,7 +216,7 @@ function ProviderEditor({
     <div className={isNew ? 'settings-provider settings-provider--new' : 'settings-provider settings-provider--editor'}>
       <header>
         <div><span className="settings-kicker">{isNew ? 'New connection' : 'Provider'}</span><strong>{isNew ? 'Add provider' : provider?.providerId}</strong></div>
-        {!isNew && <code>{provider?.models?.length ?? 0} models</code>}
+        {provider && <code>{message(provider.models.length === 1 ? t.oneModel : t.modelCount, { count: String(provider.models.length) })}</code>}
       </header>
       <div className="settings-form-grid">
         <label><span>Provider ID</span><Input disabled={!isNew} value={providerId} placeholder="e.g. openai" onChange={(event) => setProviderId(event.target.value)} /></label>

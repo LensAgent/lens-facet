@@ -1,4 +1,4 @@
-import { useMessages } from './messages.js'
+import { message, useMessages } from './messages.js'
 import { normalizeError } from './operation-errors.js'
 import { requireRoute, type LensApiClient } from '@lens/api-client'
 import type { Page, SessionSnapshot, SessionTimelineEntry } from '@lens/contracts-types'
@@ -39,7 +39,7 @@ export function SessionTabBar({ activeTab, onChange }: { readonly activeTab: Ses
     <label><ListTree size={16} /><select value={activeTab === 'chat' ? '' : activeTab} aria-label={t.inspectSession}
       onChange={e => onChange(e.target.value as SessionTab)}>
       <option value="" disabled>{t.inspectSession}</option>
-      {SESSION_TABS.filter(item => item.id !== 'chat').map(item => <option value={item.id} key={item.id}>{item.label}</option>)}
+      {SESSION_TABS.map(item => item.id !== 'chat' && <option value={item.id} key={item.id}>{t[item.id]}</option>)}
     </select></label>
   </nav>
 }
@@ -253,6 +253,7 @@ function TraceInspector({ client, sessionId }: { readonly client: LensApiClient;
 }
 
 function RunsInspector({ client, sessionId }: { readonly client: LensApiClient; readonly sessionId: string }) {
+  const t = useMessages()
   const query = useSessionSnapshot(client, sessionId)
   if (query.isPending) return <InspectorLoading label="Runs" />
   if (query.error !== null) return <ErrorDetail error={normalizeError(query.error)} />
@@ -263,13 +264,18 @@ function RunsInspector({ client, sessionId }: { readonly client: LensApiClient; 
   return (
     <section className="session-record-view">
       <header className="session-record-view__header">
-        <div><span className="eyebrow">Session history</span><h2>Runs</h2></div>
-        <Badge color="blue" variant="light">{snapshot.runs.length} records</Badge>
+        <div><span className="eyebrow">{t.sessionHistory}</span><h2>{t.runs}</h2></div>
+        <Badge color="blue" variant="light">{message(snapshot.runs.length === 1 ? t.oneRecord : t.recordCount, { count: String(snapshot.runs.length) })}</Badge>
       </header>
       <div className="session-record-list">
         {[...snapshot.runs].reverse().map((run) => (
           <article className="session-record" key={run.run_id}>
-            <div className="session-record__leading"><span className={`run-status run-status--${run.status.toLowerCase()}`} /><div><strong>{run.status}</strong><span>{agentNames.get(runtimeAgents.get(run.agent_session_id) ?? '') ?? 'Agent'}</span></div></div>
+            <div className="session-record__leading">
+              <span className={`run-status run-status--${run.status.toLowerCase()}`} />
+              <div><strong>{run.status}</strong>
+                <span title={run.goal_preview ?? undefined}>{run.goal_preview?.trim() || agentNames.get(runtimeAgents.get(run.agent_session_id) ?? '') || 'Agent'}</span>
+              </div>
+            </div>
             <Code title={run.run_id}>{compactId(run.run_id)}</Code>
             <time>{new Date(run.created_at).toLocaleString()}</time>
             {run.error_code !== null && <em>{run.error_code}</em>}
@@ -281,6 +287,7 @@ function RunsInspector({ client, sessionId }: { readonly client: LensApiClient; 
 }
 
 function CallsInspector({ client, sessionId }: { readonly client: LensApiClient; readonly sessionId: string }) {
+  const t = useMessages()
   const query = useSessionSnapshot(client, sessionId)
   const action = useCallAction(client)
   if (query.isPending) return <InspectorLoading label="Calls" />
@@ -289,8 +296,8 @@ function CallsInspector({ client, sessionId }: { readonly client: LensApiClient;
   return (
     <section className="session-record-view">
       <header className="session-record-view__header">
-        <div><span className="eyebrow">Session actions</span><h2>Calls</h2></div>
-        <Badge color="blue" variant="light">{calls.length} records</Badge>
+        <div><span className="eyebrow">{t.sessionActions}</span><h2>{t.calls}</h2></div>
+        <Badge color="blue" variant="light">{message(calls.length === 1 ? t.oneRecord : t.recordCount, { count: String(calls.length) })}</Badge>
       </header>
       <div className="calls-view__list">
         {calls.length === 0 && <EmptyState className="session-view-empty">No Calls recorded for this Session.</EmptyState>}

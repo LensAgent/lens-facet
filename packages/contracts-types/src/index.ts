@@ -285,6 +285,7 @@ export type RunStatus = 'READY' | 'RUNNING' | 'WAITING' | 'COMPLETED' | 'FAILED'
 export const ACTIVE_RUN_STATUSES: readonly RunStatus[] = ['READY', 'RUNNING', 'WAITING']
 
 export interface RunSummary extends WireRecord {
+  readonly goal_preview?: string | null
   readonly retryable?: boolean
   readonly run_id: Id
   readonly session_id: Id
