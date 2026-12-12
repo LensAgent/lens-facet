@@ -504,7 +504,7 @@ export function ChatView({
         {showingLatest && waitingCalls.map((call) => (
           <CallTimelineItem
             client={client}
-            actionPending={callAction.isPending}
+            actionPending={!synced || callAction.isPending}
             call={call}
             key={call.call_id}
             onAction={(routeId, body) => callAction.mutate({ routeId, callId: call.call_id, body })}

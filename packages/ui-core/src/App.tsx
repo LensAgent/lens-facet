@@ -363,6 +363,9 @@ function SessionOverview({
   readonly onOpenProject: (workspaceId?: string | null) => void
 }) {
   const phase = useStore(connectionStore, (state) => state.phase)
+  const resuming = useStore(connectionStore, state => state.snapshot !== null
+    && state.snapshot.instance_epoch === state.instanceEpoch && state.snapshot.pair_digest === state.pairDigest
+    && ['resyncing', 'health', 'ready', 'subscribing', 'snapshot'].includes(state.phase))
   const taskQuery = useQuery({
     queryKey: queryKeys.route(client.scopeKey, 'TASK-03', { task_id: taskId }, {}),
     queryFn: async ({ signal }) => {
@@ -390,7 +393,10 @@ function SessionOverview({
   const createSession = useCreateTaskSession(client, taskId, taskSessionsQuery.data?.data.items ?? [], session => onSelectSession(session.session_id))
   const preferences = usePreferences()
 
-  if (phase !== 'synced') return <div className="session-landing"><p>Waiting for a synchronized connection.</p></div>
+  // Keep the current conversation mounted during a transient reconnect. Switching projects clears the snapshot.
+  if (phase !== 'synced' && !(resuming && sessionId !== null && sessionQuery.data !== undefined)) {
+    return <div className="session-landing"><p>Waiting for a synchronized connection.</p></div>
+  }
   if (sessionId === null) {
     if (taskQuery.isPending) return <div className="session-landing"><p>Loading task...</p></div>
     if (taskQuery.error || taskQuery.data === undefined) return <div className="session-landing"><p>Could not load this task.</p></div>
@@ -465,7 +471,7 @@ function SessionOverview({
   const activeAgentId = activeAgent?.agent_id ?? null
 
   return (
-    <section className="session-overview">
+    <section className="session-overview" inert={phase !== 'synced'} aria-busy={phase !== 'synced'}>
       <header className="session-overview__header">
         <div>
           <div className="session-breadcrumb" aria-label="Current location">

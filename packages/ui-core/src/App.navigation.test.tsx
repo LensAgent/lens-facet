@@ -8,17 +8,26 @@ import { App } from './App.js'
 import { mountWorkspace, WorkspaceHost } from './WorkspaceLayout.js'
 
 const initialNavigation = navigationStore.getState()
-const initialPhase = connectionStore.getState().phase
+const initialConnection = connectionStore.getState()
 let dispose: (() => void) | undefined
 afterEach(() => {
   act(() => dispose?.())
   navigationStore.setState(initialNavigation)
-  connectionStore.setState({ phase: initialPhase })
+  connectionStore.setState(initialConnection)
 })
 
-function mountApp() {
+function mountApp(withApproval = false) {
   const root = document.body.appendChild(document.createElement('div'))
   const request = vi.fn(async (input: RequestInput) => {
+    if (withApproval) {
+      const agent = { agent_id: 'a', name: 'Agent', model_reference: null }
+      const call = { agent_id: 'a', call_id: 'pending', requested_capability: 'check_sum', capability_id: 'check_sum',
+        state: 'WAITING', wait_reason: 'user_input', user_prompt: { kind: 'policy_approval', question: 'Allow check?' }, revision: 1 }
+      if (input.route.id === 'SES-03') return { data: { session: { session_id: 's', title: 'Session', status: 'waiting' }, root_agent: agent } }
+      if (input.route.id === 'AG-01') return { data: { agent, session: { context_revision: 1 }, active_run: null } }
+      if (input.route.id === 'CALL-01') return { data: { items: [call] } }
+      if (input.route.id === 'CALL-03') return { data: { summary: call, arguments: { cents: [15] } } }
+    }
     if (input.route.id === 'PRJ-01') return { data: { items: [{ project_id: 'p', name: 'Project' }] } }
     if (input.route.id === 'WSP-01') return { data: { items: [
       { workspace_id: 'other', name: 'Other', paths: ['other'], is_default: false },
@@ -44,6 +53,31 @@ function mountApp() {
   dispose = () => { unmount(); queries.clear(); root.remove() }
   return request
 }
+
+it.each([
+  { phase: 'pair-gate' },
+  { phase: 'resyncing', snapshot: null },
+  { phase: 'ready', instanceEpoch: 'another-instance' },
+  { phase: 'subscribing', pairDigest: 'changed' }
+] as const)('keeps approvals inert during a same-instance resync, then hides them on %j', async boundary => {
+  navigation().openTask('p', 't', 's')
+  connectionStore.setState({ instanceEpoch: 'live', pairDigest: 'pair', snapshot: { instance_epoch: 'live', state_revision: '1', metadata_revision: '1',
+    config_digest: 'config', pair_digest: 'pair', runtime_contract_digest: 'contract', generated_at: '2026-01-01T00:00:00Z' } })
+  mountApp(true)
+  const button = await screen.findByRole('button', { name: 'Approve' }) as HTMLButtonElement
+  await waitFor(() => expect(button.disabled).toBe(false))
+  for (const phase of ['resyncing', 'health', 'ready', 'subscribing', 'snapshot'] as const) {
+    act(() => { connectionStore.setState({ phase }) })
+    expect(button.isConnected).toBe(true)
+    expect(button.disabled).toBe(true)
+    expect(button.closest('.session-overview')?.hasAttribute('inert')).toBe(true)
+  }
+  act(() => { connectionStore.setState({ phase: 'synced' }) })
+  await waitFor(() => expect(button.disabled).toBe(false))
+  expect(screen.getByRole('button', { name: 'Approve' })).toBe(button)
+  act(() => { connectionStore.setState(boundary) })
+  expect(button.isConnected).toBe(false)
+})
 
 it('opens the existing Session selected on the Task page', async () => {
   navigation().openTask('p', 't')
