@@ -1,6 +1,8 @@
 import { usePreferences } from './local-preferences.js'
 
 const english = {
+  unsharedSkills: 'Skipped workspaces on {executors}. Skill discovery requires a verified shared filesystem.',
+  unavailableSkills: 'Skill discovery is unavailable. Any previous results are shown below.', emptySkills: 'No Skills found.',
   mcpRestart: 'MCP changes are pending a Core restart. Discovery still uses the previous configuration.',
   mcpRoles: 'Tool assignments for new agents', mcpExistingAgents: 'Existing agents keep their assignments until refreshed. Tool policies still apply.',
   missingCredential: 'No credential is available for {model}.', configureModel: 'Configure model',
@@ -92,6 +94,8 @@ type MessageKey = keyof typeof english
 type Messages = Readonly<Record<MessageKey, string>>
 
 const chinese: Messages = {
+  unsharedSkills: '已跳过 {executors} 上未验证共享文件系统的工作区，无法扫描其中的 Skill。',
+  unavailableSkills: 'Skill 发现暂不可用。下方保留上次扫描结果。', emptySkills: '没有发现 Skill。',
   mcpRestart: 'MCP 配置等待 Core 重启，当前工具发现仍使用原配置。',
   mcpRoles: '新建 Agent 的工具分配', mcpExistingAgents: '现有 Agent 刷新分配后生效。工具仍受权限策略约束。',
   missingCredential: '{model} 缺少可用凭据。', configureModel: '配置模型',

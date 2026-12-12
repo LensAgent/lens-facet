@@ -7,8 +7,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Save } from 'lucide-react'
 import { useState } from 'react'
 import { ErrorDetail } from './RouteRunner.js'
+import { message, useMessages } from './messages.js'
 
 export function ProjectSkills({ client, projectId }: { readonly client: LensApiClient; readonly projectId: string }) {
+  const t = useMessages()
   const queryClient = useQueryClient()
   const key = queryKeys.route(client.scopeKey, 'PRJ-12', { project_id: projectId }, {})
   const [draft, setDraft] = useState<{ readonly disabled: readonly string[]; readonly revision: number } | null>(null)
@@ -31,6 +33,7 @@ export function ProjectSkills({ client, projectId }: { readonly client: LensApiC
   </section>
 
   const disabled = draft?.disabled ?? query.data.disabled_skill_ids
+  const unshared = query.data.unshared_executors ?? []
   const skills = new Map(query.data.skills.map(skill => [skill.capability_id, skill]))
   const discovered = new Set(skills.keys())
   for (const id of [...query.data.disabled_skill_ids, ...disabled]) if (!skills.has(id)) skills.set(id, { capability_id: id, name: id, description: '' })
@@ -38,7 +41,8 @@ export function ProjectSkills({ client, projectId }: { readonly client: LensApiC
   const conflict = save.error instanceof LensApiError && save.error.code === 'REVISION_CONFLICT'
   return <section className="project-skills">
     <h3>Project Skills</h3>
-    {query.data.discovery_available === false && <p role="status">Skill discovery is unavailable. Showing the previous catalog.</p>}
+    {unshared.length > 0 && <p role="status">{message(t.unsharedSkills, { executors: unshared.join(', ') })}</p>}
+    {query.data.discovery_available === false && unshared.length === 0 && <p role="status">{t.unavailableSkills}</p>}
     {(query.data.issues?.length ?? 0) > 0 && <ul className="project-skills__issues">
       {query.data.issues?.map((issue, index) => <li key={index}>
         {issue.code === 'skill_conflict'
@@ -46,7 +50,7 @@ export function ProjectSkills({ client, projectId }: { readonly client: LensApiC
           : `${sourceLabel(issue.source)}: ${issue.reason === 'unreadable' ? 'cannot be read' : 'invalid Skill metadata'}${issue.retained === true ? '; using the previous version' : '; no previous version is available'}.`}
       </li>)}
     </ul>}
-    {skills.size === 0 ? <p>No Skills found.</p> : <div className="project-skills__list">
+    {skills.size === 0 ? query.data.discovery_available !== false && <p>{t.emptySkills}</p> : <div className="project-skills__list">
       {[...skills.values()].sort((left, right) => left.capability_id.localeCompare(right.capability_id)).map(skill => <div key={skill.capability_id}>
         <Checkbox label={skill.name} checked={!disabled.includes(skill.capability_id)} disabled={save.isPending}
           onChange={event => {
@@ -77,6 +81,7 @@ function parseSkills(value: unknown): ProjectSkillSettings {
       && typeof skill.name === 'string' && typeof skill.description === 'string' && (skill.source === undefined || source(skill.source))
       && (skill.outdated_agents === undefined || typeof skill.outdated_agents === 'number' && Number.isSafeInteger(skill.outdated_agents) && skill.outdated_agents >= 0))
     || value.discovery_available !== undefined && typeof value.discovery_available !== 'boolean'
+    || value.unshared_executors !== undefined && (!Array.isArray(value.unshared_executors) || !value.unshared_executors.every(id => typeof id === 'string'))
     || value.issues !== undefined && (!Array.isArray(value.issues) || !value.issues.every(issue => record(issue) && typeof issue.code === 'string'
       && source(issue.source) && (issue.selected_source === undefined || source(issue.selected_source))))) {
     throw new LensApiError({ code: 'CLIENT_RESPONSE_INVALID', message: 'Project Skill settings are incomplete.' })

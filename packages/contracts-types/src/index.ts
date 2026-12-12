@@ -166,6 +166,7 @@ export interface ProjectSkillSettings extends WireRecord {
   readonly disabled_skill_ids: readonly string[]
   readonly skills: readonly ProjectSkill[]
   readonly discovery_available?: boolean
+  readonly unshared_executors?: readonly string[]
   readonly issues?: readonly ProjectSkillIssue[]
 }
 

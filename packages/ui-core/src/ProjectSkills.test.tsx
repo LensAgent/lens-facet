@@ -9,7 +9,7 @@ import { ProjectSkills } from './ProjectSkills.js'
 const queries: QueryClient[] = []
 afterEach(() => { cleanup(); for (const query of queries.splice(0)) query.clear() })
 
-function setup(options: { readonly conflict?: boolean; readonly malformed?: boolean; readonly unsupported?: boolean } = {}) {
+function setup(options: { readonly conflict?: boolean; readonly malformed?: boolean; readonly unsupported?: boolean; readonly unshared?: boolean } = {}) {
   const query = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   queries.push(query)
   let data = { project_revision: 3, disabled_skill_ids: ['skill:missing', 'skill:disabled'], skills: [
@@ -18,6 +18,7 @@ function setup(options: { readonly conflict?: boolean; readonly malformed?: bool
   ] }
   const request = vi.fn(async (input: RequestInput) => {
     if (input.route.id === 'PRJ-12') {
+      if (options.unshared) return { data: { project_revision: 1, skills: [], disabled_skill_ids: [], discovery_available: false, unshared_executors: ['remote'] } }
       if (options.unsupported) throw new LensApiError({ code: 'ROUTE_NOT_FOUND', message: 'The requested Route does not exist.' })
       return { data: options.malformed ? { skills: [] } : data }
     }
@@ -35,6 +36,12 @@ function setup(options: { readonly conflict?: boolean; readonly malformed?: bool
   render(<MantineProvider><QueryClientProvider client={query}><ProjectSkills client={client} projectId="project-one" /></QueryClientProvider></MantineProvider>)
   return { request, query, advance: () => { data = { ...data, project_revision: 4 } } }
 }
+
+it('explains unverified workspaces without reporting an empty scan', async () => {
+  setup({ unshared: true })
+  await screen.findByText(/Skipped workspaces on remote/)
+  expect(screen.queryByText('No Skills found.')).toBeNull()
+})
 
 it('saves discovered and missing Skill changes against the Project revision', async () => {
   const f = setup()
