@@ -653,6 +653,7 @@ export function CallTimelineItem({
   readonly onAction: (routeId: CallActionRoute, body: Readonly<Record<string, unknown>>) => void
 }) {
   const [answer, setAnswer] = useState('{}')
+  const t = useMessages()
   const parsedAnswer = parseStructuredAnswer(answer)
   const prompt = promptOf(call.user_prompt)
   const options = promptOptions(prompt)
@@ -678,9 +679,10 @@ export function CallTimelineItem({
           ? 'This action is waiting for your approval.'
           : waitingForUser
             ? prompt?.question ?? 'This action is waiting for a structured answer.'
-            : `${call.source === 'llm' ? 'Agent' : 'User'} call · ${outcomeLabel}`}
+            : `${t[`call_${call.source}`]} · ${outcomeLabel}`}
       </p>
       <dl className="call-timeline-item__facts">
+        {call.parent_call_id && <div><dt>{t.parentCall}</dt><dd title={call.parent_call_id}>{compactId(call.parent_call_id)}</dd></div>}
         <div><dt>Policy</dt><dd>{call.policy_value ?? '—'}</dd></div>
         <div><dt>Effect</dt><dd>{call.effect_scope ?? '—'}</dd></div>
         <div><dt>Revision</dt><dd>{call.revision}</dd></div>

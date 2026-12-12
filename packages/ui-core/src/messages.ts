@@ -1,6 +1,7 @@
 import { usePreferences } from './local-preferences.js'
 
 const english = {
+  call_llm: 'Agent call', call_user: 'User call', call_program: 'Programmatic call', parentCall: 'Parent call',
   serviceTier: 'Service tier', projectTier: 'Project default', tierPrice: 'Provider pricing and availability vary by tier.',
   tierReport: 'Requested tier {requested} · Actual tier {reported}', tierUnknown: 'not reported',
   terminal_unassigned: 'No terminal tool assigned', terminal_policy_denied: 'Terminal blocked by this policy',
@@ -100,6 +101,7 @@ type MessageKey = keyof typeof english
 type Messages = Readonly<Record<MessageKey, string>>
 
 const chinese: Messages = {
+  call_llm: 'Agent 调用', call_user: '用户调用', call_program: '程序化调用', parentCall: '父调用',
   serviceTier: '服务档位', projectTier: '跟随项目', tierPrice: '不同档位的价格与可用性由供应商决定。',
   tierReport: '请求档位 {requested} · 实际档位 {reported}', tierUnknown: '未报告',
   terminal_unassigned: '未分配终端工具', terminal_policy_denied: '当前策略禁止执行终端命令',

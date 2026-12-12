@@ -51,6 +51,13 @@ function draw(call: CallSummary, onAction = vi.fn()): { readonly onAction: Retur
 afterEach(cleanup)
 
 describe('CallTimelineItem', () => {
+  it.each([['program', 'Programmatic call'], ['user', 'User call'], ['llm', 'Agent call']] as const)('identifies %s calls and their parent', (source, label) => {
+    draw({ ...base, source, state: 'TERMINAL', wait_reason: null, outcome: 'success',
+      parent_call_id: source === 'program' ? 'parent-call-12345' : null })
+    expect(screen.getByText(`${label} · success`)).toBeTruthy()
+    expect(screen.queryByTitle('parent-call-12345') !== null).toBe(source === 'program')
+  })
+
   it('asks the prompt\u2019s own question, not a generic one', () => {
     draw({ ...base, user_prompt: { kind: 'policy_approval', question: 'Approve the Capability call ask_user?' } } as CallSummary)
     expect(screen.getByText('Approve the Capability call ask_user?')).not.toBeNull()

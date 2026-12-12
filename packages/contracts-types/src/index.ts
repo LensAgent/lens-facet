@@ -799,7 +799,7 @@ export interface ChangedEntityRef {
  */
 export interface CallSummary extends WireRecord {
   readonly call_id: Id
-  readonly source: 'llm' | 'user'
+  readonly source: 'llm' | 'user' | 'program'
   readonly workspace_id: Id | null
   readonly step_id: Id | null
   readonly attempt_id: Id | null
