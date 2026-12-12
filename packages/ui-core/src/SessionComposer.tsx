@@ -59,11 +59,13 @@ class PartialSessionError extends Error {
  */
 export function SessionComposer({
   client,
+  configureModel,
   projectId,
   onSessionSelected,
   onTaskSelected
 }: {
   readonly client: LensApiClient
+  readonly configureModel: (model: string) => void
   readonly projectId: string | null
   readonly onSessionSelected: (projectId: string, taskId: string, sessionId: string) => void
   readonly onTaskSelected: (projectId: string, taskId: string) => void
@@ -236,7 +238,11 @@ export function SessionComposer({
       : create.error !== null
         ? new LensApiError({ message: create.error.message })
         : null
-  const disabled = phase !== 'synced' || projectId === null
+  const models = configOptions?.models ?? []
+  const reference = selectedModel ?? configOptions?.roles?.find(role => role.role === 'agent')?.default_model_reference
+  const activeModel = models.find(option => option.model_reference === reference)
+  const missing = activeModel?.credential_status === 'missing'
+  const disabled = phase !== 'synced' || projectId === null || configOptionsQuery.isPending || missing
     || create.isPending || trimmed.length === 0 || slashMenuBlocksSubmit(slash.isOpen, slash.items.length)
 
   const submit = (): void => {
@@ -244,8 +250,6 @@ export function SessionComposer({
     create.mutate(trimmed)
   }
 
-  const models = configOptions?.models ?? []
-  const activeModel = models.find((option) => option.model_reference === selectedModel) ?? null
   const efforts = activeModel?.allowed_reasoning_efforts ?? []
   const effortLabel = selectedEffort ?? activeModel?.default_reasoning_effort ?? null
   const placeholder = phase !== 'synced'
@@ -259,6 +263,8 @@ export function SessionComposer({
       <VueSurface className="brief-page" node={h(TaskComposer, {
         t, text: message, placeholder, locked: phase !== 'synced' || create.isPending,
         pending: create.isPending, disabled, slash, enterBehavior,
+        missingCredential: missing ? formatMessage(t.missingCredential, { model: activeModel.model_reference }) : '',
+        configure: () => { if (activeModel) configureModel(activeModel.model_reference) },
         models: models.map(option => option.model_reference), model: selectedModel,
         efforts, effort: effortLabel, policies: policyPresets.map(option => option.name), policy: policyPreset,
         instructions: initialPrompt, canSuppress: configOptions?.initial_prompt_defaults_supported === true,

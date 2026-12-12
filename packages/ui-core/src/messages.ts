@@ -1,6 +1,9 @@
 import { usePreferences } from './local-preferences.js'
 
 const english = {
+  missingCredential: 'No credential is available for {model}.', configureModel: 'Configure model',
+  credentialPresent: 'Credential found. Provider access has not been tested.', credentialMissing: 'No credential found on the server.',
+  credentialOptional: 'No credential configured. This endpoint may allow anonymous access.',
   messageLens: 'Message Lens', sendMessage: 'Send message', sideQuestionLabel: 'Ask a side question', manageProjects: 'Manage projects', newConversation: 'Start conversation', noConversations: 'No conversations yet.', connectionLabel: 'Connection', firstProject: 'Create your first project', firstProjectHint: 'Choose a directory for your files and tasks.', recentWork: 'Recent tasks', emptyWork: 'Your next task starts here', noTasksYet: 'Tasks you start in this project will appear here.', files: 'Project files', switchProject: 'Switch project', findTask: 'Find a task', browseProjects: 'Browse projects', loadWorkError: 'Could not load this workspace.', updated: 'Updated', taskBrief: 'Task brief', taskOptions: 'Task options', conversation: 'Conversation', inspectSession: 'Inspect session', workbenchLabel: 'Workspace', noMatches: 'No matches.', language: 'Language', appearance: 'Appearance', light: 'Light', dark: 'Dark', system: 'System',
   enterBehavior: 'Enter key behavior', enterSend: 'Enter sends · Shift+Enter for newline',
   enterNewline: 'Enter inserts a newline · Cmd/Ctrl+Enter sends',
@@ -87,6 +90,9 @@ type MessageKey = keyof typeof english
 type Messages = Readonly<Record<MessageKey, string>>
 
 const chinese: Messages = {
+  missingCredential: '{model} 缺少可用凭据。', configureModel: '配置模型',
+  credentialPresent: '已找到凭据，尚未验证供应商是否接受。', credentialMissing: '服务器未找到可用凭据。',
+  credentialOptional: '未配置凭据。此端点可能允许匿名访问。',
   messageLens: '给 Lens 发消息', sendMessage: '发送消息', sideQuestionLabel: '提一个旁支问题', manageProjects: '管理项目', newConversation: '开始对话', noConversations: '这个任务还没有对话。', connectionLabel: '设备连接', firstProject: '创建第一个项目', firstProjectHint: '选择一个目录来存放项目文件和任务。', recentWork: '最近任务', emptyWork: '开始第一项任务', noTasksYet: '在这个项目中开始的任务将显示在这里。', files: '项目文件', switchProject: '切换项目', findTask: '搜索任务', browseProjects: '浏览项目', loadWorkError: '无法加载工作台。', updated: '更新时间', taskBrief: '任务说明', taskOptions: '任务选项', conversation: '对话', inspectSession: '检查会话', workbenchLabel: '工作台', noMatches: '没有匹配项。', language: '语言', appearance: '外观', light: '浅色', dark: '深色', system: '跟随系统',
   enterBehavior: '回车键行为', enterSend: '回车发送 · Shift+回车换行',
   enterNewline: '回车换行 · Cmd/Ctrl+回车发送',

@@ -79,6 +79,17 @@ it.each([false, true])('offers Google only when the connected Core advertises th
   }
 })
 
+it('distinguishes an unresolved environment reference from a stored credential and keeps optional on save', async () => {
+  const fixture = draw({ content: initialContent.replace('"[redacted]"', '{"env":"FIXTURE_VARIABLE","optional":true}'),
+    readOptions: async () => ({ ...runtimeOptions, models: [{ ...runtimeOptions.models[0], credential_status: 'missing' }] }) })
+  await screen.findByText('No credential found on the server.')
+  expect((screen.getByRole('combobox', { name: 'Credential source' }) as HTMLSelectElement).value).toBe('env')
+  expect(screen.getByDisplayValue('FIXTURE_VARIABLE')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Save provider' }))
+  await waitFor(() => expect(fixture.writes()).toHaveLength(1))
+  expect(parse(fixture.saved().content).providers.fixture.options.apiKey).toEqual({ env: 'FIXTURE_VARIABLE', optional: true })
+})
+
 it('does not offer native search for a Google model', async () => {
   draw({ content: initialContent.replace('@ai-sdk/openai-compatible', '@ai-sdk/google'),
     readOptions: async () => ({ ...runtimeOptions, google_model_adapter_supported: true }) })

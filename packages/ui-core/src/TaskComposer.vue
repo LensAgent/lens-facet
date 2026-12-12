@@ -7,6 +7,7 @@ import { shouldSubmitOnEnter, type EnterBehavior } from './local-preferences.js'
 
 const p = defineProps<{
   t: Messages; text: string; placeholder: string; locked: boolean; pending: boolean; disabled: boolean
+  missingCredential: string; configure: () => void
   slash: SlashCommandState; enterBehavior: EnterBehavior
   models: string[]; model: string | null; efforts: readonly string[]; effort: string | null
   policies: string[]; policy: string | null
@@ -43,6 +44,10 @@ function insertCommand() {
         <strong>{{ item.label }}</strong><span v-if="item.description">{{ item.description }}</span>
       </button>
     </div>
+      <div v-if="missingCredential" class="run-error" role="status">
+        <span>{{ missingCredential }}</span>
+        <button type="button" class="text-action" @click="configure">{{ t.configureModel }}</button>
+      </div>
       <div class="brief-actions">
         <button class="text-action" :disabled="locked" @click="insertCommand"><Slash :size="15" />{{ t.insertCommand }}</button>
         <button class="submit-brief" :disabled="disabled" :aria-busy="pending" @click="submit">{{ pending ? t.loading : t.startTask }}<ArrowRight :size="17" /></button>

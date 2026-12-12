@@ -2,6 +2,7 @@ import { saveConfig, type ConfigEdit } from './save-config.js'
 import { CONFIG_QUERY_KEY, CONFIG_OPTIONS_QUERY_KEY, useConfigDocument, useConfigOptions } from './config-queries.js'
 import { inputError, normalizeError } from './operation-errors.js'
 import type { LensApiClient } from '@lens/api-client'
+import { queryKeys } from '@lens/domain'
 import type { CommunityModelCatalog, ConfigDocument, ConfigOptions } from '@lens/contracts-types'
 import { Badge, Button, Input, NativeSelect, TextInput } from '@mantine/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -55,10 +56,10 @@ interface CatalogProvenance {
   readonly contextWindowTokens: number
 }
 
-export function SettingsModels({ client }: { readonly client: LensApiClient }) {
+export function SettingsModels({ client, initialProviderId = null }: { readonly client: LensApiClient; readonly initialProviderId?: string | null }) {
   const configQuery = useConfigDocument(client)
   const configOptionsQuery = useConfigOptions(client)
-  const [selectedProviderId, setSelectedProviderId] = useState<string | null>(null)
+  const [selectedProviderId, setSelectedProviderId] = useState<string | null>(initialProviderId)
   const [addingProvider, setAddingProvider] = useState(false)
   const document = configQuery.data?.data
   const content = document?.content
@@ -72,7 +73,7 @@ export function SettingsModels({ client }: { readonly client: LensApiClient }) {
   const options = configOptionsQuery.data?.data
 
   useEffect(() => {
-    if (selectedId !== selectedProviderId) setSelectedProviderId(selectedId)
+    if (selectedId !== null && selectedId !== selectedProviderId) setSelectedProviderId(selectedId)
   }, [selectedId, selectedProviderId])
 
   if (configQuery.isPending) return <LoadingState>Loading configuration…</LoadingState>
@@ -125,7 +126,9 @@ export function SettingsModels({ client }: { readonly client: LensApiClient }) {
           </aside>
           {selectedProvider !== null && (
             <section className="settings-model-project">
-              <ProviderEditor client={client} document={document} provider={selectedProvider} supportsGoogle={options?.google_model_adapter_supported === true} onSaved={() => undefined} />
+              <ProviderEditor client={client} document={document} provider={selectedProvider} supportsGoogle={options?.google_model_adapter_supported === true}
+                credentialStatus={options?.models.find(model => model.model_reference.startsWith(`${selectedProvider.providerId}/`))?.credential_status}
+                onSaved={() => undefined} />
               <ModelCatalog key={selectedProvider.providerId} client={client} document={document} provider={selectedProvider} options={options} />
             </section>
           )}
@@ -139,12 +142,14 @@ function ProviderEditor({
   client,
   document,
   provider,
+  credentialStatus,
   supportsGoogle,
   onSaved
 }: {
   readonly client: LensApiClient
   readonly document: ConfigDocument
   readonly provider?: ParsedProvider
+  readonly credentialStatus?: ConfigOptions['models'][number]['credential_status']
   readonly supportsGoogle: boolean
   readonly onSaved: (providerId: string) => void
 }) {
@@ -154,7 +159,8 @@ function ProviderEditor({
   const [providerId, setProviderId] = useState(provider?.providerId ?? '')
   const [adapter, setAdapter] = useState(provider?.adapter ?? '@ai-sdk/openai-compatible')
   const [envName, setEnvName] = useState(provider?.envName ?? '')
-  const [credentialSource, setCredentialSource] = useState<CredentialSource>(DEFAULT_CREDENTIAL_SOURCE)
+  const initialSource = provider?.envName ? 'env' : DEFAULT_CREDENTIAL_SOURCE
+  const [credentialSource, setCredentialSource] = useState<CredentialSource>(initialSource)
   const [apiKey, setApiKey] = useState('')
   const [baseUrl, setBaseUrl] = useState(stringValue(provider?.options.baseURL))
   const [reasoningEfforts, setReasoningEfforts] = useState(effortsText(provider?.raw.reasoningEfforts) || 'none, low, medium, high')
@@ -162,13 +168,13 @@ function ProviderEditor({
     setProviderId(provider?.providerId ?? '')
     setAdapter(provider?.adapter ?? '@ai-sdk/openai-compatible')
     setEnvName(provider?.envName ?? '')
-    setCredentialSource(DEFAULT_CREDENTIAL_SOURCE)
+    setCredentialSource(initialSource)
     // Never carried across Providers, and never seeded from one: the field is empty because the Server does
     // not send the key back, and an empty field already means "leave the credential alone".
     setApiKey('')
     setBaseUrl(stringValue(provider?.options.baseURL))
     setReasoningEfforts(effortsText(provider?.raw.reasoningEfforts) || 'none, low, medium, high')
-  }, [provider])
+  }, [provider, initialSource])
 
   const apply = useMutation({
     mutationFn: async () => {
@@ -200,6 +206,7 @@ function ProviderEditor({
       setApiKey('')
       void queryClient.invalidateQueries({ queryKey: CONFIG_QUERY_KEY })
       void queryClient.invalidateQueries({ queryKey: CONFIG_OPTIONS_QUERY_KEY })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.route(client.scopeKey, 'CORE-15', {}, {}) })
       onSaved(providerId.trim())
     }
   })
@@ -215,7 +222,7 @@ function ProviderEditor({
         <label><span>Adapter</span><NativeSelect value={adapter} onChange={(event) => setAdapter(event.target.value)}><option value="@ai-sdk/openai">@ai-sdk/openai</option><option value="@ai-sdk/openai-compatible">@ai-sdk/openai-compatible</option><option value="@ai-sdk/anthropic">@ai-sdk/anthropic</option>{(supportsGoogle || provider?.adapter === '@ai-sdk/google') && <option value="@ai-sdk/google">@ai-sdk/google</option>}</NativeSelect></label>
         <label>
           <span>Credential source</span>
-          <NativeSelect value={credentialSource} onChange={(event) => setCredentialSource(event.target.value as CredentialSource)}>
+          <NativeSelect aria-label="Credential source" value={credentialSource} onChange={(event) => setCredentialSource(event.target.value as CredentialSource)}>
             <option value="key">Paste an API key</option>
             <option value="env">Environment variable</option>
           </NativeSelect>
@@ -231,16 +238,14 @@ function ProviderEditor({
               onChange={(event) => setApiKey(event.target.value)}
               placeholder={provider?.storesKey === true
                 ? '•••••••••••• (stored)'
-                : envName.trim().length > 0 ? `•••••••••••• (from ${envName.trim()})` : 'sk-…'}
+                : 'sk-…'}
               type="password"
               value={apiKey}
             />
-            {/* The form opens here for every Provider, so this has to say what the Provider actually uses --
-                otherwise one reading its key from a variable would look like one with a key stored. */}
             <small>{provider?.storesKey === true
               ? 'Held by the server and never returned to this page. Type a new key to replace it; leave blank to keep it.'
-              : envName.trim().length > 0
-                ? `Currently read from the environment variable ${envName.trim()}. Paste a key to store it in the config file instead, or leave blank to keep using the variable.`
+              : provider?.envName
+                ? `Leave blank to keep the configured variable ${provider.envName}.`
                 : 'Held by the server and shown as •••• afterwards. It is never returned to this page.'}</small>
           </label>
         ) : (
@@ -254,14 +259,14 @@ function ProviderEditor({
         <label><span>Provider reasoning efforts</span><Input value={reasoningEfforts} placeholder="e.g. none, low, medium, high" onChange={(event) => setReasoningEfforts(event.target.value)} /><small>Comma-separated values supported by this Provider. Models inherit these unless overridden.</small></label>
         {adapter === '@ai-sdk/google' && <p className="settings-note">{t.googleReasoningLevels}</p>}
       </div>
+      {credentialStatus && <p role="status" className={credentialStatus === 'missing' ? 'run-error' : 'settings-note'}>
+        {credentialStatus === 'missing' ? t.credentialMissing : credentialStatus === 'present' ? t.credentialPresent : t.credentialOptional}
+      </p>}
       <div className="action-row"><Button type="button" leftSection={<Save size={15} />} disabled={apply.isPending} onClick={() => apply.mutate()}>{apply.isPending ? 'Saving…' : isNew ? 'Add provider' : 'Save provider'}</Button></div>
       {apply.error !== null && <ErrorDetail error={normalizeError(apply.error)} />}
       {apply.isSuccess && <p className="settings-note">Saved. {apply.data.data.pending_restart.length > 0
         ? 'A restart is required for this change.'
-        // Providers are applied without a restart and the key is read per request, so a renewed key is in
-        // use from the next model call. Worth saying: the reason to edit this field is usually that the old
-        // key stopped working, and the next question is whether anything else has to happen.
-        : 'Changes are active. The next model call uses this credential.'}</p>}
+        : 'Changes are active.'}</p>}
     </div>
   )
 }

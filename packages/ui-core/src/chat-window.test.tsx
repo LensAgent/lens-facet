@@ -70,7 +70,7 @@ function fixture(assistantMessages: readonly number[] = [], unavailableMessages 
   })
   const client = { scopeKey: 'fixture', request } as unknown as LensApiClient
   const draw = (agentId: string) => <MantineProvider><QueryClientProvider client={query}>
-    <ChatView client={client} agentId={agentId} agents={[]} onSwitchAgent={() => undefined} onSwitchSession={() => undefined} />
+    <ChatView client={client} agentId={agentId} agents={[]} configureModel={() => undefined} onSwitchAgent={() => undefined} onSwitchSession={() => undefined} />
   </QueryClientProvider></MantineProvider>
   return { query, request, contextKey, draw }
 }

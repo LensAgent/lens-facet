@@ -179,6 +179,12 @@ function AppContent({
   const workspaces = workspacesQuery.data?.data.items ?? []
 
   const navigate = (surface: Surface): void => navigation().go(surface)
+  const [modelSetup, setModelSetup] = useState<{ providerId: string; from: Surface } | null>(null)
+  const configureModel = (model: string): void => {
+    setModelSetup({ providerId: model.split('/')[0]!, from: view })
+    navigate('settings-models')
+  }
+  useEffect(() => { if (!isControlCenterView(view)) setModelSetup(null) }, [view])
 
   const phase = useStore(connectionStore, (state) => state.phase)
 
@@ -219,7 +225,7 @@ function AppContent({
           {isControlCenterView(view) && (
             <ControlCenterShell
               activeView={view}
-              onBack={() => navigate(selectedTaskId === null ? 'new' : 'task')}
+              onBack={() => navigate(modelSetup?.from ?? (selectedTaskId === null ? 'new' : 'task'))}
               onNavigate={navigate}
             >
               {view === 'runtime-tasks' && <OperationsTasks client={client} defaultTaskId={selectedTaskId ?? ''} />}
@@ -240,7 +246,7 @@ function AppContent({
               {view === 'runtime-runtime' && <OperationsRuntime client={client} />}
               {view === 'diagnostics-api' && <OperationsApi client={client} />}
               {view === 'settings-general' && <SettingsPage><SettingsGeneral /><ManagedConfigEditor client={client} /></SettingsPage>}
-              {view === 'settings-models' && <SettingsPage><StrongTrustOnly client={client}><SettingsModels client={client} /></StrongTrustOnly></SettingsPage>}
+              {view === 'settings-models' && <SettingsPage><StrongTrustOnly client={client}><SettingsModels client={client} initialProviderId={modelSetup?.providerId ?? null} /></StrongTrustOnly></SettingsPage>}
               {view === 'settings-roles' && <SettingsPage><StrongTrustOnly client={client}><SettingsAgents client={client} /></StrongTrustOnly></SettingsPage>}
               {view === 'settings-policy' && <SettingsPage><StrongTrustOnly client={client}><SettingsPolicy client={client} /></StrongTrustOnly></SettingsPage>}
               {view === 'settings-tools' && <SettingsPage><StrongTrustOnly client={client}><SettingsTools client={client} /></StrongTrustOnly></SettingsPage>}
@@ -280,6 +286,7 @@ function AppContent({
           {view === 'compose' && activeProjectId && (
             <SessionComposer
               client={client}
+              configureModel={configureModel}
               projectId={activeProjectId}
               onSessionSelected={openTask}
               onTaskSelected={openTask}
@@ -288,6 +295,7 @@ function AppContent({
           {view === 'task' && selectedTaskId !== null && (
             <SessionOverview
               client={client}
+              configureModel={configureModel}
               projectName={projectName}
               taskId={selectedTaskId}
               sessionId={selectedSessionId}
@@ -327,6 +335,7 @@ function AppContent({
 
 function SessionOverview({
   client,
+  configureModel,
   projectName,
   taskId,
   sessionId,
@@ -341,6 +350,7 @@ function SessionOverview({
 }: {
   readonly client: LensApiClient
   readonly projectName: string | null
+  readonly configureModel: (model: string) => void
   readonly taskId: string
   readonly sessionId: string | null
   readonly selectedAgentId: string | null
@@ -514,6 +524,7 @@ function SessionOverview({
           {sessionTab === 'chat' && activeAgentId !== null && (
             <ChatView
               key={activeAgentId}
+              configureModel={configureModel}
               client={client}
               agentId={activeAgentId}
               agents={agents}

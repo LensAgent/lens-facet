@@ -2,7 +2,7 @@ import { h } from 'vue'
 import { normalizeError } from './operation-errors.js'
 import ConversationReply from './ConversationReply.vue'
 import { VueSurface } from './VueSurface.js'
-import { useMessages } from './messages.js'
+import { message, useMessages } from './messages.js'
 import { requireRoute, type LensApiError, type LensApiClient } from '@lens/api-client'
 import { AgentPlanPanel } from './AgentPlanPanel.js'
 import {
@@ -108,6 +108,7 @@ export function useCallAction(client: LensApiClient) {
  */
 export function ChatView({
   client,
+  configureModel,
   agentId,
   agents,
   onSwitchAgent,
@@ -116,6 +117,7 @@ export function ChatView({
   readonly client: LensApiClient
   readonly agentId: string
   readonly agents: readonly AgentSummary[]
+  readonly configureModel: (model: string) => void
   readonly onSwitchAgent: (agentId: string) => void
   readonly onSwitchSession: (projectId: string, taskId: string) => void
 }) {
@@ -129,7 +131,9 @@ export function ChatView({
     waitingCalls, messagesPending } = useChatData(client, agentId, identity, synced)
   const agentModel = agentDetail?.agent.model_reference ?? null
   const agentEffort = agentDetail?.agent.model_reasoning_effort ?? null
-  const efforts = models.find((option) => option.model_reference === agentModel)?.allowed_reasoning_efforts ?? []
+  const currentModel = models.find((option) => option.model_reference === agentModel)
+  const efforts = currentModel?.allowed_reasoning_efforts ?? []
+  const missing = currentModel?.credential_status === 'missing'
   const changeModel = useMutation({
     mutationFn: async (patch: { readonly model_reference?: string; readonly model_reasoning_effort?: string }) => {
       if (agentDetail === null) throw new Error('The Agent is not loaded.')
@@ -413,7 +417,7 @@ export function ChatView({
     contextQuery.error,
     messagesQuery.error
   )
-  const disabled = !synced || send.isPending || sideUnavailable || (sendingSideQuestion ? sideText.length === 0 : text.trim().length === 0) || slashMenuBlocksSubmit(slash.isOpen, slash.items.length)
+  const disabled = !synced || missing || changeModel.isPending || send.isPending || sideUnavailable || (sendingSideQuestion ? sideText.length === 0 : text.trim().length === 0) || slashMenuBlocksSubmit(slash.isOpen, slash.items.length)
   return (
     <div className="chat-view">
       <VisuallyHidden role="status" aria-live="polite" aria-atomic="true" aria-label="New assistant replies">
@@ -534,6 +538,10 @@ export function ChatView({
       </div>
 
       {loadError !== null && <ErrorDetail error={loadError} />}
+      {missing && <div className="run-error" role="status">
+        <span>{message(t.missingCredential, { model: currentModel.model_reference })}</span>
+        <button type="button" className="text-action" onClick={() => configureModel(currentModel.model_reference)}>{t.configureModel}</button>
+      </div>}
       {/* Only worth a banner when the message says more than the code already shown above it. */}
       {runDetailQuery.data?.data.error != null
         && runDetailQuery.data.data.error.message !== runDetailQuery.data.data.error.code
