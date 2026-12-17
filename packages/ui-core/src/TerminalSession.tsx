@@ -72,9 +72,9 @@ export function TerminalSession({ client, detail }: { client: LensApiClient; det
 
   if (!output) return <p className="settings-note">{error ?? 'Connecting to terminal…'}</p>
   function send(args: Record<string, unknown>) {
-    if (!workspaceId || !output) return
+    if (!workspaceId || !output || !detail.agent_id) return
     control.mutate({
-      workspaceId, ...(detail.agent_id ? { agentId: detail.agent_id } : {}), capabilityId: 'terminal_command_run',
+      workspaceId, agentId: detail.agent_id, capabilityId: 'terminal_command_run',
       arguments: { session_id: output.session_id, cursor: output.cursor, ...args }
     }, { onSuccess: () => { if ('stdin' in args) setInput('') } })
   }
@@ -86,7 +86,8 @@ export function TerminalSession({ client, detail }: { client: LensApiClient; det
     {output.stderr && <pre aria-label="stderr" className="operation-text">{output.stderr}</pre>}
     {(output.stdout_truncated || output.stderr_truncated) && <p className="settings-note">Output capture limit reached.</p>}
     {error && <p role="alert">{error}</p>}
-    {output.running && !error && <>
+    {output.running && !detail.agent_id && <p role="status">This session has no owning Agent. Terminal controls are unavailable.</p>}
+    {output.running && detail.agent_id && !error && <>
       {output.stdin_open && <Textarea label="Standard input" description="Input is recorded in Call history. Do not enter secrets."
         disabled={control.isPending} onChange={event => setInput(event.target.value)} value={input} spellCheck={false} />}
       <div className="action-row">

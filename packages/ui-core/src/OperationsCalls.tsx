@@ -41,11 +41,13 @@ const CALL_SOURCES: readonly SourceFilter[] = ['ALL', 'user', 'llm']
 
 export function OperationsCalls({
   client,
+  agentId,
   workspaceId,
   workspaces,
   onWorkspaceSelected
 }: {
   readonly client: LensApiClient
+  readonly agentId: string | null
   readonly workspaceId: string | null
   readonly workspaces: readonly WorkspaceSummary[]
   readonly onWorkspaceSelected: (workspaceId: string) => void
@@ -236,6 +238,7 @@ export function OperationsCalls({
         )}
 
         <DirectCallForm
+          agentId={agentId}
           client={client}
           onWorkspaceSelected={onWorkspaceSelected}
           workspaceId={workspaceId}
@@ -270,11 +273,13 @@ function CallBatch({ client, ids }: { readonly client: LensApiClient; readonly i
 
 function DirectCallForm({
   client,
+  agentId,
   workspaceId,
   workspaces,
   onWorkspaceSelected
 }: {
   readonly client: LensApiClient
+  readonly agentId: string | null
   readonly workspaceId: string | null
   readonly workspaces: readonly WorkspaceSummary[]
   readonly onWorkspaceSelected: (workspaceId: string) => void
@@ -318,7 +323,7 @@ function DirectCallForm({
   return (
     <section className="operation-card operation-card--wide">
       <header>
-        <div><h3><Play size={15} /> Direct Call</h3><p>Calls a Capability without a Run using CALL-02.</p></div>
+        <div><h3><Play size={15} /> Direct Call</h3><p>{agentId === null ? 'Open a session and select an Agent to run a direct Call.' : <>Agent <code>{agentId}</code></>}</p></div>
       </header>
       {catalog.isPending && <LoadingState>Loading Capability catalog…</LoadingState>}
       {catalog.error !== null && <ErrorDetail error={normalizeError(catalog.error)} />}
@@ -326,9 +331,9 @@ function DirectCallForm({
         className="inline-form"
         onSubmit={(event) => {
           event.preventDefault()
-          if (callArguments === null || capabilityId.length === 0 || workspaceId === null) return
+          if (callArguments === null || capabilityId.length === 0 || agentId === null || workspaceId === null) return
           directCall.mutate(
-            { arguments: callArguments, capabilityId, workspaceId },
+            { arguments: callArguments, capabilityId, workspaceId, agentId },
             { onSuccess: () => void queryClient.invalidateQueries() }
           )
         }}
@@ -407,7 +412,7 @@ function DirectCallForm({
           </>
         )}
         <div className="action-row">
-          <Button variant="filled" disabled={directCall.isPending || callArguments === null || capabilityId.length === 0 || workspaceId === null} type="submit">
+          <Button variant="filled" disabled={directCall.isPending || callArguments === null || capabilityId.length === 0 || agentId === null || workspaceId === null} type="submit">
             {directCall.isPending ? 'Calling…' : 'Run direct Call'}
           </Button>
         </div>

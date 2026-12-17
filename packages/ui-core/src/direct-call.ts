@@ -4,30 +4,14 @@ import { useMutation } from '@tanstack/react-query'
 
 export type ResultHydration = 'none' | 'structured' | 'text'
 
-/**
- * Shared `CALL-02` (Direct Call) helper, used by `ProjectModal.tsx`.
- *
- * A Direct Call is a genuinely different mechanism from the model calling a tool
- * during a Run: the client invokes a Capability directly by ID + arguments, with no
- * Task/Agent/Session involved at all (`CallDetail.agent_id` stays `null`). It is
- * async — `POST /api/v1/calls` (`CALL-02`) returns `202` with the Call in
- * `QUEUED`/`RUNNING` state, not the final output — so this polls `GET
- * /api/v1/calls/:call_id` (`CALL-03`) until the canonical `state` reaches
- * `'TERMINAL'`, then reads the Result via `GET /api/v1/results/:result_id`
- * (`RES-01`). Verified live against the real backend (2026-08-21): `glob`/`grep`/
- * `read_file` all round-trip through exactly this QUEUED → TERMINAL → Result path,
- * typically within ~1 poll tick. A failed Call still reaches `state: 'TERMINAL'`
- * with `outcome: 'failed'` and a `summary.error_code` (and still has a `result_id`,
- * whose Result text is a generic "The Capability execution failed." — the specific
- * `error_code` on the Call summary itself is the more useful signal to surface).
- */
+/** Direct Calls belong to the selected Agent and run without starting a model Run. */
 export function useDirectCall(client: LensApiClient, hydration: ResultHydration = 'none') {
   return useMutation({
     mutationFn: async (input: {
       readonly capabilityId: string
       readonly arguments: Readonly<Record<string, unknown>>
       readonly workspaceId: string
-      readonly agentId?: string
+      readonly agentId: string
     }): Promise<ResultDocument> => {
       const created = await client.request<{ readonly call_id: string }>({
         route: requireRoute('CALL-02'),
@@ -35,7 +19,7 @@ export function useDirectCall(client: LensApiClient, hydration: ResultHydration 
           capability_id: input.capabilityId,
           arguments: input.arguments,
           workspace_id: input.workspaceId,
-          ...(input.agentId ? { agent_id: input.agentId } : {})
+          agent_id: input.agentId
         },
         idempotencyKey: crypto.randomUUID()
       })

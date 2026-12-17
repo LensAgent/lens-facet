@@ -13,7 +13,7 @@ vi.mock('./project-list.js', () => ({ useProjectWorkspaces: () => ({ data: { dat
 const queries: QueryClient[] = []
 afterEach(() => { cleanup(); for (const query of queries.splice(0)) query.clear() })
 
-function draw(delayNext = false, snapshotPaging = true) {
+function draw(delayNext = false, snapshotPaging = true, agentId: string | null = 'active-agent') {
   const calls = new Map<string, { readonly path: string; readonly offset: number; readonly directory_nul_delimited?: boolean; readonly directory_digest?: string }>()
   let finishNext: (() => void) | undefined
   const blocked = new Promise<void>(resolve => { finishNext = resolve })
@@ -22,6 +22,7 @@ function draw(delayNext = false, snapshotPaging = true) {
     if (input.route.id === 'CALL-02') {
       const body = input.body as { readonly capability_id: string; readonly arguments: { readonly path: string; readonly offset: number; readonly directory_nul_delimited?: boolean; readonly directory_digest?: string } }
       expect(body.capability_id).toBe('read_file')
+      expect(body).toMatchObject({ agent_id: 'active-agent' })
       const id = String(calls.size + 1)
       calls.set(id, body.arguments)
       return { data: { call_id: id } }
@@ -42,11 +43,18 @@ function draw(delayNext = false, snapshotPaging = true) {
   })
   const query = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   queries.push(query)
-  render(<MantineProvider><QueryClientProvider client={query}><ProjectModal client={{ request } as unknown as LensApiClient}
+  render(<MantineProvider><QueryClientProvider client={query}><ProjectModal agentId={agentId} client={{ request } as unknown as LensApiClient}
     projectId="project" projectName="Project" workspaceId="workspace" onClose={() => undefined}
     onWorkspaceSelected={() => undefined} /></QueryClientProvider></MantineProvider>)
   return { calls, finishNext: () => finishNext?.() }
 }
+
+it('keeps workspace controls accessible without making unowned Calls', async () => {
+  const fixture = draw(false, true, null)
+  expect(await screen.findByText(/select an Agent to browse files/)).not.toBeNull()
+  expect(screen.getByRole('button', { name: 'Manage workspaces' })).not.toBeNull()
+  expect(fixture.calls.size).toBe(0)
+})
 
 it('browses hidden directories and reads remaining entries on demand', async () => {
   const fixture = draw()

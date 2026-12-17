@@ -169,7 +169,7 @@ export const ROUTES = [
   route('CTX-16', 'PUT', '/api/v1/agents/:agent_id/context/idle-compaction', 'context', 'Set idle compaction', 'Enable or disable idle compaction with revision CAS.', { bodyTemplate: { enabled: false, expected_revision: 0 } }),
   route('CTX-17', 'GET', '/api/v1/agents/:agent_id/context/turn-groups/:turn_group_id/effects', 'context', 'Recorded turn effects', 'Page recorded non-read-only Calls.', { queryTemplate: page }),
   route('CALL-01', 'GET', '/api/v1/calls', 'call', 'Call list', 'Page user or LLM Calls by state.', { queryTemplate: page }),
-  route('CALL-02', 'POST', '/api/v1/calls', 'call', 'Direct Call', 'Create a direct capability Call in a selected Project Workspace using an Idempotency-Key.', { idempotentMutation: true, bodyTemplate: { capability_id: '', arguments: {}, workspace_id: '' } }),
+  route('CALL-02', 'POST', '/api/v1/calls', 'call', 'Direct Call', 'Create a direct capability Call for the selected Agent in a Project Workspace using an Idempotency-Key.', { idempotentMutation: true, bodyTemplate: { agent_id: '', capability_id: '', arguments: {}, workspace_id: '' } }),
   route('CALL-03', 'GET', '/api/v1/calls/:call_id', 'call', 'Call detail', 'Read Call facts, policy and Result reference.'),
   route('CALL-04', 'POST', '/api/v1/calls/:call_id/approve', 'call', 'Approve Call', 'Approve a WAITING_USER Call with revision CAS.', { bodyTemplate: revision }),
   route('CALL-05', 'POST', '/api/v1/calls/:call_id/reject', 'call', 'Reject Call', 'Reject a WAITING_USER Call with revision CAS.', { bodyTemplate: revision }),

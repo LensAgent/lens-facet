@@ -25,13 +25,13 @@ afterEach(cleanup)
 it('submits the chosen custom executable and the complete script from the Shell form', () => {
   const workspace = { project_id: 'project', workspace_id: 'workspace', name: 'Workspace', is_default: true, paths: [], revision: 0, created_at: '', updated_at: '' }
   render(<MantineProvider><QueryClientProvider client={new QueryClient()}>
-    <OperationsCalls client={{ scopeKey: 'fixture' } as LensApiClient} workspaceId="workspace" workspaces={[workspace]} onWorkspaceSelected={() => {}} />
+    <OperationsCalls agentId="active-agent" client={{ scopeKey: 'fixture' } as LensApiClient} workspaceId="workspace" workspaces={[workspace]} onWorkspaceSelected={() => {}} />
   </QueryClientProvider></MantineProvider>)
   fireEvent.change(screen.getByLabelText('Capability'), { target: { value: 'terminal_command_run' } })
   fireEvent.click(screen.getByText('Shell script'))
   fireEvent.change(screen.getByLabelText('Shell', { exact: true }), { target: { value: '/custom shell/interpreter' } })
   fireEvent.change(screen.getByLabelText('Script'), { target: { value: 'print("one two")' } })
   fireEvent.click(screen.getByRole('button', { name: 'Run direct Call' }))
-  expect(submit).toHaveBeenCalledWith({ capabilityId: 'terminal_command_run', workspaceId: 'workspace',
+  expect(submit).toHaveBeenCalledWith({ agentId: 'active-agent', capabilityId: 'terminal_command_run', workspaceId: 'workspace',
     arguments: { shell_executable_path: '/custom shell/interpreter', command: 'print("one two")' } }, expect.anything())
 })

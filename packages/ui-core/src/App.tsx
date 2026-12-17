@@ -178,6 +178,13 @@ function AppContent({
   const workspacesQuery = useProjectWorkspaces(client, activeProjectId)
   const workspaces = workspacesQuery.data?.data.items ?? []
 
+  const directSessionId = projectOpen || view === 'runtime-calls' ? selectedSessionId : null
+  const directAgents = useSessionAgents(client, directSessionId)
+  const directAgentId = directAgents.data?.data.items.find(agent =>
+    agent.project_id === activeProjectId && agent.session_id === directSessionId &&
+    (selectedAgentId === null ? !agent.is_subagent : agent.agent_id === selectedAgentId)
+  )?.agent_id ?? null
+
   const navigate = (surface: Surface): void => navigation().go(surface)
   const [modelSetup, setModelSetup] = useState<{ providerId: string; from: Surface } | null>(null)
   const configureModel = (model: string): void => {
@@ -234,6 +241,7 @@ function AppContent({
               {view === 'runtime-dashboard' && <OperationsDashboard client={client} onOpenTasks={(projectId, taskId) => openTask(projectId, taskId)} />}
               {view === 'runtime-calls' && (
                 <OperationsCalls
+                  agentId={directAgentId}
                   client={client}
                   onWorkspaceSelected={activateWorkspace}
                   workspaceId={selectedWorkspaceId}
@@ -316,6 +324,7 @@ function AppContent({
 
       {projectOpen && (
         <ProjectModal
+          agentId={directAgentId}
           client={client}
           onClose={() => navigation().setProjectModalOpen(false)}
           projectId={activeProjectId}

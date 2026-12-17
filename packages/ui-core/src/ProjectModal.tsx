@@ -63,6 +63,7 @@ type ProjectPane = 'files' | 'workspaces'
  * the Project default exists nowhere else in the UI.
  */
 export function ProjectModal({
+  agentId,
   client,
   onClose,
   projectId,
@@ -74,6 +75,7 @@ export function ProjectModal({
   readonly onClose: () => void
   readonly projectId: string | null
   readonly projectName: string | null
+  readonly agentId: string | null
   readonly workspaceId: string | null
   readonly onWorkspaceSelected: (workspaceId: string) => void
 }) {
@@ -116,9 +118,9 @@ export function ProjectModal({
   const fileCall = useDirectCall(client, 'structured')
 
   const openFile = (path: string): void => {
-    if (workspaceId === null) return
+    if (workspaceId === null || agentId === null) return
     setSelectedPath(path)
-    fileCall.mutate({ capabilityId: 'read_file', arguments: { path }, workspaceId })
+    fileCall.mutate({ agentId, capabilityId: 'read_file', arguments: { path }, workspaceId })
   }
 
   // Closing is what saves the browse position. It used to need a "Done" button, which sat in the
@@ -142,7 +144,7 @@ export function ProjectModal({
     setSelectedPath(null)
     fileCall.reset()
     if (workspaceId === null) setPane('workspaces')
-  }, [workspaceId])
+  }, [workspaceId, agentId])
 
   return (
     <Modal
@@ -168,9 +170,13 @@ export function ProjectModal({
           storageKey="project-browser"
         >
           <div className="project-modal__panel">
-            {pane === 'files' && projectId !== null && workspaceId !== null && (
+            {pane === 'files' && agentId === null && (
+              <EmptyState>Open a session and select an Agent to browse files.</EmptyState>
+            )}
+            {pane === 'files' && projectId !== null && workspaceId !== null && agentId !== null && (
               <BrowseTab
-                key={`${projectId}:${workspaceId}:${selectedWorkspace?.revision ?? 0}`}
+                key={`${agentId}:${projectId}:${workspaceId}:${selectedWorkspace?.revision ?? 0}`}
+                agentId={agentId}
                 browsePreferenceKey={workspaceBrowsePreferenceKey(projectId, workspaceId)}
                 client={client}
                 selectedPath={selectedPath}
@@ -529,6 +535,7 @@ function parseWorkspacePaths(value: string): readonly string[] {
 }
 
 function BrowseTab({
+  agentId,
   browsePreferenceKey,
   client,
   selectedPath,
@@ -539,6 +546,7 @@ function BrowseTab({
   workspaceId,
   workspacePaths
 }: {
+  readonly agentId: string
   readonly browsePreferenceKey: string
   readonly client: LensApiClient
   readonly selectedPath: string | null
@@ -567,7 +575,7 @@ function BrowseTab({
     const request = ++requestNumber.current
     if (previous === null) setListing(null)
     setListError(null)
-    listCall.mutate({ capabilityId: 'read_file', arguments: { path, offset: previous?.nextOffset ?? 0, max_lines: 250, max_bytes: 65536,
+    listCall.mutate({ agentId, capabilityId: 'read_file', arguments: { path, offset: previous?.nextOffset ?? 0, max_lines: 250, max_bytes: 65536,
       ...(snapshotPaging ? { directory_nul_delimited: true } : {}),
       ...(snapshotPaging && previous?.directoryDigest != null ? { directory_digest: previous.directoryDigest } : {}) }, workspaceId }, {
       onSuccess: result => {
@@ -624,6 +632,7 @@ function BrowseTab({
     if (name.length === 0 || name.includes('/') || name === '.' || name === '..') return
     const placeholderPath = joinBrowsePath(currentPath, `${name}/placeholder.txt`)
     createFolderCall.mutate({
+      agentId,
       capabilityId: 'edit_file',
       arguments: {
         path: placeholderPath,
@@ -704,7 +713,7 @@ function BrowseTab({
         </div>
       )}
       {createFolderCall.error !== null && <ErrorDetail error={normalizeError(createFolderCall.error)} />}
-      {searching && <SearchTab client={client} onOpenFile={onOpenFile} workspaceId={workspaceId} />}
+      {searching && <SearchTab agentId={agentId} client={client} onOpenFile={onOpenFile} workspaceId={workspaceId} />}
       {!searching && (
         <>
           {currentError !== null && <><ErrorDetail error={normalizeError(currentError)} />
@@ -833,12 +842,14 @@ function isWindowsAbsolutePath(value: string): boolean {
 }
 
 function SearchTab({
+  agentId,
   client,
   onOpenFile,
   workspaceId
 }: {
   readonly client: LensApiClient
   readonly onOpenFile: (path: string) => void
+  readonly agentId: string
   readonly workspaceId: string
 }) {
   const [query, setQuery] = useState('')
@@ -848,7 +859,7 @@ function SearchTab({
   const runSearch = (): void => {
     const args: Record<string, unknown> = { pattern: query, max_results: 200 }
     if (glob.trim().length > 0) args.glob = glob.trim()
-    searchCall.mutate({ capabilityId: 'grep', arguments: args, workspaceId })
+    searchCall.mutate({ agentId, capabilityId: 'grep', arguments: args, workspaceId })
   }
 
   const searchStructured = searchCall.data?.structured
