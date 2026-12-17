@@ -13,9 +13,10 @@ function draw(inventory: 'recorded_calls' | 'unlinked_context' = 'recorded_calls
   const item = { call_id: 'call-file', workspace_id: 'workspace-one', capability_id: 'edit_file', effect: 'workspace_write',
     state: 'TERMINAL', outcome: 'success', outcome_unknown: false, parent_call_id: null, revision: 1, step_ordinal: 0, classification: 'file_candidate' }
   const request = vi.fn(async (input: RequestInput) => {
-    if (input.route.id === 'CALL-08') return { data: { revertable: true,
+    if (input.route.id === 'CALL-08') return { data: {
       calls: [{ call_id: 'call-file', found: true, status: 'COMMITTED', paths: ['file.txt'] }],
-      conflicts: [], files: [{ path: 'file.txt', action: 'restored' }] } }
+      ...((input.body as { preview_path?: string }).preview_path ? { preview: { path: 'file.txt', before_hash: 'a', after_hash: 'b',
+        before_text: 'first', after_text: 'second', before_exists: true, after_exists: true, binary: false, truncated: false } } : {}) } }
     expect(input.route.id).toBe('CTX-17')
     expect(input.path).toEqual({ agent_id: 'agent-one', turn_group_id: 'turn-one' })
     const second = input.query?.cursor === 'next-page'
@@ -58,8 +59,12 @@ it('previews file history only after all recorded pages are loaded', async () =>
   expect(screen.queryByRole('button', { name: /Preview file history for/ })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Show more' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Preview file history for Workspace workspace-one' }))
-  expect(await screen.findByText('The current file state permits a revert.')).not.toBeNull()
-  expect(screen.getByText('Restore: file.txt')).not.toBeNull()
+  const file = await screen.findByRole('button', { name: 'file.txt' })
   expect(fixture.request.mock.calls.at(-1)?.[0].body).toEqual({ call_ids: ['call-file'] })
+  fireEvent.click(file)
+  const diff = await screen.findByLabelText('File differences')
+  expect(diff.querySelector('.file-history__removed')?.textContent).toBe('first\n')
+  expect(diff.querySelector('.file-history__added')?.textContent).toBe('second')
+  expect(fixture.request.mock.calls.at(-1)?.[0].body).toEqual({ call_ids: ['call-file'], preview_path: 'file.txt' })
   expect(fixture.request.mock.calls.every(([input]) => ['CTX-17', 'CALL-08'].includes(input.route.id))).toBe(true)
 })

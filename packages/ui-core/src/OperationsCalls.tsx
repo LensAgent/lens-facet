@@ -30,7 +30,7 @@ import {
 } from './OperationsPrimitives.js'
 import { useCapabilityCatalog } from './capability-catalog.js'
 import { useDirectCall } from './direct-call.js'
-import { FileRevert } from './FileRevert.js'
+import { TurnFileHistory } from './MessageEffects.js'
 
 type CallFilter = 'ALL' | CallSummary['state']
 type SourceFilter = 'ALL' | CallSummary['source']
@@ -137,7 +137,8 @@ export function OperationsCalls({
       </section>
 
       <div className="operation-stack">
-        <FileRevert key={client.scopeKey} client={client} calls={calls} workspaces={workspaces} />
+        {summary?.workspace_id != null && ['edit_file', 'patch_file'].includes(summary.capability_id ?? '') &&
+          <TurnFileHistory key={summary.call_id} client={client} workspaceId={summary.workspace_id} callIds={[summary.call_id]} disabled={false} />}
         <QueryCard query={detailQuery} subtitle={activeId === null ? 'Select a Call.' : compactId(activeId)} title="Call inspector">
           {(value) => (
             <>

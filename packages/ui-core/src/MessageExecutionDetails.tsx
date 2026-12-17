@@ -44,7 +44,7 @@ function StepDetails({ client, stepId, streaming }: { readonly client: LensApiCl
     refetchInterval: streaming ? 1500 : false
   })
   const tools = calls.data?.data.items ?? []
-  const files = tools.filter(call => ['edit_file', 'patch_file', 'revert_call'].includes(call.capability_id ?? ''))
+  const files = tools.filter(call => ['edit_file', 'patch_file'].includes(call.capability_id ?? ''))
   const output = useQuery({
     queryKey: queryKeys.route(client.scopeKey, 'CORE-04', path, {}),
     queryFn: async ({ signal }) => client.request<StepOutputSnapshot & { readonly results?: readonly WireRecord[] }>({ route: requireRoute('CORE-04'), path, signal }),

@@ -1,14 +1,14 @@
-import { LensApiError, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
+import { LensApiError, requireRoute, ROUTE_BY_ID, type LensApiClient } from '@lens/api-client'
 import { normalizeError } from './operation-errors.js'
 import type { TurnEffect, TurnEffects } from '@lens/contracts-types'
 import { ActionIcon, Alert, Badge, Button, Group, Modal, Tooltip } from '@mantine/core'
 import { useInfiniteQuery, useMutation } from '@tanstack/react-query'
 import { ClipboardList, Eye, RefreshCw } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { message, useMessages, type Messages } from './messages.js'
 import { compactId } from './OperationsPrimitives.js'
 import { ErrorDetail } from './RouteRunner.js'
-import { readHistory } from './FileRevert.js'
+import { diffLines } from 'diff'
 
 export function MessageEffects({ client, agentId, turnGroupId }: {
   readonly client: LensApiClient
@@ -65,7 +65,7 @@ export function MessageEffects({ client, agentId, turnGroupId }: {
   </>
 }
 
-function TurnFileHistory({ client, workspaceId, callIds, disabled }: {
+export function TurnFileHistory({ client, workspaceId, callIds, disabled }: {
   readonly client: LensApiClient
   readonly workspaceId: string
   readonly callIds: readonly string[]
@@ -80,17 +80,85 @@ function TurnFileHistory({ client, workspaceId, callIds, disabled }: {
       disabled={disabled} loading={preview.isPending} onClick={() => preview.mutate()}>{t.turnFileHistory}</Button>
     {preview.error !== null && <ErrorDetail error={normalizeError(preview.error)} />}
     {preview.data !== undefined && <>
-      <p>{preview.data.revertable && preview.data.conflicts.length === 0 && preview.data.files.length > 0 ? t.turnFileReady : t.turnFileBlocked}</p>
-      <p className="settings-note">{t.turnFileSnapshot}</p>
-      <ul>{preview.data.calls.map(call => <li key={call.call_id}>{compactId(call.call_id)} · {call.found ? call.status : t.turnFileMissing}</li>)}</ul>
-      {preview.data.files.length > 0 && <ul>{preview.data.files.map(file => <li key={file.path}>
-        {file.action === 'restored' ? t.turnFileRestore : t.turnFileDelete}: {file.path}
-      </li>)}</ul>}
-      {preview.data.conflicts.length > 0 && <ul>{preview.data.conflicts.map((conflict, index) => <li key={`${conflict.call_id}:${conflict.path}:${index}`}>
-        {conflict.path || compactId(conflict.call_id)} · {conflict.reason}
-      </li>)}</ul>}
+      <ul>{preview.data.calls.map(call => <li key={call.call_id}>
+        {compactId(call.call_id)} · {call.found ? call.status : t.turnFileMissing}
+        {call.paths.map(path => <HistoryFile key={path} client={client} callId={call.call_id} path={path} />)}
+      </li>)}</ul>
     </>}
   </section>
+}
+
+function HistoryFile({ client, callId, path }: { readonly client: LensApiClient; readonly callId: string; readonly path: string }) {
+  const file = useMutation({ mutationFn: () => readHistory(client, [callId], path) })
+  return <div className="file-history__diff">
+    <Button size="compact-sm" variant="subtle" loading={file.isPending} onClick={() => file.mutate()}>{path}</Button>
+    {file.error !== null && <ErrorDetail error={normalizeError(file.error)} />}
+    {file.data?.preview != null && <FileHistoryDiff preview={file.data.preview} />}
+  </div>
+}
+
+export interface HistoryPreview {
+  readonly calls: readonly { readonly call_id: string; readonly found: boolean; readonly status: string; readonly paths: readonly string[] }[]
+  readonly preview?: FilePreview | null
+}
+
+interface FilePreview {
+  readonly path: string
+  readonly before_hash: string
+  readonly after_hash: string
+  readonly before_text: string
+  readonly after_text: string
+  readonly before_exists: boolean
+  readonly after_exists: boolean
+  readonly binary: boolean
+  readonly truncated: boolean
+}
+function FileHistoryDiff({ preview }: { readonly preview: FilePreview }) {
+  const changes = useMemo(() => preview.binary ? undefined : diffLines(preview.before_text, preview.after_text, { timeout: 100, maxEditLength: 2000 }), [preview])
+  return <>
+    <p>Before: {preview.before_exists ? preview.before_hash : 'absent'} | After: {preview.after_exists ? preview.after_hash : 'absent'}</p>
+    {preview.binary ? <p>Binary content cannot be displayed.</p> : <>
+      {preview.truncated && <p>Text preview is truncated; the full file is not shown.</p>}
+      {changes === undefined ? <><p>The difference is too large to calculate. Text excerpts follow.</p>
+        <div className="file-history__excerpts"><div><h5>Before</h5><pre>{preview.before_text}</pre></div>
+          <div><h5>After</h5><pre>{preview.after_text}</pre></div></div></>
+        : changes.length === 0 ? <p>No text differences.</p>
+          : <><p><span className="file-history__removed">Before, removed</span> | <span className="file-history__added">After, added</span></p>
+            <pre aria-label="File differences">{changes.map((change, index) => <span key={index}
+              className={change.added ? 'file-history__added' : change.removed ? 'file-history__removed' : undefined}>
+              {change.value}{index < changes.length - 1 && !change.value.endsWith('\n') ? '\n' : ''}</span>)}</pre></>}
+    </>}
+  </>
+}
+
+export async function readHistory(client: LensApiClient, callIds: readonly string[], previewPath?: string): Promise<HistoryPreview> {
+  const value = (await client.request<unknown>({ route: requireRoute('CALL-08'), body: { call_ids: callIds,
+    ...(previewPath === undefined ? {} : { preview_path: previewPath }) } })).data
+  if (!isRecord(value) || !Array.isArray(value.calls)
+    || value.calls.length !== new Set(callIds).size
+    || !value.calls.every(call => isRecord(call) && typeof call.call_id === 'string' && callIds.includes(call.call_id)
+      && typeof call.found === 'boolean' && typeof call.status === 'string' && Array.isArray(call.paths)
+      && call.paths.every((path: unknown) => typeof path === 'string'))) {
+    throw new LensApiError({ code: 'CLIENT_RESPONSE_INVALID', message: 'The file-history preview is incomplete.' })
+  }
+  if (new Set(value.calls.map(call => (call as { call_id: string }).call_id)).size !== new Set(callIds).size) {
+    throw new LensApiError({ code: 'CLIENT_RESPONSE_INVALID', message: 'The file-history preview contains duplicate Calls.' })
+  }
+  if (previewPath !== undefined && value.preview == null) throw new LensApiError({ code: 'CLIENT_RESPONSE_INVALID', message: 'The recorded file contents are missing.' })
+  if (value.preview != null && (!isRecord(value.preview) || typeof value.preview.path !== 'string' || value.preview.path !== previewPath
+    || typeof value.preview.before_hash !== 'string' || typeof value.preview.after_hash !== 'string'
+    || typeof value.preview.before_text !== 'string' || typeof value.preview.after_text !== 'string'
+    || typeof value.preview.binary !== 'boolean' || typeof value.preview.truncated !== 'boolean'
+    || typeof value.preview.before_exists !== 'boolean' || typeof value.preview.after_exists !== 'boolean'
+    || new TextEncoder().encode(value.preview.before_text).length + new TextEncoder().encode(value.preview.after_text).length > 256 * 1024
+    || (value.preview.binary && (value.preview.before_text !== '' || value.preview.after_text !== '')))) {
+    throw new LensApiError({ code: 'CLIENT_RESPONSE_INVALID', message: 'The file-content preview is invalid.' })
+  }
+  return value as unknown as HistoryPreview
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function classification(value: TurnEffect['classification'], t: Messages): string {

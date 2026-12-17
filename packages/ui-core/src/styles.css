@@ -732,37 +732,17 @@ pre {
   gap: var(--space-xs);
 }
 
-.file-revert__choices,
-.file-revert__group {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-xs);
-  overflow-wrap: anywhere;
-}
-
-.file-revert__group {
-  margin-top: var(--space-md);
-  padding-top: var(--space-sm);
-  border-top: var(--rule-thin) solid var(--color-rule);
-}
-
-.file-revert__group h4,
-.file-revert__group p,
-.file-revert__group ul {
-  margin: 0;
-}
-
-.file-revert__diff {
+.file-history__diff {
   width: min(100%, 70rem);
   min-width: 0;
 }
 
-.file-revert__diff h5 {
+.file-history__diff h5 {
   margin: var(--space-xs) 0;
   overflow-wrap: anywhere;
 }
 
-.file-revert__diff pre {
+.file-history__diff pre {
   max-height: 24rem;
   overflow: auto;
   padding: var(--space-sm);
@@ -771,9 +751,9 @@ pre {
   overflow-wrap: anywhere;
 }
 
-.file-revert__added { background: var(--color-accent-soft); }
-.file-revert__removed { background: var(--color-danger-soft); }
-.file-revert__excerpts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--space-sm); }
+.file-history__added { background: var(--color-accent-soft); }
+.file-history__removed { background: var(--color-danger-soft); }
+.file-history__excerpts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--space-sm); }
 
 .composer--chat {
   width: 100%;

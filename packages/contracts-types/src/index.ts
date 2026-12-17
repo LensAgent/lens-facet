@@ -3,7 +3,7 @@ export const CONTRACT_METADATA = Object.freeze({
   source_commit: '89899a63083700f84f5b6e3fba2dc1a496f09bc8',
   generated_at: '2026-08-25T11:26:00Z',
   contract_version: 'frontend-http-v1',
-  // Includes Agent plan, pairing, access, managed configuration, task audit, revert preview and Project Skill routes added after source_commit.
+  // Includes Agent plan, pairing, access, managed configuration, task audit, file history and Project Skill routes added after source_commit.
   explicit_route_count: 142,
   required_route_count: 1,
   total_route_count: 143,
