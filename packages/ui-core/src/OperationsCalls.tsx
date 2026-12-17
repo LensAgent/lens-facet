@@ -5,13 +5,12 @@ import type {
   CallDetail,
   CallSummary,
   CapabilityCatalogEntry,
-  ConfigOptions,
   Page,
   ResultDocument,
   ShellCatalog,
   WorkspaceSummary
 } from '@lens/contracts-types'
-import { ActionIcon, Button, NativeSelect, SegmentedControl, Textarea, TextInput, Tooltip } from '@mantine/core'
+import { ActionIcon, Button, NativeSelect, Textarea, TextInput, Tooltip } from '@mantine/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Download, Play, RefreshCw } from 'lucide-react'
 import { CallApproval, needsApproval } from './ChatView.js'
@@ -31,7 +30,7 @@ import {
 } from './OperationsPrimitives.js'
 import { useCapabilityCatalog } from './capability-catalog.js'
 import { TerminalSession } from './TerminalSession.js'
-import { useDirectCall } from './direct-call.js'
+import { submitDirectCall, useDirectCall } from './direct-call.js'
 import { TurnFileHistory } from './MessageEffects.js'
 
 type CallFilter = 'ALL' | CallSummary['state']
@@ -235,6 +234,7 @@ export function OperationsCalls({
         <DirectCallForm
           agentId={agentId}
           client={client}
+          onLaunch={setSelectedCallId}
           onWorkspaceSelected={onWorkspaceSelected}
           workspaceId={workspaceId}
           workspaces={workspaces}
@@ -269,12 +269,14 @@ function CallBatch({ client, ids }: { readonly client: LensApiClient; readonly i
 function DirectCallForm({
   client,
   agentId,
+  onLaunch,
   workspaceId,
   workspaces,
   onWorkspaceSelected
 }: {
   readonly client: LensApiClient
   readonly agentId: string | null
+  readonly onLaunch: (callId: string) => void
   readonly workspaceId: string | null
   readonly workspaces: readonly WorkspaceSummary[]
   readonly onWorkspaceSelected: (workspaceId: string) => void
@@ -284,15 +286,18 @@ function DirectCallForm({
   const capabilities = catalog.data?.data.items ?? []
   const [capabilityId, setCapabilityId] = useState('')
   const [argumentsText, setArgumentsText] = useState('{}')
-  const [commandMode, setCommandMode] = useState<'direct' | 'shell'>('direct')
   const [shellSelection, setShellSelection] = useState<{ readonly projectId: string; readonly workspaceId: string; readonly executablePath: string } | null>(null)
   const [interactive, setInteractive] = useState(false)
   const [script, setScript] = useState('')
   const [cwd, setCwd] = useState('')
-  const directCall = useDirectCall(client)
-  const options = useOperationQuery<ConfigOptions>(client, 'CORE-15')
-  const shellAvailable = capabilityId === 'terminal_command_run' && options.data?.data.shell_discovery_supported === true
-  const shellMode = shellAvailable && commandMode === 'shell'
+  const shellMode = capabilityId === 'terminal_command_run'
+  const tool = useDirectCall(client)
+  // A Shell process can run for hours. Follow it in the Call queue after submission.
+  const launch = useMutation({
+    mutationFn: (input: Parameters<typeof submitDirectCall>[1]) => submitDirectCall(client, input),
+    onSuccess: onLaunch
+  })
+  const directCall = shellMode ? launch : tool
   const projectId = workspaces.find(workspace => workspace.workspace_id === workspaceId)?.project_id ?? ''
   const shellQuery = useOperationQuery<unknown>(client, 'WSP-06', { project_id: projectId, workspace_id: workspaceId ?? '' }, {}, shellMode)
   const shellCatalog = shellQuery.data === undefined ? null : parseShellCatalog(shellQuery.data.data)
@@ -363,14 +368,6 @@ function DirectCallForm({
             ))}
           </NativeSelect>
         </label>
-        {shellAvailable && (
-          <SegmentedControl
-            aria-label="Command mode"
-            data={[{ value: 'direct', label: 'Direct arguments' }, { value: 'shell', label: 'Shell script' }]}
-            onChange={(value) => setCommandMode(value as 'direct' | 'shell')}
-            value={commandMode}
-          />
-        )}
         {shellMode ? (
           <>
             <label>
@@ -408,14 +405,13 @@ function DirectCallForm({
         )}
         <div className="action-row">
           <Button variant="filled" disabled={directCall.isPending || callArguments === null || capabilityId.length === 0 || agentId === null || workspaceId === null} type="submit">
-            {directCall.isPending ? 'Calling…' : 'Run direct Call'}
+            {directCall.isPending ? 'Calling…' : shellMode ? 'Run Shell script' : 'Run direct Call'}
           </Button>
         </div>
       </form>
       {directCall.error !== null && <ErrorDetail error={normalizeError(directCall.error)} />}
-      {directCall.data !== undefined && (
-        <pre className="operation-data">{JSON.stringify(directCall.data, null, 2)}</pre>
-      )}
+      {shellMode && launch.data && <p role="status">Submitted to the Call queue · <code>{launch.data}</code></p>}
+      {!shellMode && tool.data !== undefined && <pre className="operation-data">{JSON.stringify(tool.data, null, 2)}</pre>}
     </section>
   )
 }

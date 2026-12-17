@@ -4,26 +4,32 @@ import { useMutation } from '@tanstack/react-query'
 
 export type ResultHydration = 'none' | 'structured' | 'text'
 
+interface DirectCallInput {
+  readonly capabilityId: string
+  readonly arguments: Readonly<Record<string, unknown>>
+  readonly workspaceId: string
+  readonly agentId: string
+}
+
 /** Direct Calls belong to the selected Agent and run without starting a model Run. */
+export async function submitDirectCall(client: LensApiClient, input: DirectCallInput): Promise<string> {
+  const created = await client.request<{ readonly call_id: string }>({
+    route: requireRoute('CALL-02'),
+    body: {
+      capability_id: input.capabilityId,
+      arguments: input.arguments,
+      workspace_id: input.workspaceId,
+      agent_id: input.agentId
+    },
+    idempotencyKey: crypto.randomUUID()
+  })
+  return created.data.call_id
+}
+
 export function useDirectCall(client: LensApiClient, hydration: ResultHydration = 'none') {
   return useMutation({
-    mutationFn: async (input: {
-      readonly capabilityId: string
-      readonly arguments: Readonly<Record<string, unknown>>
-      readonly workspaceId: string
-      readonly agentId: string
-    }): Promise<ResultDocument> => {
-      const created = await client.request<{ readonly call_id: string }>({
-        route: requireRoute('CALL-02'),
-        body: {
-          capability_id: input.capabilityId,
-          arguments: input.arguments,
-          workspace_id: input.workspaceId,
-          agent_id: input.agentId
-        },
-        idempotencyKey: crypto.randomUUID()
-      })
-      const callId = created.data.call_id
+    mutationFn: async (input: DirectCallInput): Promise<ResultDocument> => {
+      const callId = await submitDirectCall(client, input)
       const detail = await pollUntilTerminal(client, callId)
       if (detail.summary.outcome !== 'success') {
         throw new LensApiError({
