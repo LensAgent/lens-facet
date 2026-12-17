@@ -4,9 +4,9 @@ export const CONTRACT_METADATA = Object.freeze({
   generated_at: '2026-08-25T11:26:00Z',
   contract_version: 'frontend-http-v1',
   // Includes Agent plan, pairing, access, managed configuration, task audit, revert preview and Project Skill routes added after source_commit.
-  explicit_route_count: 145,
+  explicit_route_count: 142,
   required_route_count: 1,
-  total_route_count: 146,
+  total_route_count: 143,
   error_code_count: 113
 })
 
@@ -83,29 +83,6 @@ export interface WorkspaceSummary extends WireRecord {
   readonly created_at: Rfc3339Utc
   readonly updated_at: Rfc3339Utc
   readonly revision: Revision
-}
-
-export interface GitWorktree extends WireRecord {
-  readonly call_id: Id
-  readonly project_id: Id
-  readonly source_workspace_id: Id
-  readonly target_workspace_id: Id
-  readonly executor_id: string
-  readonly path: string
-  readonly branch: string
-  readonly base_commit: string
-  readonly derived_project_id: Id | null
-  readonly state: 'created' | 'removed'
-  readonly revision: Revision
-}
-
-export interface GitWorktreeStatus extends WireRecord {
-  readonly path: string
-  readonly branch: string
-  readonly commit: string
-  readonly detached: boolean
-  readonly locked: boolean
-  readonly has_changes: boolean
 }
 
 export interface ProviderModelCatalog extends WireRecord {

@@ -9,7 +9,6 @@ import { ProjectModal } from './ProjectModal.js'
 vi.mock('./project-list.js', () => ({ useProjectWorkspaces: () => ({ data: { data: { items: [
   { workspace_id: 'workspace', name: 'Workspace', paths: ['/workspace'], revision: 1 }
 ] } } }) }))
-vi.mock('./capability-catalog.js', () => ({ useCapabilityCatalog: () => ({ data: { data: { items: [] } } }) }))
 
 const queries: QueryClient[] = []
 afterEach(() => { cleanup(); for (const query of queries.splice(0)) query.clear() })
@@ -45,7 +44,7 @@ function draw(delayNext = false, snapshotPaging = true) {
   queries.push(query)
   render(<MantineProvider><QueryClientProvider client={query}><ProjectModal client={{ request } as unknown as LensApiClient}
     projectId="project" projectName="Project" workspaceId="workspace" onClose={() => undefined}
-    onWorkspaceSelected={() => undefined} onProjectCreated={() => undefined} /></QueryClientProvider></MantineProvider>)
+    onWorkspaceSelected={() => undefined} /></QueryClientProvider></MantineProvider>)
   return { calls, finishNext: () => finishNext?.() }
 }
 

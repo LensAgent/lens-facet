@@ -5,7 +5,7 @@ import { queryKeys } from '@lens/domain'
 import { ActionIcon, Alert, Badge, Button, Checkbox, Code, Group, Loader, Modal, NativeSelect, Stack, TextInput, Textarea, Tooltip, UnstyledButton } from '@mantine/core'
 import { useExecutors, WorkspaceAccessError } from './CreateRemoteProject.js'
 import { useMediaQuery } from '@mantine/hooks'
-import { Check, FileText, Folder, FolderPlus, FolderTree, GitBranch, Home, Pencil, Plus, Save, Search, Settings, Trash2 } from 'lucide-react'
+import { Check, FileText, Folder, FolderPlus, FolderTree, Home, Pencil, Plus, Save, Search, Settings, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useDirectCall } from './direct-call.js'
@@ -14,12 +14,10 @@ import { EmptyState, LoadingState } from './presentation.js'
 import { useProjectWorkspaces } from './project-list.js'
 import { ResizableSplit } from './ResizableSplit.js'
 import { ErrorDetail } from './RouteRunner.js'
-import { useCapabilityCatalog } from './capability-catalog.js'
-import { WorktreePanel } from './WorktreePanel.js'
 import { appendDirectoryPage, type DirectoryListing } from './directory-listing.js'
 import { useMessages } from './messages.js'
 
-type ProjectPane = 'files' | 'workspaces' | 'worktree'
+type ProjectPane = 'files' | 'workspaces'
 
 /**
  * "Open Project" (2026-08-21) — a real file browser/search/viewer, made possible
@@ -71,7 +69,6 @@ export function ProjectModal({
   projectName,
   workspaceId,
   onWorkspaceSelected,
-  onProjectCreated
 }: {
   readonly client: LensApiClient
   readonly onClose: () => void
@@ -79,7 +76,6 @@ export function ProjectModal({
   readonly projectName: string | null
   readonly workspaceId: string | null
   readonly onWorkspaceSelected: (workspaceId: string) => void
-  readonly onProjectCreated: (projectId: string) => void
 }) {
   const preferences = usePreferences()
   const compact = useMediaQuery('(max-width: 35rem)', undefined, { getInitialValueInEffect: false })
@@ -91,8 +87,6 @@ export function ProjectModal({
   })
   const snapshotPaging = configOptions.isPending ? null : configOptions.data?.data.directory_snapshot_paging_supported === true
   const workspaces = workspacesQuery.data?.data.items ?? []
-  const catalog = useCapabilityCatalog(client, 'tool')
-  const worktreeAvailable = catalog.data?.data.items.some(item => item.capability_id === 'git_worktree_create') === true
   const selectedWorkspace = workspaces.find((workspace) => workspace.workspace_id === workspaceId) ?? null
   const browsePreferenceKey = projectId === null || workspaceId === null
     ? null
@@ -196,10 +190,6 @@ export function ProjectModal({
                 projectId={projectId}
               />
             )}
-            {pane === 'worktree' && projectId !== null && workspaceId !== null && (
-              <WorktreePanel key={projectId} client={client} projectId={projectId} sourceWorkspaceId={workspaceId}
-                workspaces={workspaces} onProjectCreated={onProjectCreated} />
-            )}
             {/* The one route to editing a Workspace's paths, renaming it, giving it several folders or
                 making it the Project default. Nothing else in the UI can do any of those. */}
             <button
@@ -211,10 +201,6 @@ export function ProjectModal({
                 ? <><FolderTree size={13} /> Back to files</>
                 : <><Settings size={13} /> Manage workspaces</>}
             </button>
-            {pane === 'files' && worktreeAvailable && workspaceId !== null && <button
-              className="project-modal__manage" onClick={() => setPane('worktree')} type="button">
-              <GitBranch size={13} /> Create Worktree
-            </button>}
           </div>
           <div className="project-modal__viewer" hidden={pane !== 'files'}>
             <FileViewer path={selectedPath} call={fileCall} />

@@ -322,11 +322,6 @@ function AppContent({
           projectName={projectName}
           workspaceId={selectedWorkspaceId}
           onWorkspaceSelected={activateWorkspace}
-          onProjectCreated={projectId => {
-            navigation().setProjectModalOpen(false)
-            void queryClient.invalidateQueries()
-            activateProject(projectId, true)
-          }}
         />
       )}
     </WorkspaceLayout>
