@@ -27,13 +27,15 @@ export function useDirectCall(client: LensApiClient, hydration: ResultHydration 
       readonly capabilityId: string
       readonly arguments: Readonly<Record<string, unknown>>
       readonly workspaceId: string
+      readonly agentId?: string
     }): Promise<ResultDocument> => {
       const created = await client.request<{ readonly call_id: string }>({
         route: requireRoute('CALL-02'),
         body: {
           capability_id: input.capabilityId,
           arguments: input.arguments,
-          workspace_id: input.workspaceId
+          workspace_id: input.workspaceId,
+          ...(input.agentId ? { agent_id: input.agentId } : {})
         },
         idempotencyKey: crypto.randomUUID()
       })

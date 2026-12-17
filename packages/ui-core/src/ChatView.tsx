@@ -1,4 +1,5 @@
 import { h } from 'vue'
+import { TerminalSessionButton } from './TerminalSession.js'
 import { normalizeError } from './operation-errors.js'
 import ConversationReply from './ConversationReply.vue'
 import { VueSurface } from './VueSurface.js'
@@ -733,6 +734,8 @@ export function CallTimelineItem({
       {!terminal && !waitingForReview && !waitingForUser && (
         <Button color="red" disabled={actionPending} leftSection={<Ban size={14} />} onClick={() => onAction('CALL-06', { expected_revision: call.revision })} variant="subtle">Cancel call</Button>
       )}
+      {call.capability_id === 'terminal_command_run' && (terminal || call.state === 'RUNNING') &&
+        <TerminalSessionButton key={call.call_id} client={client} call={call} />}
       {terminal && call.error_code !== null && <p className="call-timeline-item__error"><CircleAlert size={14} /> {call.error_code}</p>}
       {terminal && <RecoveryGuidance code={call.error_code} />}
       {terminal && call.outcome_unknown && <p className="call-timeline-item__error"><CircleAlert size={14} /> The final side effect outcome is unknown.</p>}
