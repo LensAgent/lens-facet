@@ -130,7 +130,7 @@ export const ROUTES = [
   route('SIDE-01', 'GET', '/api/v1/agents/:agent_id/side-questions', 'agent', 'Side questions', 'Read isolated side questions for an Agent.'),
   route('SIDE-02', 'POST', '/api/v1/agents/:agent_id/side-questions', 'agent', 'Ask side question', 'Create an isolated, tool-free side question.', { idempotentMutation: true, bodyTemplate: { text: '' } }),
   route('SIDE-03', 'POST', '/api/v1/agents/:agent_id/side-questions/:side_agent_id/include', 'message', 'Include side answer', 'Enqueue a completed side question and answer in the source Agent.', { idempotentMutation: true, bodyTemplate: {} }),
-  route('AG-03', 'POST', '/api/v1/agents/:agent_id/cancel', 'agent', 'Cancel Run', 'Cancel the active Run using Run revision CAS.', { bodyTemplate: { run_id: '', expected_revision: 0 } }),
+  route('AG-03', 'POST', '/api/v1/agents/:agent_id/cancel', 'agent', 'Cancel Run', 'Stop the active Run. Set cancel_background to also cancel background calls.', { bodyTemplate: { run_id: '', expected_revision: 0, cancel_background: false } }),
   route('AG-04', 'POST', '/api/v1/agents/:agent_id/retry', 'agent', 'Retry Run', 'Create an explicit retry for a retryable failed Run.', { bodyTemplate: { failed_run_id: '', expected_failed_run_revision: 0 } }),
   route('CORE-25', 'PATCH', '/api/v1/agents/:agent_id', 'agent', 'Update Agent', 'Update Agent metadata and model selection with revision CAS.', { bodyTemplate: { expected_revision: 0, name: '' } }),
   route('MSG-01', 'GET', '/api/v1/messages/:message_id', 'message', 'Message detail', 'Read a committed Message document.'),

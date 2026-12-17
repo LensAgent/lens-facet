@@ -5,6 +5,7 @@ import ConversationReply from './ConversationReply.vue'
 import { VueSurface } from './VueSurface.js'
 import { message, useMessages } from './messages.js'
 import { requireRoute, type LensApiError, type LensApiClient } from '@lens/api-client'
+import { StopRunMenu } from './StopRunMenu.js'
 import { AgentPlanPanel } from './AgentPlanPanel.js'
 import {
   ACTIVE_RUN_STATUSES,
@@ -435,11 +436,11 @@ export function ChatView({
         waitingForInput={sessionWaiting && activeRun !== null && activeStepId !== null
           && waitingCalls.some(call => call.wait_reason === 'user_input' && call.step_id === activeStepId)}
         isPending={runAction.isPending || (trackedRun?.status === 'FAILED' && (missing || changeModel.isPending))}
-        onCancel={() => {
+        onCancel={cancelBackground => {
           if (activeRun === null) return
           runAction.mutate({
             routeId: 'AG-03',
-            body: { run_id: activeRun.run_id, expected_revision: activeRun.revision }
+            body: { run_id: activeRun.run_id, expected_revision: activeRun.revision, cancel_background: cancelBackground }
           })
         }}
         onRetry={() => {
@@ -616,7 +617,7 @@ function RunStatusBar({
   readonly contextRevision: number | null
   readonly waitingForInput: boolean
   readonly isPending: boolean
-  readonly onCancel: () => void
+  readonly onCancel: (cancelBackground: boolean) => void
   readonly onRetry: () => void
   readonly run: RunSummary | null
 }) {
@@ -643,7 +644,7 @@ function RunStatusBar({
       </div>
       <div className="run-status-bar__actions">
         {active && (
-          <Button color="red" disabled={isPending} leftSection={<Ban size={14} />} onClick={onCancel} variant="subtle">Stop</Button>
+          <StopRunMenu key={run.run_id} disabled={isPending} label="Stop" onStop={onCancel} />
         )}
         {canRetryRun(run) && (
           <Button disabled={isPending} leftSection={<RotateCcw size={14} />} onClick={onRetry} variant="subtle">Retry</Button>

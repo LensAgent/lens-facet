@@ -13,7 +13,7 @@ import type {
   WireRecord
 } from '@lens/contracts-types'
 import { ActionIcon, Button, Input, NativeSelect, Textarea, Tooltip, UnstyledButton } from '@mantine/core'
-import { ArrowDown, ArrowUp, Ban, Bot, Pencil, Plus, RotateCcw, Save, Send, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Bot, Pencil, Plus, RotateCcw, Save, Send, Trash2 } from 'lucide-react'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { EmptyState } from './presentation.js'
@@ -27,6 +27,7 @@ import {
   useOperationQuery
 } from './OperationsPrimitives.js'
 import { ErrorDetail } from './RouteRunner.js'
+import { StopRunMenu } from './StopRunMenu.js'
 import { ResizableSplit } from './ResizableSplit.js'
 
 export function OperationsAgents({
@@ -100,18 +101,16 @@ export function OperationsAgents({
                 <Fact label="Active Run" value={compactId(value.active_run?.run_id ?? '—')} />
               </dl>
               <div className="action-row">
-                <Button
-                  variant="default"
+                <StopRunMenu
+                  key={value.active_run?.run_id}
+                  label="Cancel active Run"
                   disabled={action.isPending || value.active_run === null || !['READY', 'RUNNING', 'WAITING'].includes(value.active_run.status)}
-                  onClick={() => value.active_run !== null && action.mutate({
+                  onStop={cancelBackground => value.active_run !== null && action.mutate({
                     routeId: 'AG-03',
                     path: { agent_id: activeAgentId },
-                    body: { run_id: value.active_run.run_id, expected_revision: value.active_run.revision }
+                    body: { run_id: value.active_run.run_id, expected_revision: value.active_run.revision, cancel_background: cancelBackground }
                   })}
-                  type="button"
-                >
-                  <Ban size={14} /> Cancel active Run
-                </Button>
+                />
                 <Button
                   variant="filled"
                   disabled={action.isPending || value.active_run !== null || selectedRun !== runs[0] || !canRetryRun(selectedRun)}

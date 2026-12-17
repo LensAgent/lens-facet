@@ -61,6 +61,7 @@ function fixture(assistantMessages: readonly number[] = [], unavailableMessages 
       case 'AG-01': data = { agent: { aggregate_session_id: null, model_reference: null }, session: { context_revision: 0 }, active_run: null }; break
       case 'CORE-15': data = { models: [], model_profiles: [] }; break
       case 'CORE-02': data = { active_step_id: null, error: null }; break
+      case 'AG-03': data = { ok: true }; break
       case 'AG-04': throw new Error('Retry conflict')
       case 'HIST-01': case 'CALL-01': case 'TASK-01': data = { items: [], next_cursor: null, collection_revision: '1' }; break
       case 'CTX-01': data = page(100, 1, null); break
@@ -113,6 +114,23 @@ describe('ChatView window navigation', () => {
     expect(f.request.mock.calls.find(([input]) => input.route.id === 'CORE-06')?.[0].body)
       .toEqual({ message_ids: ['message-1', 'message-3'] })
     expect(items).toHaveLength(3)
+    view.unmount()
+    f.query.clear()
+  })
+
+  it.each([false, true])('sends the selected background cancellation option (%s) for the active Run', async cancelBackground => {
+    const f = fixture()
+    const run = { run_id: 'current', status: 'RUNNING', error_code: null, revision: 2 }
+    f.query.setQueryData(queryKeys.route('fixture', 'AG-01', { agent_id: 'second' }, {}), {
+      data: { agent: { aggregate_session_id: null, model_reference: null }, session: { context_revision: 0 }, active_run: run }
+    })
+    const view = render(f.draw('second'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Stop' }))
+    const name = cancelBackground ? 'Stop run and background calls' : 'Stop run only'
+    fireEvent.click(await screen.findByRole('menuitem', { name }))
+    await waitFor(() => expect(f.request.mock.calls.find(([input]) => input.route.id === 'AG-03')?.[0]).toMatchObject({
+      path: { agent_id: 'second' }, body: { run_id: 'current', expected_revision: 2, cancel_background: cancelBackground }
+    }))
     view.unmount()
     f.query.clear()
   })
