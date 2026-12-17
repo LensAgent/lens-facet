@@ -13,7 +13,8 @@ import type {
 } from '@lens/contracts-types'
 import { ActionIcon, Button, NativeSelect, SegmentedControl, Textarea, TextInput, Tooltip } from '@mantine/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Check, Download, Play, RefreshCw, X } from 'lucide-react'
+import { Download, Play, RefreshCw } from 'lucide-react'
+import { CallApproval, needsApproval } from './ChatView.js'
 import { useEffect, useState } from 'react'
 import { Disclosure, EmptyState, LoadingState } from './presentation.js'
 import { ErrorDetail } from './RouteRunner.js'
@@ -91,7 +92,7 @@ export function OperationsCalls({
         body
       })
     },
-    onSuccess: () => void queryClient.invalidateQueries()
+    onSuccess: () => queryClient.invalidateQueries()
   })
 
   let parsedAnswer: Record<string, unknown> | null = null
@@ -162,17 +163,11 @@ export function OperationsCalls({
               {summary?.capability_id === 'terminal_command_run' && typeof value.arguments?.command === 'string' &&
                 (summary.state === 'RUNNING' || (summary.state === 'TERMINAL' && value.arguments.interactive === true)) &&
                 <TerminalSession key={summary.call_id} client={client} detail={value} />}
+              {summary && needsApproval(summary) && (
+                <CallApproval client={client} call={summary} pending={action.isPending}
+                  decide={answer => action.mutate({ routeId: 'CALL-07', body: { expected_revision: summary.revision, answer } })} />
+              )}
               <div className="action-row">
-                {summary?.state === 'WAITING' && summary.wait_reason === 'policy_review' && (
-                  <>
-                    <Button variant="filled" disabled={action.isPending} onClick={() => action.mutate({ routeId: 'CALL-04', body: { expected_revision: summary.revision } })}>
-                      <Check size={15} /> Approve
-                    </Button>
-                    <Button color="red" variant="light" disabled={action.isPending} onClick={() => action.mutate({ routeId: 'CALL-05', body: { expected_revision: summary.revision } })}>
-                      <X size={15} /> Reject
-                    </Button>
-                  </>
-                )}
                 {summary !== null && summary.state !== 'TERMINAL' && (
                   <Button variant="default" disabled={action.isPending} onClick={() => action.mutate({ routeId: 'CALL-06', body: { expected_revision: summary.revision } })}>
                     Cancel
@@ -180,7 +175,7 @@ export function OperationsCalls({
                 )}
               </div>
 
-              {summary?.state === 'WAITING' && summary.wait_reason === 'user_input' && (
+              {summary?.state === 'WAITING' && summary.wait_reason === 'user_input' && !needsApproval(summary) && (
                 <form className="inline-form" onSubmit={(event) => {
                   event.preventDefault()
                   if (parsedAnswer === null) return

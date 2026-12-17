@@ -670,7 +670,7 @@ function RunStatusBar({
   )
 }
 
-function needsApproval(call: CallSummary): boolean {
+export function needsApproval(call: CallSummary): boolean {
   return call.state === 'WAITING' && call.wait_reason === 'user_input' && promptOf(call.user_prompt)?.kind === 'policy_approval'
 }
 
@@ -766,7 +766,7 @@ export function CallTimelineItem({
   )
 }
 
-function CallApproval({ client, call, pending, decide }: {
+export function CallApproval({ client, call, pending, decide }: {
   readonly client: LensApiClient
   readonly call: CallSummary
   readonly pending: boolean
