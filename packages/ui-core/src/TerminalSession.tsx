@@ -14,31 +14,54 @@ interface Output {
   readonly stderr: string
   readonly stdout_truncated: boolean
   readonly stderr_truncated: boolean
+  readonly has_more: boolean
+  readonly cursor_expired: boolean
   readonly exit_code: number
   readonly signal: string
 }
 
-export function TerminalSessionButton({ client, call }: { client: LensApiClient; call: CallSummary }) {
-  const [open, setOpen] = useState(call.state === 'RUNNING')
+// Keep a bounded tail per stream even when the Executor retains gigabytes.
+const displayLimit = 256 * 1024
+function outputTail(text: string): string {
+  const start = text.length - displayLimit
+  if (start <= 0) return text
+  const first = text.charCodeAt(start)
+  return text.slice(first >= 0xdc00 && first <= 0xdfff ? start + 1 : start)
+}
+
+// Match Core's token estimate v3, including the newline sent by Send line.
+function inputTokens(text: string): number {
+  let tokens = 0
+  for (const [part, run] of text.matchAll(/([A-Za-z0-9_]+|\s+)|./gu)) {
+    tokens += run ? Math.ceil(run.length / 4) : part.length
+  }
+  return tokens
+}
+
+export function TerminalSessionButton({ client, call, launch }: { client: LensApiClient; call: CallSummary; launch?: CallDetail }) {
+  const [open, setOpen] = useState(call.state === 'RUNNING' || launch?.arguments?.interactive === true)
   const detail = useQuery({
     queryKey: [client.scopeKey, 'terminal', call.call_id],
-    enabled: open,
+    enabled: open && !launch,
     queryFn: async ({ signal }) => (await client.request<CallDetail>({
       route: requireRoute('CALL-03'), path: { call_id: call.call_id }, signal
     })).data
   })
-  if (detail.data && typeof detail.data.arguments?.command !== 'string') return null
+  const current = launch ?? detail.data
+  if (current && typeof current.arguments?.command !== 'string') return null
   return <>
     <Button variant="subtle" onClick={() => setOpen(!open)}>{open ? 'Hide terminal' : 'Show terminal'}</Button>
-    {open && detail.error && <p role="alert">{detail.error.message}</p>}
-    {open && detail.data && <TerminalSession client={client} detail={detail.data} />}
+    {open && !current && detail.error && <p role="alert">{detail.error.message}</p>}
+    {open && current && <TerminalSession client={client} detail={current} />}
   </>
 }
 
 export function TerminalSession({ client, detail }: { client: LensApiClient; detail: CallDetail }) {
-  const [output, setOutput] = useState<Output>()
+  const [output, setOutput] = useState<Output & { clipped: boolean }>()
   const [error, setError] = useState<string>()
   const [input, setInput] = useState('')
+  const line = input + '\n'
+  const tokens = inputTokens(line)
   const control = useDirectCall(client)
   const { call_id: callId, workspace_id: workspaceId } = detail.summary
   useEffect(() => {
@@ -52,9 +75,25 @@ export function TerminalSession({ client, detail }: { client: LensApiClient; det
           route: requireRoute('CALL-09'), path: { call_id: callId }, query: cursor ? { cursor } : {}, signal: controller.signal
         })
         if (controller.signal.aborted) return
+        if (data.has_more && data.cursor === cursor) throw new Error('Terminal output cursor did not advance.')
         cursor = data.cursor
         retries = 0
-        setOutput(previous => ({ ...data, stdout: (previous?.stdout ?? '') + data.stdout, stderr: (previous?.stderr ?? '') + data.stderr }))
+        setOutput(previous => {
+          const prior = data.cursor_expired ? undefined : previous
+          const stdout = (prior?.stdout ?? '') + data.stdout
+          const stderr = (prior?.stderr ?? '') + data.stderr
+          return {
+            ...data, stdout: outputTail(stdout), stderr: outputTail(stderr),
+            clipped: previous?.clipped === true || stdout.length > displayLimit || stderr.length > displayLimit,
+            cursor_expired: previous?.cursor_expired === true || data.cursor_expired,
+            stdout_truncated: previous?.stdout_truncated === true || data.stdout_truncated,
+            stderr_truncated: previous?.stderr_truncated === true || data.stderr_truncated
+          }
+        })
+        if (data.has_more) {
+          timer = setTimeout(() => { void poll() }, 0)
+          return
+        }
         if (!data.running) return
       } catch (reason) {
         if (controller.signal.aborted) return
@@ -85,14 +124,17 @@ export function TerminalSession({ client, detail }: { client: LensApiClient; det
     {output.stdout && <pre aria-label="stdout" className="operation-text">{output.stdout}</pre>}
     {output.stderr && <pre aria-label="stderr" className="operation-text">{output.stderr}</pre>}
     {(output.stdout_truncated || output.stderr_truncated) && <p className="settings-note">Output capture limit reached.</p>}
+    {output.cursor_expired && <p className="settings-note">Earlier output has expired. Showing available output.</p>}
+    {output.clipped && <p className="settings-note">Only the most recent output is displayed.</p>}
     {error && <p role="alert">{error}</p>}
     {output.running && !detail.agent_id && <p role="status">This session has no owning Agent. Terminal controls are unavailable.</p>}
     {output.running && detail.agent_id && !error && <>
       {output.stdin_open && <Textarea label="Standard input" description="Input is recorded in Call history. Do not enter secrets."
+        error={tokens > 1500 ? `Estimated ${tokens} tokens including the newline. Send at most 1500 tokens per line.` : undefined}
         disabled={control.isPending} onChange={event => setInput(event.target.value)} value={input} spellCheck={false} />}
       <div className="action-row">
         {output.stdin_open && <>
-          <Button disabled={control.isPending} onClick={() => send({ stdin: input + '\n' })}>Send line</Button>
+          <Button disabled={control.isPending || tokens > 1500} onClick={() => send({ stdin: line })}>Send line</Button>
           <Button disabled={control.isPending} variant="default" onClick={() => send({ eof: true })}>Close stdin</Button>
         </>}
         <Button color="red" variant="light" disabled={control.isPending} onClick={() => send({ stop: true })}>Stop process</Button>

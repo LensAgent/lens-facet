@@ -29,7 +29,7 @@ import {
   useOperationQuery
 } from './OperationsPrimitives.js'
 import { useCapabilityCatalog } from './capability-catalog.js'
-import { TerminalSession } from './TerminalSession.js'
+import { TerminalSessionButton } from './TerminalSession.js'
 import { submitDirectCall, useDirectCall } from './direct-call.js'
 import { TurnFileHistory } from './MessageEffects.js'
 
@@ -160,8 +160,8 @@ export function OperationsCalls({
               )}
 
               {summary?.capability_id === 'terminal_command_run' && typeof value.arguments?.command === 'string' &&
-                (summary.state === 'RUNNING' || (summary.state === 'TERMINAL' && value.arguments.interactive === true)) &&
-                <TerminalSession key={summary.call_id} client={client} detail={value} />}
+                (summary.state === 'RUNNING' || summary.state === 'TERMINAL') &&
+                <TerminalSessionButton key={summary.call_id} client={client} call={summary} launch={value} />}
               {summary && needsApproval(summary) && (
                 <CallApproval client={client} call={summary} pending={action.isPending}
                   decide={answer => action.mutate({ routeId: 'CALL-07', body: { expected_revision: summary.revision, answer } })} />
