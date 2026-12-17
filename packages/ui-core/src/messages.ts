@@ -1,6 +1,7 @@
 import { usePreferences } from './local-preferences.js'
 
 const english = {
+  approvalRequest: 'Permission request', approvalCount: 'Pending approval · {count}', automaticReview: 'Automatic review in progress…',
   approvalRoot: 'Workspace root', approvalCwd: 'Working directory', approvalArguments: 'Arguments',
   messageWithdrawn: 'Withdrawn', messageQueued: 'Queued',
   timelineSnapshot: 'Environment snapshot', timelineTools: 'Tool calls',
@@ -111,6 +112,7 @@ type Messages = Readonly<Record<MessageKey, string>>
 
 const chinese: Messages = {
   approvalRoot: '工作区根目录', approvalCwd: '工作目录', approvalArguments: '调用参数',
+  approvalRequest: '权限请求', approvalCount: '待审批 · {count}', automaticReview: '正在自动审核…',
   messageWithdrawn: '已撤回', messageQueued: '排队中',
   timelineSnapshot: '环境快照', timelineTools: '工具调用',
   approveCall: '批准', rejectCall: '拒绝', loadingApproval: '正在读取调用详情…', reloadApproval: '重试',

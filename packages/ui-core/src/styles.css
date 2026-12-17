@@ -2696,6 +2696,46 @@ body.is-resizing-panel-vertical * {
   font-size: var(--text-xs);
 }
 
+.composer-approval {
+  max-height: min(24rem, 45dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  margin-bottom: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-surface-raised);
+  border: var(--rule-thin) solid var(--color-rule-strong);
+  border-inline-start: var(--rule-strong) solid var(--color-warning);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+}
+
+.composer-approval header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.composer-approval header span {
+  margin-inline-start: auto;
+  white-space: nowrap;
+  color: var(--color-ink-muted);
+}
+
+.composer-approval p {
+  margin: var(--space-xs) 0;
+}
+
+.composer-approval .action-row {
+  position: sticky;
+  bottom: 0;
+  background: var(--color-surface-raised);
+}
+
+.composer-approval .call-approval pre {
+  max-height: min(10rem, 18dvh);
+}
+
 .call-approval {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

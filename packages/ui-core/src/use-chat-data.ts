@@ -122,7 +122,19 @@ export function useChatData(client: LensApiClient, agentId: string, identity: st
   }, [messagesQuery.data])
   const waitingCallsQuery = useQuery({
     queryKey: queryKeys.route(identity, 'CALL-01', {}, WAITING_CALL_QUERY),
-    queryFn: async ({ signal }) => client.request<Page<CallSummary>>({ route: requireRoute('CALL-01'), query: WAITING_CALL_QUERY, signal }),
+    queryFn: async ({ signal }) => {
+      // Calls are paged by project. Other Agents can fill the first page.
+      const route = requireRoute('CALL-01')
+      const { data } = await client.request<Page<CallSummary>>({ route, query: WAITING_CALL_QUERY, signal })
+      const items = [...data.items]
+      let cursor = data.next_cursor
+      while (cursor) {
+        const page = await client.request<Page<CallSummary>>({ route, query: { ...WAITING_CALL_QUERY, cursor }, signal })
+        items.push(...page.data.items)
+        cursor = page.data.next_cursor
+      }
+      return { data: { items } }
+    },
     enabled: synced,
     meta: { readRoute: '/api/v1/calls' }
   })
@@ -131,5 +143,5 @@ export function useChatData(client: LensApiClient, agentId: string, identity: st
   const sideQuestionsSupported = configOptionsQuery.data?.data.side_questions_supported === true
   const turnEffectsSupported = configOptionsQuery.data?.data.turn_effects_supported === true
   return { agentQuery, agentDetail, session, models, sideQuestionsSupported, turnEffectsSupported, activeRun, recentRunsQuery, trackedRun, runIsActive, runDetailQuery,
-    activeStepId, stepOutputQuery, stepOutput, contextQuery, messageItems, messageIds, messagesQuery, messageById, waitingCalls, messagesPending }
+    activeStepId, stepOutputQuery, stepOutput, contextQuery, messageItems, messageIds, messagesQuery, messageById, waitingCalls, waitingCallsQuery, messagesPending }
 }

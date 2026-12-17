@@ -65,7 +65,7 @@ export function useCallAction(client: LensApiClient) {
       path: { call_id: input.callId },
       body: input.body
     }),
-    onSuccess: () => void queryClient.invalidateQueries()
+    onSuccess: () => queryClient.invalidateQueries()
   })
 }
 
@@ -134,7 +134,7 @@ export function ChatView({
 
   const { agentQuery, agentDetail, session, models, sideQuestionsSupported, turnEffectsSupported, activeRun, recentRunsQuery, trackedRun, runIsActive, runDetailQuery,
     activeStepId, stepOutputQuery, stepOutput, contextQuery, messageItems, messageIds, messagesQuery, messageById,
-    waitingCalls, messagesPending } = useChatData(client, agentId, identity, synced)
+    waitingCalls, waitingCallsQuery, messagesPending } = useChatData(client, agentId, identity, synced)
   const agentModel = agentDetail?.agent.model_reference ?? null
   const agentEffort = agentDetail?.agent.model_reasoning_effort ?? null
   const currentModel = models.find((option) => option.model_reference === agentModel)
@@ -169,6 +169,9 @@ export function ChatView({
   const showingLatest = !visibleMessages.later
 
   const callAction = useCallAction(client)
+  // The Calls feed is newest first. Keep the current request in place as new ones arrive.
+  const approvals = waitingCalls.filter(needsApproval)
+  const approval = approvals.at(-1)
 
   const replyCursor = useRef<{
     readonly identity: string
@@ -421,6 +424,7 @@ export function ChatView({
     recentRunsQuery.error,
     runDetailQuery.error,
     stepOutputQuery.error,
+    waitingCallsQuery.error,
     contextQuery.error,
     messagesQuery.error
   )
@@ -505,7 +509,7 @@ export function ChatView({
           <span>{messageItems.length - visibleMessages.end} newer messages</span>
         </nav>}
         {/* Before the streaming indicator: a waiting Call is the reason nothing is streaming. */}
-        {showingLatest && waitingCalls.map((call) => (
+        {showingLatest && waitingCalls.filter(call => !needsApproval(call)).map((call) => (
           <CallTimelineItem
             client={client}
             actionPending={!synced || callAction.isPending}
@@ -514,7 +518,7 @@ export function ChatView({
             onAction={(routeId, body) => callAction.mutate({ routeId, callId: call.call_id, body })}
           />
         ))}
-        {callAction.error !== null && <ErrorDetail error={normalizeError(callAction.error)} />}
+        {callAction.error !== null && callAction.variables.callId !== approval?.call_id && <ErrorDetail error={normalizeError(callAction.error)} />}
         {showingLatest && showStreamingIndicator && waitingCalls.length === 0 && (
           <div className="chat-message chat-message--assistant chat-message--streaming" aria-live="polite">
             <span className="chat-message__role"><Loader size="xs" /> Assistant</span>
@@ -574,6 +578,18 @@ export function ChatView({
       )}
 
       <div className="composer-wrap composer-wrap--chat">
+        {approval && <section key={approval.call_id} className="composer-approval" role="dialog" aria-label={t.approvalRequest}>
+          <header role="status">
+            <Wrench size={15} />
+            <strong>{approval.requested_capability}</strong>
+            <span>{message(t.approvalCount, { count: String(approvals.length) })}</span>
+          </header>
+          <p>{promptOf(approval.user_prompt)?.question}</p>
+          <CallApproval client={client} call={approval} pending={!synced || callAction.isPending}
+            decide={answer => callAction.mutate({ routeId: 'CALL-07', callId: approval.call_id,
+              body: { expected_revision: approval.revision, answer } })} />
+          {callAction.error !== null && callAction.variables.callId === approval.call_id && <ErrorDetail error={normalizeError(callAction.error)} />}
+        </section>}
         {slash.isOpen && (
           <SlashMenu
             items={slash.items}
@@ -654,6 +670,10 @@ function RunStatusBar({
   )
 }
 
+function needsApproval(call: CallSummary): boolean {
+  return call.state === 'WAITING' && call.wait_reason === 'user_input' && promptOf(call.user_prompt)?.kind === 'policy_approval'
+}
+
 export function CallTimelineItem({
   client,
   actionPending,
@@ -672,7 +692,7 @@ export function CallTimelineItem({
   const options = promptOptions(prompt)
   const waitingForReview = call.state === 'WAITING' && call.wait_reason === 'policy_review'
   const waitingForUser = call.state === 'WAITING' && call.wait_reason === 'user_input'
-  const approval = waitingForReview || (waitingForUser && prompt?.kind === 'policy_approval')
+  const approval = needsApproval(call)
   const terminal = call.state === 'TERMINAL'
   const outcomeLabel = call.outcome_unknown ? 'Outcome unknown' : (call.outcome ?? 'No outcome yet')
 
@@ -690,14 +710,13 @@ export function CallTimelineItem({
       </header>
       <p className="call-timeline-item__summary">
         {waitingForReview
-          ? 'This action is waiting for your approval.'
+          ? t.automaticReview
           : waitingForUser
             ? prompt?.question ?? 'This action is waiting for a structured answer.'
             : `${t[`call_${call.source}`]} · ${outcomeLabel}`}
       </p>
       {approval && <CallApproval client={client} call={call} pending={actionPending} decide={decision => {
-        if (waitingForReview) onAction(decision === 'approve' ? 'CALL-04' : 'CALL-05', { expected_revision: call.revision })
-        else onAction('CALL-07', { expected_revision: call.revision, answer: decision })
+        onAction('CALL-07', { expected_revision: call.revision, answer: decision })
       }} />}
       <dl className="call-timeline-item__facts">
         {call.parent_call_id && <div><dt>{t.parentCall}</dt><dd title={call.parent_call_id}>{compactId(call.parent_call_id)}</dd></div>}
@@ -761,7 +780,7 @@ function CallApproval({ client, call, pending, decide }: {
     queryFn: async ({ signal }) => {
       const { data } = await client.request<CallDetail>({ route: requireRoute('CALL-03'), path: { call_id: call.call_id }, signal })
       const summary = data.summary
-      if (summary.call_id !== call.call_id || summary.revision !== call.revision || summary.state !== 'WAITING'
+      if (summary.call_id !== call.call_id || summary.revision !== call.revision || summary.state !== 'WAITING' || summary.agent_id !== call.agent_id
         || summary.wait_reason !== call.wait_reason || summary.capability_id !== call.capability_id
         || summary.workspace_id !== call.workspace_id || data.arguments == null) throw new Error(t.approvalChanged)
       if (summary.capability_id !== 'terminal_command_run') return { args: data.arguments, workspace: null }

@@ -80,6 +80,38 @@ function fixture(assistantMessages: readonly number[] = [], unavailableMessages 
 }
 
 describe('ChatView window navigation', () => {
+  it('keeps pending approvals beside the draft, oldest first, even while viewing older messages', async () => {
+    const f = fixture()
+    const key = queryKeys.route('fixture', 'CALL-01', {}, { state: 'WAITING', limit: 50 })
+    const view = render(f.draw('first'))
+    fireEvent.click(await screen.findByText('Earlier messages'))
+    const input = screen.getByLabelText('Message Lens')
+    fireEvent.input(input, { target: { value: 'unfinished draft' } })
+    const older = { agent_id: 'first', call_id: 'older', state: 'WAITING', wait_reason: 'user_input', revision: 4,
+      capability_id: 'edit_file', requested_capability: 'edit_file', user_prompt: { kind: 'policy_approval', question: 'Allow edit?' } }
+    const newer = { ...older, call_id: 'newer', user_prompt: { ...older.user_prompt, question: 'Allow next edit?' } }
+    const foreign = { ...older, call_id: 'foreign', agent_id: 'second' }
+    const detail = queryKeys.route('fixture', 'CALL-03', { call_id: 'older' }, {})
+    f.query.setQueryData([...detail, 'approval', 4], { args: { path: 'report.txt' }, workspace: null })
+    await act(async () => { f.query.setQueryData(key, { data: { items: [newer, older, foreign] } }) })
+    const card = await screen.findByRole('dialog', { name: 'Permission request' })
+    expect(card.closest('.composer-wrap')).toBeTruthy()
+    expect(card.textContent).toContain('Allow edit?')
+    expect(card.textContent).toContain('report.txt')
+    expect(card.textContent).toContain('Pending approval · 2')
+    expect(screen.queryByText('Allow next edit?')).toBeNull()
+    expect(screen.getByLabelText('Message Lens')).toBe(input)
+    expect((input as HTMLTextAreaElement).value).toBe('unfinished draft')
+    await act(async () => { f.query.setQueryData(key, { data: { items: [newer, foreign] } }) })
+    expect(await screen.findByText('Allow next edit?')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
+    await waitFor(() => expect(f.request.mock.calls.find(([input]) => input.route.id === 'CALL-07')?.[0]).toMatchObject({
+      path: { call_id: 'newer' }, body: { expected_revision: 4, answer: 'reject' }
+    }))
+    view.unmount()
+    f.query.clear()
+  })
+
   it('shows withdrawn and queued messages in history without rendering run rows as messages', async () => {
     const f = fixture()
     const base = { entity_type: 'message', state: 'user', agent_name: 'Reviewer', parent_agent_id: null, created_at: '2026-01-01T00:00:00Z' }

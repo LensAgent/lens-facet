@@ -150,13 +150,11 @@ describe('CallTimelineItem', () => {
     expect(screen.getByLabelText('Structured answer')).not.toBeNull()
   })
 
-  it('approves and rejects through the review Routes when the wait is a policy review', async () => {
-    const { onAction } = draw({ ...base, wait_reason: 'policy_review', legacy_state: 'WAITING_REVIEW' } as CallSummary)
-    await screen.findByLabelText('Arguments')
-    screen.getByRole('button', { name: 'Approve' }).click()
-    expect(onAction).toHaveBeenCalledWith('CALL-04', { expected_revision: 2 })
-    screen.getByRole('button', { name: 'Reject' }).click()
-    expect(onAction).toHaveBeenLastCalledWith('CALL-05', { expected_revision: 2 })
+  it('keeps automatic review separate from a human decision', () => {
+    draw({ ...base, wait_reason: 'policy_review', legacy_state: 'WAITING_REVIEW' } as CallSummary)
+    expect(screen.getByText('Automatic review in progress…')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull()
   })
 
   it('offers to cancel a Call that is running rather than waiting', () => {
