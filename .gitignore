@@ -48,7 +48,3 @@ docker-compose.dev.yml
 .dockerignore
 
 # `waste/` is historical material and remains tracked.
-
-# AOCI agent host integration (machine-bound; do not commit)
-.codex/config.toml
-.codex/config.toml.backup.*
