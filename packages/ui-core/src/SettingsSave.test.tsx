@@ -39,6 +39,18 @@ it('writes the compactor role once with an explicit empty policy and keeps unrel
   })
 })
 
+it('updates terminal defaults without replacing other worker settings', async () => {
+  const writes = draw(SettingsAgents, '{"worker":{"parallelism":3,"terminal":{"columns":160}}}')
+  const section = within(await screen.findByRole('form', { name: 'Terminal defaults' }))
+  fireEvent.change(section.getByRole('textbox', { name: 'Terminal font' }), { target: { value: 'My Mono' } })
+  fireEvent.click(section.getByRole('button', { name: 'Save terminal defaults' }))
+  await waitFor(() => expect(writes).toHaveLength(1))
+  expect(writes[0]!.expected_file_digest).toBe('first')
+  expect(parse(writes[0]!.content).worker).toEqual({
+    parallelism: 3, terminal: { columns: 160, rows: 48, font: 'My Mono', fontSize: 12, scale: 1 }
+  })
+})
+
 it('clears only the selected policy instead of storing a null override', async () => {
   const writes = draw(SettingsPolicy, '{"policyPresets":{"Read":{"capabilities":{"read_file":"read_only","other":"ask"}}}}')
   fireEvent.click(await screen.findByRole('button', { name: 'Clear policy for read_file' }))

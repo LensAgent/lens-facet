@@ -13,6 +13,7 @@ import { ErrorDetail } from './RouteRunner.js'
 import { ConfigWarnings } from './config-diagnostics.js'
 import { PromptSettings } from './SettingsPrompts.js'
 import { SettingsIdleCompaction } from './SettingsIdleCompaction.js'
+import { SettingsTerminal } from './SettingsTerminal.js'
 
 interface ParsedRuntimeRole {
   readonly role: 'agent' | 'subagent' | 'compactor' | 'auto-review'
@@ -56,6 +57,7 @@ export function SettingsAgents({ client }: { readonly client: LensApiClient }) {
       </section>
       {options?.user_prompts_supported === true && <PromptSettings client={client} document={document} initialSupported={options.initial_prompt_defaults_supported === true} />}
       {options?.idle_compaction_supported === true && <SettingsIdleCompaction client={client} document={document} />}
+      <SettingsTerminal client={client} document={document} />
       {roles.length === 0 && <EmptyState>No Runtime Roles are present in the active config.</EmptyState>}
     </div>
   )
