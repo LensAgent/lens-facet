@@ -9,7 +9,7 @@ import { ChatView } from './ChatView.js'
 import { SessionTabContent } from './SessionSidePanel.js'
 import { captureMessageAnchor, messageWindow, restoreMessageAnchor } from './chat-window.js'
 
-vi.mock('./AgentPlanPanel.js', () => ({ AgentPlanPanel: () => null }))
+vi.mock('./AgentTodoPanel.js', () => ({ AgentTodoPanel: () => null }))
 afterEach(cleanup)
 
 function item(index: number) {

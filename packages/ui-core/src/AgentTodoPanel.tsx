@@ -1,5 +1,5 @@
 import { requireRoute, type LensApiClient } from '@lens/api-client'
-import type { AgentPlan, AgentPlanItem } from '@lens/contracts-types'
+import type { AgentTodo, AgentTodoItem } from '@lens/contracts-types'
 import { queryKeys } from '@lens/domain'
 import { useQuery } from '@tanstack/react-query'
 import { Ban, Check, Circle, CircleDashed, CircleX, Clock, LoaderCircle } from 'lucide-react'
@@ -21,14 +21,10 @@ import { message, useMessages } from './messages.js'
  * chrome -- a fixed header describing the session -- when it is the Agent saying what it is doing, and it
  * belongs in sequence under the Agent's own output where a reader is already looking.
  *
- * Named for the Capability the reader sees in the timeline (`todo`), while the Route, the types and these
- * class names follow the Server's entity, which is still `agent_plan`. The Server is inconsistent about the
- * two words; the user-facing label follows what is visible to the user.
- *
  * Renders nothing at all when the list is empty. Most work does not warrant one, and an empty block in every
  * conversation would cost more attention than it returns.
  */
-export function AgentPlanPanel({ agentId, client, enabled, running }: {
+export function AgentTodoPanel({ agentId, client, enabled, running }: {
   readonly agentId: string
   readonly client: LensApiClient
   readonly enabled: boolean
@@ -44,10 +40,10 @@ export function AgentPlanPanel({ agentId, client, enabled, running }: {
 }) {
   const query = useQuery({
     queryKey: queryKeys.route(client.scopeKey, 'AG-09', { agent_id: agentId }, {}),
-    queryFn: async ({ signal }) => client.request<AgentPlan>({ route: requireRoute('AG-09'), path: { agent_id: agentId }, signal }),
+    queryFn: async ({ signal }) => client.request<AgentTodo>({ route: requireRoute('AG-09'), path: { agent_id: agentId }, signal }),
     enabled,
     // Names the Route the SSE controller invalidates on, so a list written mid-run appears without a poll.
-    meta: { readRoute: `/api/v1/agents/${agentId}/plan` }
+    meta: { readRoute: `/api/v1/agents/${agentId}/todos` }
   })
   const t = useMessages()
   const items = query.data?.data.items ?? []
@@ -61,7 +57,7 @@ export function AgentPlanPanel({ agentId, client, enabled, running }: {
       // surface as the Agent's prose. Labelled "Todo" rather than "Assistant": the alignment already says who
       // is speaking, a second "ASSISTANT" heading under the real one reads as a duplicate message, and "Todo"
       // is the word the reader already sees on the Call that wrote it.
-      <section className="chat-message chat-message--assistant agent-plan" aria-label="Agent todo">
+      <section className="chat-message chat-message--assistant agent-todo" aria-label="Agent todo">
         <span className="chat-message__role">Todo</span>
         <Disclosure
           // Open while a step is in flight and collapsed once nothing is running, so an active list is
@@ -71,10 +67,10 @@ export function AgentPlanPanel({ agentId, client, enabled, running }: {
           // because it is the one thing worth reading while collapsed.
         label={[progress, active?.step, active && !running ? t.todoStopped : null].filter(Boolean).join(' · ')}
       >
-        <ol className="agent-plan__items">
+        <ol className="agent-todo__items">
           {items.map((item, index) => (
-            <li className={`agent-plan__item agent-plan__item--${item.status ?? 'unknown'}`} key={`${index}-${item.step}`}>
-              <PlanIcon running={running} status={item.status} />
+            <li className={`agent-todo__item agent-todo__item--${item.status ?? 'unknown'}`} key={`${index}-${item.step}`}>
+              <TodoIcon running={running} status={item.status} />
               <span>{item.step}</span>
               {item.explanation !== undefined && item.explanation.length > 0 && <small>{item.explanation}</small>}
             </li>
@@ -93,7 +89,7 @@ export function AgentPlanPanel({ agentId, client, enabled, running }: {
  * stopped claims progress that is not happening, and a static one during real work claims the opposite --
  * which is exactly how a healthy twenty-step Run came to look stuck.
  */
-function PlanIcon({ running, status }: { readonly running: boolean; readonly status: AgentPlanItem['status'] }) {
+function TodoIcon({ running, status }: { readonly running: boolean; readonly status: AgentTodoItem['status'] }) {
   const t = useMessages()
   if (status === 'blocked') return <Ban aria-label="blocked" size={14} />
   if (status === 'cancelled') return <CircleX aria-label="cancelled" size={14} />
@@ -101,7 +97,7 @@ function PlanIcon({ running, status }: { readonly running: boolean; readonly sta
   if (status === 'completed') return <Check aria-label="completed" size={14} />
   if (status === 'in_progress') {
     return running
-      ? <LoaderCircle aria-label="in progress" className="agent-plan__spinner" size={14} />
+      ? <LoaderCircle aria-label="in progress" className="agent-todo__spinner" size={14} />
       : <CircleDashed aria-label={t.todoStopped} size={14} />
   }
   return <Circle aria-label="pending" size={14} />

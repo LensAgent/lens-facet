@@ -318,16 +318,16 @@ export interface AgentDetail extends WireRecord {
  * the item schema was tightened, so plans written before that can be missing it. A renderer has to tolerate
  * those rather than assume the current shape.
  */
-export interface AgentPlanItem extends WireRecord {
+export interface AgentTodoItem extends WireRecord {
   readonly step: string
   readonly status?: 'pending' | 'in_progress' | 'completed' | 'cancelled' | 'defered' | 'blocked'
   readonly explanation?: string
 }
 
 /** `AG-06` response. An Agent that has not planned yet answers with an empty list, not a 404. */
-export interface AgentPlan extends WireRecord {
+export interface AgentTodo extends WireRecord {
   readonly agent_id: Id
-  readonly items: readonly AgentPlanItem[]
+  readonly items: readonly AgentTodoItem[]
   readonly revision: Revision
   readonly updated_at: string | null
 }

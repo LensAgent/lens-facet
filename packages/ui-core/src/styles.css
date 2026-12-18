@@ -5128,7 +5128,7 @@ body.is-resizing-panel-vertical * {
 
 /* Agent plan: the Agent's checklist, rendered as a turn in the conversation. It carries .chat-message, so
    width, surface and alignment come from there; these rules only cover the list itself. */
-.agent-plan__items {
+.agent-todo__items {
   display: grid;
   gap: var(--space-2xs);
   margin: var(--space-2xs) 0 0;
@@ -5136,7 +5136,7 @@ body.is-resizing-panel-vertical * {
   list-style: none;
 }
 
-.agent-plan__item {
+.agent-todo__item {
   display: grid;
   grid-template-columns: auto 1fr;
   align-items: start;
@@ -5146,37 +5146,37 @@ body.is-resizing-panel-vertical * {
   min-width: 0;
 }
 
-.agent-plan__item > span {
+.agent-todo__item > span {
   overflow-wrap: anywhere;
 }
 
-.agent-plan__item > small {
+.agent-todo__item > small {
   grid-column: 2;
   color: var(--color-ink-muted);
 }
 
 /* The step in flight is the one the reader is looking for, so it is the only one at full strength. */
-.agent-plan__item--in_progress {
+.agent-todo__item--in_progress {
   color: var(--color-ink);
   font-weight: 600;
 }
 
-.agent-plan__item--completed {
+.agent-todo__item--completed {
   text-decoration: line-through;
   color: var(--color-ink-muted);
 }
 
 /* Spins only while a Run is working. The component swaps the icon when nothing is running, so this never
    animates on a plan the Agent stopped updating. */
-.agent-plan__spinner {
-  animation: agent-plan-spin 1s linear infinite;
+.agent-todo__spinner {
+  animation: agent-todo-spin 1s linear infinite;
 }
 
-@keyframes agent-plan-spin {
+@keyframes agent-todo-spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .agent-plan__spinner { animation: none; }
+  .agent-todo__spinner { animation: none; }
 }

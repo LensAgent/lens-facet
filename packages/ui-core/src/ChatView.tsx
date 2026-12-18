@@ -6,7 +6,7 @@ import { VueSurface } from './VueSurface.js'
 import { message, useMessages } from './messages.js'
 import { requireRoute, type LensApiError, type LensApiClient } from '@lens/api-client'
 import { StopRunMenu } from './StopRunMenu.js'
-import { AgentPlanPanel } from './AgentPlanPanel.js'
+import { AgentTodoPanel } from './AgentTodoPanel.js'
 import {
   ACTIVE_RUN_STATUSES,
   type AgentSummary,
@@ -547,7 +547,7 @@ export function ChatView({
             above the history. The todo is a single current-state row -- `todo` replaces it outright --
             so there is no earlier version to place chronologically; the only honest position is the end. */}
         {showingLatest && <SideQuestions key={`${identity}:${agentId}`} agentId={agentId} client={client} enabled={synced && sideQuestionsSupported} />}
-        {showingLatest && <AgentPlanPanel agentId={agentId} client={client} enabled={synced} running={runIsActive} />}
+        {showingLatest && <AgentTodoPanel agentId={agentId} client={client} enabled={synced} running={runIsActive} />}
       </div>
 
       {loadError !== null && <ErrorDetail error={loadError} />}
