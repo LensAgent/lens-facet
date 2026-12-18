@@ -2,7 +2,7 @@ import { requireRoute, type LensApiClient } from '@lens/api-client'
 import type { AgentPlan, AgentPlanItem } from '@lens/contracts-types'
 import { queryKeys } from '@lens/domain'
 import { useQuery } from '@tanstack/react-query'
-import { Check, Circle, CircleDashed, LoaderCircle } from 'lucide-react'
+import { Ban, Check, Circle, CircleDashed, CircleX, Clock, LoaderCircle } from 'lucide-react'
 import { Disclosure } from './presentation.js'
 import { message, useMessages } from './messages.js'
 
@@ -95,6 +95,9 @@ export function AgentPlanPanel({ agentId, client, enabled, running }: {
  */
 function PlanIcon({ running, status }: { readonly running: boolean; readonly status: AgentPlanItem['status'] }) {
   const t = useMessages()
+  if (status === 'blocked') return <Ban aria-label="blocked" size={14} />
+  if (status === 'cancelled') return <CircleX aria-label="cancelled" size={14} />
+  if (status === 'defered') return <Clock aria-label="deferred" size={14} />
   if (status === 'completed') return <Check aria-label="completed" size={14} />
   if (status === 'in_progress') {
     return running

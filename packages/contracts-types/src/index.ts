@@ -320,7 +320,7 @@ export interface AgentDetail extends WireRecord {
  */
 export interface AgentPlanItem extends WireRecord {
   readonly step: string
-  readonly status?: 'pending' | 'in_progress' | 'completed'
+  readonly status?: 'pending' | 'in_progress' | 'completed' | 'cancelled' | 'defered' | 'blocked'
   readonly explanation?: string
 }
 
