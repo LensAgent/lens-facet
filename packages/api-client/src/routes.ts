@@ -175,7 +175,7 @@ export const ROUTES = [
   route('CALL-05', 'POST', '/api/v1/calls/:call_id/reject', 'call', 'Reject Call', 'Reject a WAITING_USER Call with revision CAS.', { bodyTemplate: revision }),
   route('CALL-06', 'POST', '/api/v1/calls/:call_id/cancel', 'call', 'Cancel Call', 'Cancel an eligible Call with revision CAS.', { bodyTemplate: revision }),
   route('CALL-07', 'POST', '/api/v1/calls/:call_id/answer', 'call', 'Answer Call', 'Submit a structured answer to a WAITING_USER `ask_user` Call, with revision CAS.', { bodyTemplate: { expected_revision: 0, answer: {} } }),
-  route('CALL-09', 'GET', '/api/v1/calls/:call_id/terminal', 'call', 'Command output', 'Read the command status and incremental output from its launch Call.', { queryTemplate: { cursor: '' } }),
+  route('CALL-09', 'GET', '/api/v1/calls/:call_id/terminal', 'call', 'Terminal output', 'Read terminal bytes and size changes from a byte offset without acknowledging Agent output.', { queryTemplate: { cursor: '0' } }),
   route('CALL-08', 'POST', '/api/v1/calls/file-history', 'call', 'File history', 'List recorded changes in one Workspace or query before/after content for a single Call and path.', { bodyTemplate: { call_ids: [] } }),
   route('RES-01', 'GET', '/api/v1/results/:result_id', 'result', 'Result detail', 'Read normalized Result content and Artifact references.'),
   route('RES-02', 'POST', '/api/v1/results/:result_id/include', 'result', 'Include Result', 'Include a Result in Agent Context with Context revision CAS.', { bodyTemplate: { agent_id: '', expected_context_revision: 0 } }),

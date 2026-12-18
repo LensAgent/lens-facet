@@ -812,6 +812,27 @@ export interface CallDetail extends WireRecord {
   readonly agent_id: Id | null
 }
 
+/** CALL-09 reads are independent of Agent consumption. Offsets count raw bytes. */
+export interface TerminalPage {
+  readonly terminal_id: Id
+  readonly view: 'raw'
+  readonly raw_base64: string
+  readonly offset: number
+  readonly next_offset: number
+  readonly has_more: boolean
+  readonly running: boolean
+  readonly state: string
+  readonly stdin_open: boolean
+  readonly exit_code: number
+  readonly signal: string
+  readonly tty: boolean
+  readonly columns: number
+  readonly rows: number
+  readonly font: string
+  readonly font_size: number
+  readonly resizes: readonly { offset: number; columns: number; rows: number }[]
+}
+
 /** `RES-01` response. */
 export interface ResultDocument extends WireRecord {
   readonly result_id: Id

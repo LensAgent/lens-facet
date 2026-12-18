@@ -1,0 +1,12 @@
+@font-face {
+  font-family: "GNU Unifont";
+  src: url("@fontsource/unifont/files/unifont-latin-400-normal.woff2") format("woff2");
+  font-display: swap;
+}
+.lens-terminal {
+  max-height: 65vh;
+  overflow: auto;
+  background: #000;
+  margin-block: .5rem;
+}
+.lens-terminal .xterm { width: max-content; }

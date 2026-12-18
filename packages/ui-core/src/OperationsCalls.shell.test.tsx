@@ -31,9 +31,10 @@ it('only submits a complete script through a selected Shell and follows its Call
   expect(screen.getByRole('button', { name: 'Run Shell script' }).hasAttribute('disabled')).toBe(true)
   fireEvent.change(screen.getByLabelText('Shell', { exact: true }), { target: { value: '/custom shell/interpreter' } })
   fireEvent.change(screen.getByLabelText('Script'), { target: { value: 'print("one two")' } })
+  fireEvent.click(screen.getByLabelText('Use a TTY for interactive programs'))
   fireEvent.click(screen.getByRole('button', { name: 'Run Shell script' }))
   await screen.findByText('launch-1')
   expect(request).toHaveBeenCalledTimes(1)
   expect(request.mock.calls[0]?.[0].body).toEqual({ agent_id: 'active-agent', capability_id: 'terminal_command_run', workspace_id: 'workspace',
-    arguments: { shell_executable_path: '/custom shell/interpreter', command: 'print("one two")' } })
+    arguments: { shell_executable_path: '/custom shell/interpreter', command: 'print("one two")', tty: true } })
 })

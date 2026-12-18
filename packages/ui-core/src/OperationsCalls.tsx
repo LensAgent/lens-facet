@@ -29,7 +29,7 @@ import {
   useOperationQuery
 } from './OperationsPrimitives.js'
 import { useCapabilityCatalog } from './capability-catalog.js'
-import { TerminalSessionButton } from './TerminalSession.js'
+import { TerminalButton } from './Terminal.js'
 import { submitDirectCall, useDirectCall } from './direct-call.js'
 import { TurnFileHistory } from './MessageEffects.js'
 
@@ -161,7 +161,7 @@ export function OperationsCalls({
 
               {summary?.capability_id === 'terminal_command_run' && typeof value.arguments?.command === 'string' &&
                 (summary.state === 'RUNNING' || summary.state === 'TERMINAL') &&
-                <TerminalSessionButton key={summary.call_id} client={client} call={summary} launch={value} />}
+                <TerminalButton key={summary.call_id} client={client} call={summary} launch={value} />}
               {summary && needsApproval(summary) && (
                 <CallApproval client={client} call={summary} pending={action.isPending}
                   decide={answer => action.mutate({ routeId: 'CALL-07', body: { expected_revision: summary.revision, answer } })} />
@@ -287,7 +287,8 @@ function DirectCallForm({
   const [capabilityId, setCapabilityId] = useState('')
   const [argumentsText, setArgumentsText] = useState('{}')
   const [shellSelection, setShellSelection] = useState<{ readonly projectId: string; readonly workspaceId: string; readonly executablePath: string } | null>(null)
-  const [interactive, setInteractive] = useState(false)
+  const [tty, setTty] = useState(false)
+  const [stdinOpen, setStdinOpen] = useState(false)
   const [script, setScript] = useState('')
   const [cwd, setCwd] = useState('')
   const shellMode = capabilityId === 'terminal_command_run'
@@ -316,7 +317,8 @@ function DirectCallForm({
   }
   const callArguments = shellMode
     ? selectedShell !== null && script.trim().length > 0 && !shellQuery.isFetching && shellQuery.error === null
-      ? { shell_executable_path: selectedShell.executable, command: script, ...(interactive ? { interactive: true } : {}), ...(cwd.length > 0 ? { cwd } : {}) }
+      ? { shell_executable_path: selectedShell.executable, command: script,
+        ...(tty ? { tty: true } : stdinOpen ? { stdin_open: true } : {}), ...(cwd.length > 0 ? { cwd } : {}) }
       : null
     : parsedArguments
 
@@ -390,7 +392,8 @@ function DirectCallForm({
             {shellQuery.data !== undefined && shellCatalog === null && <p className="settings-note">The Shell catalog is invalid.</p>}
             {shellCatalog?.truncated === true && <p className="settings-note">The Shell catalog is incomplete.</p>}
             {shellCatalog !== null && shellCatalog.shells.length === 0 && <p className="settings-note">No Shells found on this Workspace Executor.</p>}
-            <label><input type="checkbox" checked={interactive} onChange={event => setInteractive(event.target.checked)} /> Keep stdin open for interaction</label>
+            <label><input type="checkbox" checked={tty} onChange={event => setTty(event.target.checked)} /> Use a TTY for interactive programs</label>
+            {!tty && <label><input type="checkbox" checked={stdinOpen} onChange={event => setStdinOpen(event.target.checked)} /> Keep pipe input open</label>}
             <label><span>Script</span><Textarea onChange={(event) => setScript(event.target.value)} rows={5} spellCheck={false} value={script} /></label>
             <label><span>Working directory (optional)</span><TextInput onChange={(event) => setCwd(event.target.value)} value={cwd} /></label>
           </>

@@ -17,7 +17,7 @@
   "lens": {
     "component": "lens-facet",
     "protocols": {
-      "facet-core-api": 11
+      "facet-core-api": 12
     }
   },
   "exports": {

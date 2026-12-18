@@ -40,9 +40,9 @@ export function SettingsTerminal({ client, document }: { client: LensApiClient; 
     <p className="settings-note">New terminals start at this size unless the caller overrides it. Screenshot scale only affects the image.</p>
     <div className="settings-form-grid">
       {numericFields.map(([key, label, min, max]) =>
-        <TextInput key={key} label={label} type="number" min={min} max={max} step={key === 'scale' ? 'any' : 1}
+        <TextInput key={key} label={label} type="number" min={min} max={max} step={key === 'columns' || key === 'rows' ? 1 : 'any'}
           disabled={save.isPending} required value={fields[key]} onChange={event => change(key, event.currentTarget.value)} />)}
-      <TextInput label="Terminal font" disabled={save.isPending} required value={fields.font}
+      <TextInput label="Terminal font" disabled={save.isPending} maxLength={256} required value={fields.font}
         onChange={event => change('font', event.currentTarget.value)} />
     </div>
     <div className="action-row">
