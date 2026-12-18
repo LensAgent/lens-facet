@@ -30,6 +30,7 @@ import {
 } from './OperationsPrimitives.js'
 import { useCapabilityCatalog } from './capability-catalog.js'
 import { TerminalButton } from './Terminal.js'
+import { TerminalScreenshot } from './TerminalScreenshot.js'
 import { submitDirectCall, useDirectCall } from './direct-call.js'
 import { TurnFileHistory } from './MessageEffects.js'
 
@@ -207,6 +208,7 @@ export function OperationsCalls({
             {(result) => (
               <>
                 {typeof result.text === 'string' && result.text.length > 0 && <pre className="operation-text">{result.text}</pre>}
+                <TerminalScreenshot client={client} result={result} />
                 {result.artifact_ids.length > 0 && (
                   <div className="action-row">
                     {result.artifact_ids.map((artifactId) => (
@@ -414,7 +416,10 @@ function DirectCallForm({
       </form>
       {directCall.error !== null && <ErrorDetail error={normalizeError(directCall.error)} />}
       {shellMode && launch.data && <p role="status">Submitted to the Call queue · <code>{launch.data}</code></p>}
-      {!shellMode && tool.data !== undefined && <pre className="operation-data">{JSON.stringify(tool.data, null, 2)}</pre>}
+      {!shellMode && tool.data !== undefined && <>
+        <TerminalScreenshot client={client} result={tool.data} />
+        <pre className="operation-data">{JSON.stringify(tool.data, null, 2)}</pre>
+      </>}
     </section>
   )
 }

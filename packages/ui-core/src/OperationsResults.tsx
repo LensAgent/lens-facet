@@ -16,6 +16,7 @@ import {
   useOperationQuery
 } from './OperationsPrimitives.js'
 import { ErrorDetail } from './RouteRunner.js'
+import { TerminalScreenshot } from './TerminalScreenshot.js'
 
 export function OperationsResults({ client }: { readonly client: LensApiClient }) {
   const [resultId, setResultId] = useState('')
@@ -80,6 +81,7 @@ export function OperationsResults({ client }: { readonly client: LensApiClient }
               <Fact label="Truncated" value={String(result.truncated)} />
             </dl>
             {result.text !== null && result.text.length > 0 && <pre className="operation-text">{result.text}</pre>}
+            <TerminalScreenshot client={client} result={result} />
             {result.structured !== null && (
               <Disclosure defaultOpen label="Structured content"><pre className="operation-data">{JSON.stringify(result.structured, null, 2)}</pre></Disclosure>
             )}
