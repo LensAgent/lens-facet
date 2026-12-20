@@ -213,7 +213,7 @@ export const ROUTES = [
     'runtime',
     'Run maintenance cycle',
     'Run one explicit archived Task purge and Artifact GC cycle.',
-    { bodyTemplate: { confirm: false }, availability: 'required' }
+    { bodyTemplate: {} }
   )
 ] as const satisfies readonly RouteDefinition[]
 

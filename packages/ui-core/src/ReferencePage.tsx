@@ -35,7 +35,7 @@ export function ReferencePage() {
       <header className="reference-page__header">
         <div>
           <h2>API Reference</h2>
-          <p>{CONTRACT_METADATA.explicit_route_count} Routes registered by lens-core; the catalog also carries {CONTRACT_METADATA.required_route_count} required target Route.</p>
+          <p>{CONTRACT_METADATA.explicit_route_count} routes registered by Lens Core.</p>
         </div>
       </header>
       <div className="reference-section">

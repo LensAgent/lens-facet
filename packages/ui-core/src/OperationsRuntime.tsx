@@ -42,7 +42,7 @@ export function OperationsRuntime({ client }: { readonly client: LensApiClient }
   const maintenance = useMutation({
     mutationFn: async () => client.request({
       route: ROUTE_BY_ID.get('MAINT-01')!,
-      body: { confirm: true }
+      body: {}
     }),
     onSuccess: () => void queryClient.invalidateQueries()
   })
@@ -76,18 +76,16 @@ export function OperationsRuntime({ client }: { readonly client: LensApiClient }
       <section className="operation-card operation-card--wide">
         <header>
           <div><h3><Recycle size={15} /> Maintenance cycle</h3><p>Explicit archived Task purge followed by Artifact GC.</p></div>
-          <StatusBadge tone={ROUTE_BY_ID.get('MAINT-01')?.availability === 'registered' ? 'success' : 'warning'}>required Route</StatusBadge>
         </header>
         <p className="settings-note">
-          MAINT-01 is a facet target contract. The current lens-core commit registers only the background
-          MaintenanceController; this control will surface ROUTE_NOT_FOUND until the backend adopts the Route.
+          This permanently deletes archived tasks in the current project and removes unreferenced artifacts.
         </p>
         <div className="action-row">
           <Button
             variant="filled"
             disabled={maintenance.isPending}
             onClick={() => {
-              if (window.confirm('Run one maintenance purge/GC cycle now?')) maintenance.mutate()
+              if (window.confirm('Permanently delete archived tasks and remove unreferenced artifacts in this project?')) maintenance.mutate()
             }}
             type="button"
           >
