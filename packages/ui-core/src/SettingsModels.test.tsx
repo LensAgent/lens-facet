@@ -28,6 +28,7 @@ const initialContent = `{
         "fixture-model": {
           // Preserve the model budget comment.
           "contextWindowTokens": 128000,
+          "maxOutputTokens": 8192,
           "programmaticToolCallingSupported": false,
           "futureBudget": {"mode": "retain"}
         }
@@ -124,6 +125,24 @@ it.each(['', ' ', '0', '-1', '1.5', String(Number.MAX_SAFE_INTEGER + 1)])('rejec
   const error = document.getElementById(input.getAttribute('aria-describedby')!)
   expect(error?.textContent).toMatch(/Context length (is required|must be a positive safe integer)/)
   expect(fixture.writes()).toHaveLength(0)
+})
+
+it('requires a positive output limit and writes it when adding a model', async () => {
+  const fixture = draw()
+  fireEvent.click(await screen.findByRole('button', { name: 'Add model' }))
+  const editor = within(document.querySelector('.settings-model-editor.settings-provider--new') as HTMLElement)
+  fireEvent.change(editor.getByPlaceholderText('gpt-4o'), { target: { value: 'new-model' } })
+  fireEvent.change(editor.getByRole('spinbutton', { name: 'Context length' }), { target: { value: '128000' } })
+  const output = editor.getByRole('spinbutton', { name: 'Maximum output tokens' })
+  const save = editor.getByRole('button', { name: 'Save model' })
+  fireEvent.click(save)
+  await editor.findByText('CLIENT_INPUT_INVALID')
+  expect(output.getAttribute('aria-invalid')).toBe('true')
+  expect(fixture.writes()).toHaveLength(0)
+  fireEvent.change(output, { target: { value: '16384' } })
+  fireEvent.click(save)
+  await waitFor(() => expect(fixture.writes()).toHaveLength(1))
+  expect(parse(fixture.saved().content).providers.fixture.models['new-model'].maxOutputTokens).toBe(16384)
 })
 
 it('requires context length when repairing a model with the field missing', async () => {

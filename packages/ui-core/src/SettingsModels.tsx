@@ -26,6 +26,7 @@ interface ParsedModel {
   readonly modelId: string
   readonly raw: Record<string, unknown>
   readonly contextWindowTokens: number | null
+  readonly maxOutputTokens: number | null
   readonly harnessProfile: string | null
   readonly usageReliable: boolean | null
   readonly cacheSupported: boolean | null
@@ -314,6 +315,8 @@ function ModelEditor({ client, document, provider, model, options, community, on
   const [modelId, setModelId] = useState(model?.modelId ?? initialModelId)
   const [contextWindowTokens, setContextWindowTokens] = useState(model?.contextWindowTokens === null || model === undefined ? '' : String(model.contextWindowTokens))
   const [contextTouched, setContextTouched] = useState(false)
+  const [maxOutputTokens, setMaxOutputTokens] = useState(String(model?.maxOutputTokens ?? ''))
+  const [outputTouched, setOutputTouched] = useState(false)
   const [selectedCatalog, setSelectedCatalog] = useState<CatalogProvenance | null>(null)
   const [harnessProfile, setHarnessProfile] = useState(model?.harnessProfile ?? '')
   const [serviceTier, setServiceTier] = useState(stringValue(model?.raw.serviceTier))
@@ -326,6 +329,8 @@ function ModelEditor({ client, document, provider, model, options, community, on
     setModelId(model?.modelId ?? initialModelId)
     setContextWindowTokens(model?.contextWindowTokens === null || model === undefined ? '' : String(model.contextWindowTokens))
     setContextTouched(false)
+    setMaxOutputTokens(String(model?.maxOutputTokens ?? ''))
+    setOutputTouched(false)
     setSelectedCatalog(null)
     setHarnessProfile(model?.harnessProfile ?? '')
     setServiceTier(stringValue(model?.raw.serviceTier))
@@ -347,6 +352,9 @@ function ModelEditor({ client, document, provider, model, options, community, on
   const recorded = isRecord(model?.raw.catalogMetadata) ? model.raw.catalogMetadata : null
   const contextError = contextWindowTokens.trim().length === 0 ? 'Context length is required.'
     : positiveNumber(contextWindowTokens) === null ? 'Context length must be a positive safe integer.' : null
+  const outputLimit = positiveNumber(maxOutputTokens)
+  const outputError = maxOutputTokens.trim() === '' ? 'Maximum output tokens is required.'
+    : outputLimit === null ? 'Maximum output tokens must be a positive safe integer.' : null
 
   const apply = useMutation({
     mutationFn: async () => {
@@ -354,9 +362,11 @@ function ModelEditor({ client, document, provider, model, options, community, on
       if (id.length === 0 || /\s/u.test(id)) throw inputError('Model name must be non-empty and must not contain whitespace.')
       const context = positiveNumber(contextWindowTokens)
       if (context === null) throw inputError(contextError ?? 'Context length must be a positive safe integer.')
+      if (outputLimit === null) throw inputError(outputError ?? 'Invalid output limit.')
       if (isNew && provider.models.some((entry) => entry.modelId === id)) throw inputError(`Model "${id}" already exists.`)
       const value: Record<string, unknown> = { ...(model?.raw ?? {}) }
       value.contextWindowTokens = context
+      value.maxOutputTokens = outputLimit
       if (supportsTiers) {
         if (serviceTier) value.serviceTier = serviceTier
         else delete value.serviceTier
@@ -400,6 +410,7 @@ function ModelEditor({ client, document, provider, model, options, community, on
         </label>}
         <label><span>Model name</span><Input disabled={!isNew} value={modelId} placeholder="gpt-4o" onChange={(event) => { setModelId(event.target.value); setSelectedCatalog(null) }} /></label>
         <TextInput label="Context length" aria-label="Context length" type="number" required min={1} max={Number.MAX_SAFE_INTEGER} step={1} value={contextWindowTokens} placeholder="400000" error={contextTouched ? contextError : null} errorProps={{ role: 'alert' }} onBlur={() => setContextTouched(true)} onChange={(event) => { setContextWindowTokens(event.target.value); setSelectedCatalog(null) }} />
+        <TextInput label="Maximum output tokens" aria-label="Maximum output tokens" type="number" required min={1} max={Number.MAX_SAFE_INTEGER} step={1} value={maxOutputTokens} placeholder="8192" error={outputTouched ? outputError : null} errorProps={{ role: 'alert' }} onBlur={() => setOutputTouched(true)} onChange={event => setMaxOutputTokens(event.target.value)} />
         <label><span>Model reasoning efforts</span><Input value={reasoningEfforts} placeholder={effortsText(provider.raw.reasoningEfforts) || 'e.g. none, low, medium, high'} onChange={(event) => setReasoningEfforts(event.target.value)} /><small>Comma-separated upstream values. Leave blank to inherit Provider reasoningEfforts; at least one level must be configured.</small></label>
         <label><span>Harness profile</span><NativeSelect value={harnessProfile} onChange={(event) => setHarnessProfile(event.target.value)}><option value="">generic</option>{profileOptions.map((entry) => <option key={`${entry.id}:${entry.version}`} value={entry.id}>{entry.id} v{entry.version}</option>)}</NativeSelect></label>
         <label><span>Usage reporting</span><NativeSelect value={usageReliable} onChange={(event) => setUsageReliable(event.target.value as BooleanChoice)}><option value="default">Provider default</option><option value="true">Reliable</option><option value="false">Estimated</option></NativeSelect></label>
@@ -422,7 +433,7 @@ function ModelEditor({ client, document, provider, model, options, community, on
         <WebSearchFacts value={modelOption?.web_search} />
         <div><span>Runtime reasoning efforts</span><strong>{(modelOption?.allowed_reasoning_efforts ?? []).join(' · ') || 'Not provided by Core'}</strong><small>File source: {Array.isArray(model?.raw.reasoningEfforts) ? 'model reasoningEfforts' : 'inherited provider reasoningEfforts'}. Runtime values may differ until changes are applied.</small></div>
       </div>
-      <div className="action-row"><Button type="button" leftSection={<Save size={15} />} disabled={apply.isPending} onClick={() => { setContextTouched(true); apply.mutate() }}>{apply.isPending ? 'Saving…' : 'Save model'}</Button>{!isNew && <Button type="button" color="red" variant="subtle" leftSection={<Trash2 size={14} />} disabled={remove.isPending} onClick={() => remove.mutate()}>Remove</Button>}</div>
+      <div className="action-row"><Button type="button" leftSection={<Save size={15} />} disabled={apply.isPending} onClick={() => { setContextTouched(true); setOutputTouched(true); apply.mutate() }}>{apply.isPending ? 'Saving…' : 'Save model'}</Button>{!isNew && <Button type="button" color="red" variant="subtle" leftSection={<Trash2 size={14} />} disabled={remove.isPending} onClick={() => remove.mutate()}>Remove</Button>}</div>
       {apply.error !== null && <ErrorDetail error={normalizeError(apply.error)} />}
       {remove.error !== null && <ErrorDetail error={normalizeError(remove.error)} />}
       {apply.isSuccess && <p className="settings-note">Saved. {apply.data.data.pending_restart.length > 0 ? 'A restart is required for pending changes; runtime facts still show the active configuration.' : 'The model catalog is available to Runtime Roles and new Agent requests.'}</p>}
@@ -457,6 +468,7 @@ function parseProviders(content: string): readonly ParsedProvider[] {
           modelId,
           raw: model,
           contextWindowTokens: numberOrNull(model.contextWindowTokens),
+          maxOutputTokens: numberOrNull(model.maxOutputTokens),
           harnessProfile: stringOrNull(model.harnessProfile),
           usageReliable: booleanOrNull(model.usageReliable),
           cacheSupported: booleanOrNull(model.cacheSupported)
