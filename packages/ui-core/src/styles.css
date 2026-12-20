@@ -2393,15 +2393,6 @@ body.is-resizing-panel-vertical * {
   border-bottom: var(--rule-thin) solid var(--color-rule-strong);
 }
 
-.task-audit-events li {
-  grid-template-columns: minmax(0, 1fr);
-  overflow-wrap: anywhere;
-}
-
-.task-audit-events .fact-grid {
-  grid-template-columns: minmax(0, 1fr);
-}
-
 .record-list li:last-child {
   border-bottom: 0;
 }

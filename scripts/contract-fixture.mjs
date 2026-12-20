@@ -33,8 +33,8 @@ try {
     reasoningEfforts: ['none'],
     compactionThresholdTokens: 90_000,
     models: {
-      'model-override': { contextWindowTokens: 128_000, compactionThresholdTokens: 48_000 },
-      'provider-inherited': { contextWindowTokens: 128_000 }
+      'model-override': { contextWindowTokens: 128_000, maxOutputTokens: 8192, compactionThresholdTokens: 48_000 },
+      'provider-inherited': { contextWindowTokens: 128_000, maxOutputTokens: 8192 }
     }
   }
   source.tls.enabled = false

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { ROUTES } from './routes.js'
 
 /**
  * Checks live Server responses against the field names the response types declare.
@@ -69,6 +70,17 @@ async function reachable(): Promise<boolean> {
 describe('server response shapes', async () => {
   const up = await reachable()
   if (process.env.LENS_CONTRACT_REQUIRED === '1' && !up) throw new Error('The required contract-test Core is unavailable.')
+  it.runIf(up)('uses the same HTTP protocol and routes as the running Core', async () => {
+    const manifest = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'facet-dist', 'package.json'), 'utf8'))
+    const health = await (await fetch(`${BASE}/health/live`, { headers })).json()
+    expect(health.data.protocols['facet-core-api']).toBe(manifest.lens.protocols['facet-core-api'])
+    const response = await fetch(`${BASE}/api/v1/openapi.json`, { headers })
+    expect(response.status).toBe(200)
+    const { paths } = await response.json() as { paths: Record<string, Record<string, unknown>> }
+    const missing = ROUTES.filter(route => !paths[route.path.replace(/:(\w+)/g, '{$1}')]?.[route.method.toLowerCase()])
+    expect(missing.map(route => `${route.method} ${route.path}`)).toEqual([])
+  })
+
   it.runIf(up)('carries every declared field on every Route the UI reads', async () => {
     const missing: string[] = []
     for (const [path, fields] of HEALTH) {

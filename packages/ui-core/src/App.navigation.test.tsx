@@ -107,7 +107,7 @@ it('opens General from the workbench and reveals a deep-linked advanced destinat
   fireEvent.click(await screen.findByRole('button', { name: /control center/i }))
   const nav = await screen.findByRole('navigation', { name: /control center/i })
   const buttons = within(nav).getAllByRole('button')
-  expect(buttons.map(button => button.textContent?.trim())).toEqual(['General', 'Models', 'MCP', 'Audit', 'Advanced'])
+  expect(buttons.map(button => button.textContent?.trim())).toEqual(['General', 'Models', 'MCP', 'Advanced'])
   expect(buttons[0]?.getAttribute('aria-current')).toBe('page')
   act(() => navigation().go('diagnostics-logs'))
   await waitFor(() => expect((screen.getByRole('combobox', { name: 'Advanced' }) as HTMLSelectElement).value).toBe('diagnostics-logs'))

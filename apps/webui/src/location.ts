@@ -34,7 +34,6 @@ const SECONDARY: ReadonlyMap<string, Surface> = new Map([
   ['projects', 'projects'],
   ['runtime/dashboard', 'runtime-dashboard'],
   ['runtime/tasks', 'runtime-tasks'],
-  ['runtime/audit', 'runtime-audit'],
   ['runtime/agents', 'runtime-agents'],
   ['runtime/calls', 'runtime-calls'],
   ['runtime/history', 'runtime-history'],

@@ -26,7 +26,6 @@ import { OperationsHistory } from './OperationsHistory.js'
 import { OperationsResults } from './OperationsResults.js'
 import { OperationsRuntime } from './OperationsRuntime.js'
 import { OperationsTasks } from './OperationsTasks.js'
-import { OperationsAudit } from './OperationsAudit.js'
 import { setPreferences, usePreferences } from './local-preferences.js'
 import { navigation, surfaceGroup, useNavigation, type Surface } from '@lens/domain'
 import { SessionComposer } from './SessionComposer.js'
@@ -65,8 +64,7 @@ type NavGroup = { readonly label: MessageKey; readonly items: readonly NavItem[]
 const PRIMARY_ITEMS: readonly NavItem[] = [
   { id: 'settings-general', label: 'general' },
   { id: 'settings-models', label: 'models' },
-  { id: 'settings-mcp', label: 'mcp' },
-  { id: 'runtime-audit', label: 'audit' }
+  { id: 'settings-mcp', label: 'mcp' }
 ]
 
 const ADVANCED_GROUPS: readonly NavGroup[] = [
@@ -236,7 +234,6 @@ function AppContent({
               onNavigate={navigate}
             >
               {view === 'runtime-tasks' && <OperationsTasks client={client} defaultTaskId={selectedTaskId ?? ''} />}
-              {view === 'runtime-audit' && <OperationsAudit client={client} defaultTaskId={selectedTaskId ?? ''} />}
               {view === 'runtime-agents' && <OperationsAgents client={client} defaultTaskId={selectedTaskId ?? ''} />}
               {view === 'runtime-dashboard' && <OperationsDashboard client={client} onOpenTasks={(projectId, taskId) => openTask(projectId, taskId)} />}
               {view === 'runtime-calls' && (
